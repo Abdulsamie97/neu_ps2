@@ -1211,12 +1211,15 @@ function installWorkspaceEditor(editor: monaco.editor.IStandaloneCodeEditor): ()
     const ensureModels = () => {
         for (const [path, source] of Object.entries(webWorkspace.files)) {
             let model = projectModels.get(path);
+            const existing = model !== undefined;
             if (!model) {
-                model = monaco.editor.createModel(source, 'pseudo2', monaco.Uri.from({ scheme: 'file', path: `/workspace/${path}` }));
+                const uri = monaco.Uri.from({ scheme: 'file', path: `/workspace/${path}` });
+                // Das vom EditorApp besessene Erstmodell wird beim Zurueckverschieben wiederverwendet.
+                model = uri.toString() === original.uri.toString() ? original : monaco.editor.createModel(source, 'pseudo2', uri);
                 projectModels.set(path, model);
-            } else if (model.getValue() !== source) {
-                projectBreakpoints.delete(path);
-                projectViews.delete(path);
+            }
+            if (model.getValue() !== source) {
+                if (existing) { projectBreakpoints.delete(path); projectViews.delete(path); }
                 model.setValue(source);
             }
         }
@@ -1239,7 +1242,7 @@ function installWorkspaceEditor(editor: monaco.editor.IStandaloneCodeEditor): ()
             updateDebugControls();
         }
     });
-    const unsubscribe = webWorkspace.subscribe(kind => {
+    const unsubscribe = webWorkspace.subscribe((kind, move) => {
         if (kind === 'content') return;
         switchingProjectFile = true;
         try {
@@ -1247,6 +1250,15 @@ function installWorkspaceEditor(editor: monaco.editor.IStandaloneCodeEditor): ()
             projectBreakpoints.set(displayed, getBreakpointRows(editor));
             editor.deltaDecorations([...breakpointDecorations.keys(), ...activeDebugLineDecorationIds], []);
             breakpointDecorations.clear(); activeDebugLineDecorationIds = [];
+            if (move) {
+                const view = projectViews.get(move.from); if (view) projectViews.set(move.to, view);
+                projectViews.delete(move.from);
+                const points = projectBreakpoints.get(move.from);
+                if (points) projectBreakpoints.set(move.to, points);
+                projectBreakpoints.delete(move.from);
+                saveBreakpointDraft(`${breakpointDraftKey()}:${move.to}`, webWorkspace.files[move.to], points ?? []);
+                saveBreakpointDraft(`${breakpointDraftKey()}:${move.from}`, '', []);
+            }
             ensureModels();
             displayed = webWorkspace.activeFile;
             editor.setModel(projectModels.get(displayed)!);
@@ -1262,12 +1274,13 @@ function installWorkspaceEditor(editor: monaco.editor.IStandaloneCodeEditor): ()
                 }
             }
         } finally { switchingProjectFile = false; }
-        if (kind === 'structure') {
+        if (kind === 'structure' && !move) {
             cancelDebugSession();
             programSource = webWorkspace.compile();
             scheduleVariableDefinitions();
-        } else if (!navigatingProgramSource && !debugSession) {
+        } else if (move || (!navigatingProgramSource && !debugSession)) {
             cancelDebugSession();
+            programSource = webWorkspace.compile();
             renderVariables([]);
             setTextContent('#exespan', 'Noch nicht ausgefuehrt.');
             setTextContent('#generatedspan', '');

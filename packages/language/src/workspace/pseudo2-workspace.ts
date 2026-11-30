@@ -17,6 +17,9 @@ export interface Pseudo2WorkspaceData {
 /** Originalposition einer Zeile im gemeinsamen Programm. */
 export interface WorkspaceLocation { path: string; line: number }
 
+/** Pfadwechsel einer Datei; Editoradapter fuehren Reiter und Haltepunkte damit nach. */
+export interface WorkspaceFileMove { from: string; to: string }
+
 /** Abschnitt einer Datei in der gemeinsamen Uebersetzungseinheit. */
 export interface WorkspaceSourceFile {
   path: string;
@@ -132,7 +135,7 @@ export function parseWorkspace(value: unknown): Pseudo2WorkspaceData {
 export class Pseudo2Workspace {
   private data: Pseudo2WorkspaceData;
   private compilation?: WorkspaceSource;
-  private readonly listeners = new Set<(kind: 'content' | 'active' | 'structure') => void>();
+  private readonly listeners = new Set<(kind: 'content' | 'active' | 'structure', move?: WorkspaceFileMove) => void>();
 
   constructor(source: string, private readonly storageKey?: string) {
     this.data = parseWorkspace({ format: 'pseudo2-workspace', version: 1, files: { 'main.pseudo2': source }, folders: [], activeFile: 'main.pseudo2', entryFile: 'main.pseudo2' });
@@ -153,7 +156,7 @@ export class Pseudo2Workspace {
   compile(): WorkspaceSource { return this.compilation ??= new WorkspaceSource(this.snapshot()); }
 
   /** Registriert eine abmeldbare Benachrichtigung fuer Editoradapter und Explorer. */
-  subscribe(listener: (kind: 'content' | 'active' | 'structure') => void): () => void {
+  subscribe(listener: (kind: 'content' | 'active' | 'structure', move?: WorkspaceFileMove) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
@@ -191,6 +194,31 @@ export class Pseudo2Workspace {
     this.replace(next);
   }
 
+  /**
+   * Verschiebt eine Datei transaktional in einen vorhandenen Projektordner.
+   * Inhalt und Dateiname bleiben erhalten; aktive Datei und Startdatei folgen
+   * dem neuen Pfad. Kollisionen veraendern weder Projekt noch gespeicherte Entwuerfe.
+   * @param path Existierender relativer Dateipfad.
+   * @param folder Zielordner; ein leerer String bezeichnet den Workspace-Hauptordner.
+   */
+  moveFile(path: string, folder: string): void {
+    path = workspacePath(path);
+    if (!Object.hasOwn(this.data.files, path)) throw new Error(`Datei nicht gefunden: ${path}`);
+    if (folder) {
+      folder = workspacePath(folder);
+      if (!this.data.folders.includes(folder)) throw new Error(`Ordner nicht gefunden: ${folder}`);
+    }
+    const to = [folder, path.split('/').pop()!].filter(Boolean).join('/');
+    if (to === path) return;
+    if (Object.hasOwn(this.data.files, to) || this.data.folders.includes(to)) throw new Error(`Pfad existiert bereits: ${to}`);
+    const next = this.snapshot();
+    next.files[to] = next.files[path]; delete next.files[path];
+    if (next.activeFile === path) next.activeFile = to;
+    if (next.entryFile === path) next.entryFile = to;
+    this.data = parseWorkspace(next);
+    this.emit('structure', { from: path, to });
+  }
+
   /** Importiert nur nach vollstaendiger Validierung; bestehende Dateikollisionen sind Fehler. */
   importFiles(files: Record<string, string>): void {
     const next = this.snapshot();
@@ -206,12 +234,12 @@ export class Pseudo2Workspace {
   /** Ersetzt das Projekt erst, nachdem Format, Pfade und Startdatei geprueft wurden. */
   replace(value: unknown): void { this.data = parseWorkspace(value); this.emit('structure'); }
 
-  private emit(kind: 'content' | 'active' | 'structure'): void {
+  private emit(kind: 'content' | 'active' | 'structure', move?: WorkspaceFileMove): void {
     if (kind !== 'active') this.compilation = undefined;
     if (this.storageKey) {
       try { localStorage.setItem(this.storageKey, JSON.stringify(this.data)); }
       catch { /* Export bleibt auch bei vollem Browser-Speicher moeglich. */ }
     }
-    for (const listener of this.listeners) listener(kind);
+    for (const listener of this.listeners) listener(kind, move);
   }
 }

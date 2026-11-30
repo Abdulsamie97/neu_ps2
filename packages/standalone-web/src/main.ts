@@ -1824,8 +1824,20 @@ installPaneLayout(requireElement<HTMLElement>('.workspace'), [
   requireElement<HTMLElement>('.editor-pane'), requireElement<HTMLElement>('.result-pane'), requireElement<HTMLElement>('.variables-pane')
 ], { storageKey: 'pseudo2.panes.standalone.v1', ratios: [.55, .29, .16], minSizes: [300, 220, 150], stackAt: 850 });
 for (const [path, source] of Object.entries(workspace.files)) fileSources.set(path, source);
-workspace.subscribe(kind => {
+workspace.subscribe((kind, move) => {
   if (kind === 'content') { fileSources.set(workspace.activeFile, workspace.source); return; }
+  if (move) {
+    const points = displayedFile === move.from ? getBreakpointRows() : fileBreakpoints.get(move.from);
+    if (points) fileBreakpoints.set(move.to, points);
+    fileBreakpoints.delete(move.from);
+    const view = fileViews.get(move.from); if (view) fileViews.set(move.to, view);
+    fileViews.delete(move.from); fileSources.delete(move.from); fileSources.set(move.to, workspace.files[move.to]);
+    if (displayedFile === move.from) displayedFile = move.to;
+    saveBreakpointDraft(`${BREAKPOINT_DRAFT_KEY}:${move.to}`, workspace.files[move.to], points ?? []);
+    saveBreakpointDraft(`${BREAKPOINT_DRAFT_KEY}:${move.from}`, '', []);
+    projectDiagnostics = [];
+    setEditorDiagnostics([]);
+  }
   for (const [path, source] of fileSources) {
     if (workspace.files[path] !== source) { fileBreakpoints.delete(path); fileViews.delete(path); }
   }

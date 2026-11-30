@@ -125,6 +125,80 @@ try {
     };
     const run = page.locator(variant === 'standalone' ? '#run-button' : '#button-execute');
     const output = page.locator(variant === 'standalone' ? '#result-content' : '#exespan');
+    const currentSource = async () => variant === 'standalone' ? page.locator('#source-editor').inputValue()
+      : page.evaluate(() => globalThis.monaco.editor.getEditors().find(editor => editor.getModel()?.getLanguageId() === 'pseudo2').getValue());
+    const toggleBreakpoint = async line => {
+      if (variant === 'standalone') await page.locator(`[data-breakpoint-line="${line}"]`).click();
+      else {
+        const gutter = await page.evaluate(line => {
+          const editor = globalThis.monaco.editor.getEditors().find(editor => editor.getModel()?.getLanguageId() === 'pseudo2');
+          const rect = editor.getDomNode().getBoundingClientRect();
+          const info = editor.getLayoutInfo();
+          const position = editor.getScrolledVisiblePosition({ lineNumber: line, column: 1 });
+          return { x: rect.x + info.glyphMarginLeft + info.glyphMarginWidth / 2, y: rect.y + position.top + position.height / 2 };
+        }, line);
+        await page.mouse.click(gutter.x, gutter.y);
+      }
+    };
+    // Aktive Datei samt Entwurf und Haltepunkt verschieben, neu laden und zurueckziehen.
+    await explorer.hover();
+    await page.getByRole('button', { name: 'Neuer Ordner', exact: true }).click();
+    await page.locator('.project-dialog input').fill('archive');
+    await page.locator('.project-dialog button[type=submit]').click();
+    let movingDraft = project.files['main.pseudo2'] + '\n// ungespeicherter Verschiebe-Entwurf';
+    await edit(movingDraft); await toggleBreakpoint(1);
+    await page.locator('.project-tree [data-file-path="main.pseudo2"]').dragTo(page.locator('[data-folder-path="archive"]'));
+    await page.locator('.project-tree [data-file-path="archive/main.pseudo2"]').waitFor();
+    assert.equal(await page.locator('.project-tree [data-file-path="main.pseudo2"]').count(), 0);
+    assert.equal(await page.getByRole('tab', { name: 'archive/main.pseudo2', exact: true }).getAttribute('aria-selected'), 'true');
+    assert.equal(await currentSource(), movingDraft);
+    assert.equal(await page.locator('.debug-breakpoint-row').count(), 1);
+    if (variant !== 'standalone') assert.equal(await page.evaluate(() => globalThis.monaco.editor.getEditors().find(editor => editor.getModel()?.getLanguageId() === 'pseudo2').getModel().uri.path), '/workspace/archive/main.pseudo2');
+    const addition = '\n// nach dem Verschieben weiterbearbeitet';
+    movingDraft += addition;
+    if (variant === 'standalone') await edit(movingDraft);
+    else await page.evaluate(text => {
+      const editor = globalThis.monaco.editor.getEditors().find(editor => editor.getModel()?.getLanguageId() === 'pseudo2');
+      const model = editor.getModel(); editor.setPosition(model.getPositionAt(model.getValueLength()));
+      editor.trigger('test', 'type', { text });
+    }, addition);
+    assert.equal(await page.locator('.debug-breakpoint-row').count(), 1);
+    await page.locator('.project-tree [data-file-path="archive/main.pseudo2"]').dragTo(page.locator('.project-root-toggle'));
+    await page.locator('.project-tree [data-file-path="main.pseudo2"]').waitFor();
+    assert.equal(await currentSource(), movingDraft);
+    assert.equal(await page.locator('.debug-breakpoint-row').count(), 1);
+    await page.locator('.project-tree [data-file-path="main.pseudo2"]').dragTo(page.locator('[data-folder-path="archive"]'));
+    await page.locator('.project-tree [data-file-path="archive/main.pseudo2"]').waitFor();
+    await run.click();
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.trim() === '49', variant === 'standalone' ? '#result-content' : '#exespan');
+    if (process.env.PSEUDO2_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PSEUDO2_SCREENSHOT_DIR, `${variant}-moved-file.png`) });
+    await page.reload();
+    if (variant === 'workbench') {
+      await page.waitForFunction(version => document.querySelector('#language-version')?.textContent.includes(version), PSEUDO2_VERSION);
+      await page.locator('#button-start').click();
+    }
+    await page.locator('.project-tree [data-file-path="archive/main.pseudo2"]').waitFor();
+    assert.equal(await currentSource(), movingDraft);
+    assert.equal(await page.locator('.debug-breakpoint-row').count(), 1);
+    await page.locator('.project-tree [data-file-path="archive/main.pseudo2"]').dragTo(page.locator('.project-root-toggle'));
+    await page.locator('.project-tree [data-file-path="main.pseudo2"]').waitFor();
+    assert.equal(await currentSource(), movingDraft);
+    await toggleBreakpoint(1); await edit(project.files['main.pseudo2']);
+    assert.equal(await page.locator('.debug-breakpoint-row').count(), 0);
+    // Ein geoeffneter, inaktiver Bibliotheksreiter folgt auch dem Kontextmenue-Pfadwechsel.
+    await page.locator('.project-tree [data-file-path="lib/math.pseudo2"]').click();
+    await page.locator('.project-tree [data-file-path="main.pseudo2"]').click();
+    await page.locator('.project-tree [data-file-path="lib/math.pseudo2"]').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Verschieben...', exact: true }).click();
+    await page.getByRole('combobox', { name: 'Zielordner' }).selectOption('archive');
+    await page.getByRole('button', { name: 'Verschieben', exact: true }).click();
+    assert.equal(await page.getByRole('tab', { name: 'archive/math.pseudo2', exact: true }).getAttribute('aria-selected'), 'false');
+    assert.equal(await page.getByRole('tab', { name: 'lib/math.pseudo2', exact: true }).count(), 0);
+    assert.equal(await currentSource(), project.files['main.pseudo2']);
+    await page.locator('.project-tree [data-file-path="archive/math.pseudo2"]').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Verschieben...', exact: true }).click();
+    await page.getByRole('combobox', { name: 'Zielordner' }).selectOption('lib');
+    await page.getByRole('button', { name: 'Verschieben', exact: true }).click();
     await run.click();
     await page.waitForFunction(selector => document.querySelector(selector)?.textContent.trim() === '49', variant === 'standalone' ? '#result-content' : '#exespan');
     const menuBar = page.getByRole('menubar', { name: 'Hauptmenue' });
@@ -342,17 +416,7 @@ try {
 
     // Ein Haltepunkt in einer Bibliothek muss auch bei Start in main erreicht werden.
     await page.locator('.project-tree [data-file-path="lib/math.pseudo2"]').click();
-    if (variant === 'standalone') await page.locator('[data-breakpoint-line="2"]').click();
-    else {
-      const gutter = await page.evaluate(() => {
-        const editor = globalThis.monaco.editor.getEditors().find(editor => editor.getModel()?.getLanguageId() === 'pseudo2');
-        const rect = editor.getDomNode().getBoundingClientRect();
-        const info = editor.getLayoutInfo();
-        const line = editor.getScrolledVisiblePosition({ lineNumber: 2, column: 1 });
-        return { x: rect.x + info.glyphMarginLeft + info.glyphMarginWidth / 2, y: rect.y + line.top + line.height / 2 };
-      });
-      await page.mouse.click(gutter.x, gutter.y);
-    }
+    await toggleBreakpoint(2);
     await page.locator('.project-tree [data-file-path="main.pseudo2"]').click();
     await page.locator(variant === 'standalone' ? '#debug-button' : '#button-debug').click();
     await page.locator('#debug-start').click();

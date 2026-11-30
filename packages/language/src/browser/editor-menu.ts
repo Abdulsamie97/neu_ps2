@@ -65,7 +65,7 @@ export function mountEditorMenuBar(shell: HTMLElement, menus: EditorMenu[]) {
     const previous = document.activeElement;
     element.onclose = () => { dialogs.delete(element); element.remove(); if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); };
     dialogs.add(element); document.body.append(element); element.showModal();
-    (body.querySelector<HTMLElement>('input,button') ?? dismiss).focus();
+    (body.querySelector<HTMLElement>('input,select,textarea,button') ?? dismiss).focus();
   }
 
   /** Fuehrt nur freigegebene Aktionen aus und meldet Browser-/Clipboardfehler im Dialog. */

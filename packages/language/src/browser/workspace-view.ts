@@ -61,6 +61,8 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
   let importRequest = 0;
   let menu: HTMLElement | undefined;
   let menuReturnFocus: HTMLElement | undefined;
+  let draggedFile: string | undefined;
+  let dropTarget: HTMLElement | undefined;
   const dialogs = new Set<HTMLDialogElement>();
   const inputs: HTMLInputElement[] = [];
   const openFiles = new Set([workspace.activeFile]);
@@ -87,6 +89,7 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
   const rootChevron = icon('chevron');
   const rootName = document.createElement('span'); rootName.textContent = 'PSEUDO2';
   rootToggle.append(rootChevron, rootName); rootToggle.setAttribute('aria-label', 'Workspace auf- oder zuklappen');
+  rootToggle.dataset.folderPath = '';
   const actions = document.createElement('div'); actions.className = 'project-actions';
   root.append(rootToggle, actions);
   const tree = document.createElement('ul'); tree.className = 'project-tree'; tree.setAttribute('aria-label', 'Projektdateien');
@@ -193,6 +196,60 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
     dialog.showModal(); input.focus();
   }
 
+  /** Bietet alle vorhandenen Ordner auch ohne Drag-and-drop als Verschiebeziel an. */
+  function moveFileDialog(path: string): void {
+    closeMenu();
+    menus.dialog('Datei verschieben', (body, close) => {
+      const form = document.createElement('form');
+      const label = document.createElement('label'); label.textContent = 'Zielordner';
+      const select = document.createElement('select'); select.setAttribute('aria-label', 'Zielordner');
+      for (const folder of ['', ...workspace.folders]) {
+        const option = document.createElement('option'); option.value = folder;
+        option.textContent = folder || 'Workspace (Hauptordner)'; select.append(option);
+      }
+      select.value = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+      label.append(select);
+      const source = document.createElement('span'); source.className = 'project-target'; source.textContent = path;
+      const error = document.createElement('p'); error.setAttribute('role', 'alert');
+      const submit = document.createElement('button'); submit.type = 'submit'; submit.textContent = 'Verschieben';
+      form.append(source, label, error, submit); body.append(form);
+      form.onsubmit = event => {
+        event.preventDefault(); if (disposed) return;
+        try { workspace.moveFile(path, select.value); status.textContent = ''; close(); }
+        catch (cause) { error.textContent = cause instanceof Error ? cause.message : String(cause); }
+      };
+    });
+  }
+
+  /** Entfernt die Zielmarkierung auch nach abgebrochenen oder ungueltigen Ziehvorgaengen. */
+  function clearDropTarget(): void { dropTarget?.classList.remove('project-drop-target'); dropTarget = undefined; }
+
+  /** Akzeptiert ausschliesslich Dateien, deren Ziehen in diesem Explorer begonnen hat. */
+  function dragDestination(event: DragEvent): HTMLElement | undefined {
+    const target = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-folder-path]') : null;
+    if (!draggedFile || !event.dataTransfer?.types.includes('application/x-pseudo2-file') || !target || !explorer.contains(target)) return;
+    const parent = draggedFile.includes('/') ? draggedFile.slice(0, draggedFile.lastIndexOf('/')) : '';
+    return target.dataset.folderPath !== parent ? target : undefined;
+  }
+  explorer.addEventListener('dragover', event => {
+    const target = dragDestination(event);
+    clearDropTarget();
+    if (!target) return;
+    event.preventDefault(); event.dataTransfer!.dropEffect = 'move';
+    dropTarget = target; target.classList.add('project-drop-target');
+  });
+  explorer.addEventListener('dragleave', event => {
+    if (dropTarget && !(event.relatedTarget instanceof Node && dropTarget.contains(event.relatedTarget))) clearDropTarget();
+  });
+  explorer.addEventListener('drop', event => {
+    const target = dragDestination(event), path = draggedFile;
+    clearDropTarget(); draggedFile = undefined;
+    if (!target || !path) return;
+    event.preventDefault();
+    try { workspace.moveFile(path, target.dataset.folderPath!); status.textContent = ''; }
+    catch (cause) { report(cause); }
+  });
+
   /** Datei-Inputs funktionieren auch beim direkten Oeffnen der Offline-HTML-Datei. */
   function picker(directory: boolean, project = false): HTMLInputElement {
     const input = document.createElement('input'); input.type = 'file'; input.hidden = true;
@@ -263,6 +320,7 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
       command('Editor schliessen', 'close', () => closeFile(path));
       command('Andere Editoren schliessen', 'close', () => closeFiles(path));
       command('Alle Editoren schliessen', 'close', () => closeFiles());
+      separator(); command('Verschieben...', 'folder', () => moveFileDialog(path));
     } else {
     command('Neue Datei...', 'newFile', () => create(false, folder));
     command('Neuer Ordner...', 'newFolder', () => create(true, folder));
@@ -270,6 +328,7 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
       separator();
       command('Datei oeffnen', 'file', () => openFile(path));
       if (openFiles.has(path)) command('Editor schliessen', 'close', () => closeFile(path));
+      command('Verschieben...', 'folder', () => moveFileDialog(path));
     }
     separator();
     command('Dateien oeffnen...', 'file', () => fileInput.click());
@@ -396,6 +455,13 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
       const name = document.createElement('span'); name.className = 'project-name'; name.textContent = path.split('/').pop()!;
       button.append(icon('file', 'project-file-icon'), name);
       button.title = path === workspace.activeFile ? `${path} (aktives Programm)` : path; button.dataset.filePath = path;
+      button.draggable = true;
+      button.ondragstart = event => {
+        if (!event.dataTransfer) return;
+        closeMenu(); draggedFile = path;
+        event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('application/x-pseudo2-file', path);
+      };
+      button.ondragend = () => { draggedFile = undefined; clearDropTarget(); };
       button.setAttribute('aria-current', String(path === workspace.activeFile && openFiles.has(path)));
       if (path === workspace.activeFile && openFiles.has(path)) {
         const mark = icon('play', 'project-entry-mark'); button.append(mark);
@@ -467,13 +533,22 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
   render();
   let previousActive = workspace.activeFile;
   let previousSource = workspace.source;
-  const unsubscribe = workspace.subscribe(kind => {
+  const unsubscribe = workspace.subscribe((kind, move) => {
     if (kind === 'content') { previousSource = workspace.source; return; }
-    if (kind === 'active' || openFiles.size || previousActive !== workspace.activeFile || previousSource !== workspace.source) openFiles.add(workspace.activeFile);
+    if (move) {
+      const paths = [...openFiles].map(path => path === move.from ? move.to : path);
+      openFiles.clear(); paths.forEach(path => openFiles.add(path));
+      previousActive = previousActive === move.from ? move.to : previousActive;
+      selectedFolder = move.to.includes('/') ? move.to.slice(0, move.to.lastIndexOf('/')) : '';
+      rootOpen = true;
+      const parts = selectedFolder.split('/');
+      for (let index = 1; index <= parts.length; index++) collapsed.delete(parts.slice(0, index).join('/'));
+    }
+    if (!move && (kind === 'active' || openFiles.size || previousActive !== workspace.activeFile || previousSource !== workspace.source)) openFiles.add(workspace.activeFile);
     previousActive = workspace.activeFile; previousSource = workspace.source;
     const activeParts = workspace.activeFile.split('/');
     for (let index = 1; index < activeParts.length; index++) collapsed.delete(activeParts.slice(0, index).join('/'));
-    if (kind === 'structure') closeMenu();
+    if (kind === 'structure') { closeMenu(); clearDropTarget(); draggedFile = undefined; }
     render();
   });
   return () => {

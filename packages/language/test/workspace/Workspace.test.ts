@@ -46,6 +46,60 @@ describe('Pseudo2 workspace', () => {
     expect(restored.folders).toEqual(['lib', 'lib/types']);
     expect(restored.entryFile).toBe('main.pseudo2');
   });
+  test('moves the active entry file with its draft, source map and a single change event', () => {
+    const workspace = new Pseudo2Workspace('print 1');
+    workspace.create('lib/nested', true); workspace.update('print 42');
+    const source = workspace.compile();
+    const changes: unknown[] = [];
+    workspace.subscribe((kind, move) => changes.push({ kind, move }));
+    workspace.moveFile('main.pseudo2', 'lib/nested');
+    expect(workspace.activeFile).toBe('lib/nested/main.pseudo2');
+    expect(workspace.entryFile).toBe(workspace.activeFile);
+    expect(workspace.source).toBe('print 42');
+    expect(Object.keys(workspace.files)).toEqual(['lib/nested/main.pseudo2']);
+    expect(workspace.compile()).not.toBe(source);
+    expect(workspace.compile().location(1)).toEqual({ path: workspace.activeFile, line: 1 });
+    expect(changes).toEqual([{ kind: 'structure', move: { from: 'main.pseudo2', to: 'lib/nested/main.pseudo2' } }]);
+    const unchanged = workspace.compile();
+    workspace.moveFile(workspace.activeFile, 'lib/nested');
+    expect(workspace.compile()).toBe(unchanged);
+    expect(changes).toHaveLength(1);
+    workspace.moveFile(workspace.activeFile, '');
+    expect(workspace.activeFile).toBe('main.pseudo2');
+    expect(workspace.entryFile).toBe('main.pseudo2');
+    expect(workspace.source).toBe('print 42');
+    const restored = new Pseudo2Workspace(''); restored.replace(JSON.parse(JSON.stringify(workspace.snapshot())));
+    expect(restored.snapshot()).toEqual(workspace.snapshot());
+  });
+  test('moves inactive files without changing the execution target', () => {
+    const workspace = new Pseudo2Workspace('print helper()');
+    workspace.importFiles({ 'helper.pseudo2': 'func helper()\n    return 3' });
+    workspace.open('main.pseudo2'); workspace.create('lib', true);
+    workspace.moveFile('helper.pseudo2', 'lib');
+    expect(workspace.activeFile).toBe('main.pseudo2');
+    expect(workspace.entryFile).toBe('main.pseudo2');
+    expect(workspace.files['lib/helper.pseudo2']).toBe('func helper()\n    return 3');
+    expect(Object.hasOwn(workspace.files, 'helper.pseudo2')).toBe(false);
+  });
+  test('rejects file and folder collisions without changing either file or the compilation', () => {
+    const workspace = new Pseudo2Workspace('print 1');
+    workspace.importFiles({ 'target/main.pseudo2': 'print 2' });
+    workspace.create('other/main.pseudo2', true); workspace.open('main.pseudo2');
+    const before = workspace.snapshot(), compiled = workspace.compile();
+    for (const target of ['target', 'other']) {
+      expect(() => workspace.moveFile('main.pseudo2', target)).toThrow(/existiert bereits/);
+      expect(workspace.snapshot()).toEqual(before);
+      expect(workspace.compile()).toBe(compiled);
+    }
+  });
+  test.each([
+    ['missing.pseudo2', ''], ['../main.pseudo2', ''], ['main.pseudo2', '../outside'],
+    ['main.pseudo2', 'missing'], ['main.pseudo2', 'main.pseudo2']
+  ])('rejects invalid move %s to %s transactionally', (path, folder) => {
+    const workspace = new Pseudo2Workspace('print 1'); const before = workspace.snapshot();
+    expect(() => workspace.moveFile(path, folder)).toThrow();
+    expect(workspace.snapshot()).toEqual(before);
+  });
   test.each(['../secret.pseudo2', '/absolute.pseudo2', 'C:/file.pseudo2', 'a//x', './x', 'a/../x'])('rejects unsafe path %s', path => {
     expect(() => workspacePath(path)).toThrow();
   });

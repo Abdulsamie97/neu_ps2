@@ -33,6 +33,13 @@ weiterhin weder Monaco noch einen Server.
 - **Neue Datei / Neuer Ordner:** Symbolaktionen oder Rechtsklick auf den
   Zielordner. Ein Name wie `math.pseudo2` wird direkt in diesem Ordner angelegt;
   die Endung `.pseudo2` wird bei Bedarf ergaenzt.
+- **Dateien verschieben ab 0.5.7:** eine Datei im Explorer auf einen Ordner oder
+  den Workspace-Hauptknoten ziehen. Alternativ im Datei-/Reiter-Kontextmenue
+  **Verschieben...** waehlen und einen vorhandenen Zielordner auswaehlen. Inhalte,
+  offene Reiter, Cursorpositionen und Haltepunkte werden dem neuen Pfad zugeordnet;
+  vorhandene Dateien werden nie ueberschrieben. Ein laufender Debug-Lauf wird bei
+  Pfadaenderungen beendet und kann anschliessend neu gestartet werden. Die Aktion
+  betrifft den virtuellen Workspace, nicht die urspruenglichen lokalen Dateien.
 - **Dateien oeffnen:** im Explorer-Menue mehrere `.pseudo2`-Dateien hinzufuegen.
 - **Ordner oeffnen:** einen lokalen Ordner samt Unterordnern als Workspace oeffnen.
   Nur `.pseudo2`-Dateien werden uebernommen; die bisherige Arbeitsumgebung wird

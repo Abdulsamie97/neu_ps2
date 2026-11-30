@@ -29,6 +29,8 @@ zum Vite-/Node-Server.
   portablem Workspace-Export; Beispiel: `examples/multi-file.pseudo2-workspace.json`
 - schliessbare und lokal wiederhergestellte Dateireiter (X, Mittelklick,
   Kontextmenue oder `Strg/Cmd+Alt+W`); Schliessen loescht keine Projektdatei
+- Dateien per Drag-and-drop auf Ordner oder den Workspace-Hauptknoten verschieben;
+  alternativ **Verschieben...** im Datei-/Reiter-Kontextmenue, ohne Ueberschreiben
 - gemeinsame Menueleiste mit Datei-/Bearbeitungsaktionen, Zeilensprung sowie
   **Hilfe > Ueber Editor und Pseudo2** und **Hilfe > Tastenkuerzel**
 - platzsparende Kopfzeile mit P2-Symbol, Tooltip, sichtbarer Sprachversion und

@@ -5,11 +5,14 @@
  */
 
 const shortcuts = [
-  { code: 'Enter', key: 'Enter', buttons: ['debug-continue', 'debug-start'] },
-  { code: 'Digit1', key: '1', buttons: ['debug-step'] },
-  { code: 'Digit2', key: '2', buttons: ['debug-over'] },
-  { code: 'Digit3', key: '3', buttons: ['debug-out'] }
+  { code: 'Enter', key: 'Enter', label: 'Debugger starten / fortsetzen', buttons: ['debug-continue', 'debug-start'] },
+  { code: 'Digit1', key: '1', label: 'Schritt hinein', buttons: ['debug-step'] },
+  { code: 'Digit2', key: '2', label: 'Schritt darueber', buttons: ['debug-over'] },
+  { code: 'Digit3', key: '3', label: 'Schritt heraus', buttons: ['debug-out'] }
 ] as const;
+
+/** Die Hilfe liest direkt die auch fuer die Ausfuehrung verwendeten Debug-Belegungen. */
+export const DEBUG_SHORTCUT_HELP = shortcuts.map(({ label, key }) => ({ label, keys: `Alt+Umschalt+${key}` }));
 
 /**
  * @brief Verwendet dieselben Schaltflaechen und Freigaben wie bei einem Mausklick.

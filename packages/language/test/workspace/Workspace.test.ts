@@ -1,0 +1,161 @@
+/**
+ * @file Workspace.test.ts
+ * @brief Prueft Workspace-Importe, Dateigrenzen und dateiuebergreifende Generatoren.
+ * @author Abdul
+ */
+import { runInNewContext } from 'node:vm';
+import { EmptyFileSystem, URI } from 'langium';
+import { describe, expect, test } from 'vitest';
+import { Pseudo2Workspace, parseWorkspace, WorkspaceSource, workspacePath, WORKSPACE_LIMITS } from '../../src/workspace/pseudo2-workspace.js';
+import { analyzeWorkspace } from '../../src/workspace/workspace-language.js';
+import { createPseudo2Services } from '../../src/pseudo2-module.js';
+import { generateProgram } from '../../src/generators/javascript/generator-core.js';
+import { generateDirectCProgramWithSourceMap } from '../../src/generators/c/c-generator-direct.js';
+import { generateGraphvizArtifacts } from '../../src/generators/generator-artifacts.js';
+import { generatePrettyPseudo2 } from '../../src/generators/pretty/generator-pretty.js';
+
+let counter = 0;
+function project(files: Record<string, string>, entryFile = 'main.pseudo2') {
+  return parseWorkspace({ format: 'pseudo2-workspace', version: 1, files, folders: [], activeFile: entryFile, entryFile });
+}
+async function analyze(files: Record<string, string>, entryFile = 'main.pseudo2') {
+  const source = new WorkspaceSource(project(files, entryFile));
+  return analyzeWorkspace(createPseudo2Services(EmptyFileSystem), source, URI.parse(`memory:/project-test-${counter++}.pseudo2`), true, entryFile);
+}
+
+/** Fuehrt einen selektierten AST isoliert mit kurzem Timeout aus. */
+function outputOf(program: Parameters<typeof generateProgram>[0]): string {
+  const output: string[] = [];
+  runInNewContext(generateProgram(program), { console: {
+    log: (value: unknown) => output.push(`${value}\n`),
+    __ps2_write: (value: unknown, ending: string) => output.push(`${value}${ending}`)
+  } }, { timeout: 1000 });
+  return output.join('');
+}
+
+describe('Pseudo2 workspace', () => {
+  test('supports nested folders, files, entry selection and JSON round trips', () => {
+    const workspace = new Pseudo2Workspace('print 1');
+    workspace.create('lib/types', true);
+    workspace.create('lib/types/edge.pseudo2');
+    workspace.update('struct Edge\n    num key\n    Edge next');
+    workspace.open('main.pseudo2');
+    const restored = new Pseudo2Workspace('');
+    restored.replace(JSON.parse(JSON.stringify(workspace.snapshot())));
+    expect(restored.snapshot()).toEqual(workspace.snapshot());
+    expect(restored.folders).toEqual(['lib', 'lib/types']);
+    expect(restored.entryFile).toBe('main.pseudo2');
+  });
+  test.each(['../secret.pseudo2', '/absolute.pseudo2', 'C:/file.pseudo2', 'a//x', './x', 'a/../x'])('rejects unsafe path %s', path => {
+    expect(() => workspacePath(path)).toThrow();
+  });
+  test('imports transactionally and rejects path aliases and directory conflicts', () => {
+    const workspace = new Pseudo2Workspace('print 1');
+    expect(() => workspace.importFiles({ 'ok.pseudo2': '', '../bad.pseudo2': '' })).toThrow();
+    expect(Object.keys(workspace.files)).toEqual(['main.pseudo2']);
+    expect(() => workspace.importFiles({ 'main.pseudo2': '' })).toThrow(/bereits/);
+    expect(() => project({ 'a.pseudo2': '', 'a.pseudo2/b.pseudo2': '' }, 'a.pseudo2')).toThrow();
+    expect(() => project({ 'a\\b.pseudo2': '', 'a/b.pseudo2': '' }, 'a/b.pseudo2')).toThrow(/Doppelter/);
+  });
+  test('accepts exact source limits even when the JSON container exceeds the project limit', () => {
+    const source = 'a'.repeat(WORKSPACE_LIMITS.fileBytes);
+    const files = Object.fromEntries(['main', 'a', 'b', 'c', 'd'].map(name => [`${name}.pseudo2`, source]));
+    const data = project(files);
+    expect(new TextEncoder().encode(JSON.stringify(data)).length).toBeGreaterThan(WORKSPACE_LIMITS.totalBytes);
+    expect(project(JSON.parse(JSON.stringify(data)).files)).toEqual(data);
+    expect(() => project({ ...files, 'extra.pseudo2': 'x' })).toThrow(/10 MB/);
+  });
+  test('enforces the per-file limit in UTF-8 bytes, not JavaScript character counts', () => {
+    const source = '\u00e4'.repeat(WORKSPACE_LIMITS.fileBytes / 2);
+    expect(project({ 'main.pseudo2': source }).files['main.pseudo2']).toBe(source);
+    expect(() => project({ 'main.pseudo2': source + 'x' })).toThrow(/2 MB/);
+  });
+  test('keeps deterministic execution order, line maps and UTF-16 offsets', () => {
+    const source = new WorkspaceSource(project({ 'z.pseudo2': 'print 2\r\n', 'main.pseudo2': 'print "x"', 'a.pseudo2': 'print "unicode"' }));
+    expect(source.files.map(file => file.path)).toEqual(['a.pseudo2', 'z.pseudo2', 'main.pseudo2']);
+    for (const file of source.files) {
+      expect(source.location(source.programLine(file.path, 1))).toEqual({ path: file.path, line: 1 });
+      expect(source.text.slice(source.programOffset(file.path, 2))).toContain(file.source.slice(2));
+    }
+  });
+  test('validates and executes cross-file structs, methods, globals and array parameters', async () => {
+    const result = await analyze({
+      'lib/edge.pseudo2': 'struct Edge\n    num key\n    Edge next\n    value()\n        return key',
+      'lib/math.pseudo2': 'var offset = 2\nfunc sum(A[1..n])\n    var total = offset\n    for i=1 to n\n        total += A[i]\n    return total',
+      'main.pseudo2': 'var E[2] = null as Edge\nvar e = new Edge\ne.key = sum([2,3])\nE[1] = e\nprint E[1].value()'
+    });
+    expect(result.diagnostics.filter(diagnostic => diagnostic.severity === 1)).toEqual([]);
+    const program = result.document.parseResult.value;
+    const output: string[] = [];
+    runInNewContext(generateProgram(program), { console: {
+      log: (value: unknown) => output.push(`${value}\n`),
+      __ps2_write: (value: unknown, ending: string) => output.push(`${value}${ending}`)
+    } }, { timeout: 1000 });
+    expect(output.join('')).toBe('7\n');
+    expect(generatePrettyPseudo2(program)).toContain('struct Edge');
+    expect(generateGraphvizArtifacts(program).length).toBeGreaterThan(0);
+    const c = generateDirectCProgramWithSourceMap(program);
+    expect(c.code).toContain('main(');
+    expect(c.sourceMap.some(entry => result.source.location(entry.sourceLine).path === 'main.pseudo2')).toBe(true);
+  });
+  test('maps errors to the actual library file', async () => {
+    const result = await analyze({ 'lib/a.pseudo2': 'func broken()\n    return missing', 'main.pseudo2': 'print broken()' });
+    expect(result.diagnostics.some(diagnostic => diagnostic.path === 'lib/a.pseudo2' && diagnostic.range.start.line === 1 && diagnostic.severity === 1)).toBe(true);
+  });
+  test('runs only the selected file and omits unrelated globals and statements', async () => {
+    const files = {
+      'main.pseudo2': 'var values = [1,2,3,4]\nfor i=1 to 4\n    print values[i]',
+      'task.pseudo2': 'var answer = 6\nprint answer',
+      'other.pseudo2': 'func noisy()\n    print 99\n    return 7\nvar unused = noisy()\nprint 0\nwhile true\n    print 8'
+    };
+    const source = new WorkspaceSource(project(files));
+    const services = createPseudo2Services(EmptyFileSystem);
+    const selected = await analyzeWorkspace(services, source, URI.parse('memory:/selected.pseudo2'), true, 'task.pseudo2');
+    expect(selected.diagnostics.filter(diagnostic => diagnostic.severity === 1)).toEqual([]);
+    expect(outputOf(selected.document.parseResult.value)).toBe('6\n');
+    expect(selected.document.parseResult.value.instructions.map(instruction => instruction.$type)).toEqual(['VarDecl', 'PrintCommand']);
+    const main = await analyzeWorkspace(services, source, URI.parse('memory:/main-again.pseudo2'), true, 'main.pseudo2');
+    expect(outputOf(main.document.parseResult.value)).toBe('1\n2\n3\n4\n');
+  });
+  test('keeps transitive library dependencies but not library demo programs', async () => {
+    const result = await analyze({
+      'lib/first.pseudo2': 'var base = 2\nvar offset = base + 1\nfunc add(x)\n    return x + offset\nprint 100',
+      'lib/second.pseudo2': 'func twice(x)\n    return add(x) * 2\nprint 200',
+      'main.pseudo2': 'print twice(3)'
+    });
+    expect(result.diagnostics.filter(diagnostic => diagnostic.severity === 1)).toEqual([]);
+    const program = result.document.parseResult.value;
+    expect(outputOf(program)).toBe('12\n');
+    expect(generatePrettyPseudo2(program)).not.toContain('print 100');
+    const c = generateDirectCProgramWithSourceMap(program);
+    expect(c.sourceMap.some(entry => result.source.location(entry.sourceLine).path === 'lib/first.pseudo2')).toBe(true);
+  });
+  test('leaves the complete project available to language services without an execution target', async () => {
+    const files = { 'main.pseudo2': 'print 1', 'other.pseudo2': 'func helper()\n    return 2\nprint helper()' };
+    const result = await analyzeWorkspace(createPseudo2Services(EmptyFileSystem), new WorkspaceSource(project(files)), URI.parse('memory:/complete.pseudo2'));
+    expect(result.document.parseResult.value.instructions).toHaveLength(3);
+  });
+  test.each([
+    ['var x', '[3]'],
+    ['func f()\n    print 1', '    print 2'],
+    ['/* not closed', '*/\nprint 1'],
+    ['if true {', 'print 1\n}']
+  ])('rejects syntax that merges across file boundaries', async (library, main) => {
+    const result = await analyze({ 'lib.pseudo2': library, 'main.pseudo2': main });
+    expect(result.diagnostics.some(diagnostic => diagnostic.severity === 1)).toBe(true);
+  });
+  test('rejects ambiguous global declarations across files', async () => {
+    const result = await analyze({ 'lib.pseudo2': 'var x = 1', 'main.pseudo2': 'var x = 2\nprint x' });
+    expect(result.diagnostics.some(diagnostic => String(diagnostic.message).includes('mehrfach definiert') && diagnostic.severity === 1)).toBe(true);
+  });
+  test('does not leak declarations from previous analyses', async () => {
+    const services = createPseudo2Services(EmptyFileSystem);
+    const uri = URI.parse('memory:/repeated-project.pseudo2');
+    await analyzeWorkspace(services, new WorkspaceSource(project({ 'main.pseudo2': 'func previous()\n    return 1' })), uri);
+    const result = await analyzeWorkspace(services, new WorkspaceSource(project({ 'main.pseudo2': 'print previous()' })), uri);
+    expect(result.diagnostics.some(diagnostic => diagnostic.severity === 1)).toBe(true);
+    expect([...services.shared.workspace.LangiumDocuments.all]).toHaveLength(0);
+    const builderState = services.shared.workspace.DocumentBuilder as unknown as { buildState: Map<string, unknown> };
+    expect(builderState.buildState.size).toBe(0);
+  });
+});

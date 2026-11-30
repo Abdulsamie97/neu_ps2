@@ -1,0 +1,428 @@
+/**
+ * @file workspace-browser-smoke.mjs
+ * @brief Prueft Mehrdatei-Projekte in Root, Workbench und Offline-Bundle im echten Browser.
+ * @author Abdul
+ */
+import assert from 'node:assert/strict';
+import { readFile, mkdir } from 'node:fs/promises';
+import { resolve, extname, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { PSEUDO2_VERSION } from '../../language/out/version.js';
+
+const { chromium } = await import(process.env.PSEUDO2_PLAYWRIGHT_MODULE ?? 'playwright');
+const root = resolve(import.meta.dirname, '../../..');
+const browser = await chromium.launch({ headless: true, ...(process.env.PSEUDO2_CHROME ? { executablePath: process.env.PSEUDO2_CHROME } : {}) });
+const project = JSON.parse(await readFile(resolve(root, 'examples/multi-file.pseudo2-workspace.json'), 'utf8'));
+// Eine benoetigte Bibliothek darf ihr eigenstaendiges Demo nicht mit ausfuehren.
+project.files['lib/math.pseudo2'] += '\nprint 999';
+const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.ttf': 'font/ttf' };
+if (process.env.PSEUDO2_SCREENSHOT_DIR) await mkdir(process.env.PSEUDO2_SCREENSHOT_DIR, { recursive: true });
+
+try {
+  for (const variant of process.env.PSEUDO2_TEST_VARIANT ? [process.env.PSEUDO2_TEST_VARIANT] : ['standalone', 'root', 'workbench']) {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 960 } });
+    await context.addInitScript(() => { globalThis.MonacoEnvironment = { globalAPI: true }; });
+    await context.route('https://pseudo2.test/**', async route => {
+      const pathname = new URL(route.request().url()).pathname;
+      const relative = pathname === '/' ? 'index.html' : pathname === '/pseudo2-workbench' ? 'packages/web/pseudo2-workbench.html' : pathname.slice(1);
+      const file = resolve(root, 'dist', relative);
+      if (!file.startsWith(resolve(root, 'dist') + sep)) return route.abort();
+      try { await route.fulfill({ body: await readFile(file), contentType: mime[extname(file)] ?? 'application/octet-stream', headers: { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' } }); }
+      catch { await route.fulfill({ status: 404, body: 'Not found' }); }
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(15_000);
+    page.setDefaultNavigationTimeout(30_000);
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('dialog', dialog => dialog.accept());
+    await page.goto(variant === 'standalone' ? pathToFileURL(resolve(root, 'packages/standalone-web/dist/pseudo2-js-runner.html')).href : `https://pseudo2.test/${variant === 'workbench' ? 'pseudo2-workbench' : ''}`);
+    if (variant === 'workbench') {
+      await page.waitForFunction(version => document.querySelector('#language-version')?.textContent.includes(version), PSEUDO2_VERSION);
+      assert.equal(await page.locator('.editor-titlebar .editor-logo').count(), 1);
+      await page.locator('#button-start').click();
+    }
+    await page.locator('.project-explorer').waitFor();
+    // Alle Editionen verwenden dieselbe platzsparende Kopfzeile ohne doppelte Versionsanzeige.
+    const assertHeader = async () => {
+      assert.equal(await page.locator('.editor-titlebar').count(), 1);
+      assert.equal(await page.locator('.editor-titlebar .editor-logo').count(), 1);
+      assert.equal(await page.locator('#language-version').count(), 1);
+      assert.equal(await page.locator('.toolbar .brand').count(), 0);
+      assert.equal(await page.locator('.editor-titlebar [role=menubar]').count(), 1);
+      assert.match(await page.locator('.editor-titlebar #language-version').textContent(), new RegExp(PSEUDO2_VERSION.replaceAll('.', '\\.')));
+      const header = await page.locator('.editor-titlebar').boundingBox();
+      const toolbar = await page.locator('.toolbar').boundingBox();
+      assert.ok(header.height <= 32, `${variant}: compact titlebar`);
+      assert.ok(toolbar.y >= header.y + header.height - 1, `${variant}: actions below menu`);
+      const version = await page.locator('#language-version').boundingBox();
+      assert.ok(version.x >= 0 && version.x + version.width <= page.viewportSize().width, `${variant}: visible version`);
+    };
+    await assertHeader();
+    const logo = page.getByRole('img', { name: 'Pseudo2', exact: true });
+    const brandTooltip = page.getByRole('tooltip', { name: /Pseudo2/ });
+    await logo.hover();
+    await brandTooltip.waitFor();
+    if (process.env.PSEUDO2_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PSEUDO2_SCREENSHOT_DIR, `${variant}-header-tooltip.png`) });
+    await page.mouse.move(0, 100);
+    await logo.focus();
+    await brandTooltip.waitFor();
+    await page.keyboard.press('Tab');
+    await brandTooltip.waitFor({ state: 'hidden' });
+    // Die JSON-Huelle darf groesser als 2 MB sein, solange jede Quelldatei das Limit einhaelt.
+    const largeProject = { ...project, files: {
+      'main.pseudo2': '// ' + 'a'.repeat(1_050_000) + '\nprint 1',
+      'large-library.pseudo2': '// ' + 'b'.repeat(1_050_000) + '\nfunc largeHelper()\n    return 2'
+    }, folders: [], activeFile: 'main.pseudo2', entryFile: 'main.pseudo2' };
+    await page.locator('[data-workspace-picker=project]').setInputFiles({ name: 'large.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(largeProject)) });
+    await page.locator('.project-tree [data-file-path="large-library.pseudo2"]').waitFor();
+    assert.equal(await page.locator('.project-status').textContent(), '');
+    const oversizedProject = { ...largeProject, files: { 'main.pseudo2': 'x'.repeat(2_000_001) } };
+    await page.locator('[data-workspace-picker=project]').setInputFiles({ name: 'oversized.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(oversizedProject)) });
+    await page.waitForFunction(() => document.querySelector('.project-status')?.textContent.includes('2 MB je Datei'));
+    assert.equal(await page.locator('.project-tree [data-file-path="large-library.pseudo2"]').count(), 1);
+    await page.locator('[data-workspace-picker=project]').setInputFiles({ name: 'test.pseudo2-workspace.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(project)) });
+    await page.locator('.project-tabs [role=tab]').filter({ hasText: 'main.pseudo2' }).waitFor();
+    const explorer = page.locator('.project-explorer');
+    const explorerToggle = page.getByRole('button', { name: 'Explorer ein-/ausblenden', exact: true });
+    const codePane = page.locator('.project-editor-content');
+    const shownWidth = (await codePane.boundingBox()).width;
+    await explorerToggle.click();
+    assert.equal(await explorer.isVisible(), false);
+    assert.ok((await codePane.boundingBox()).width > shownWidth + 100);
+    await explorerToggle.click();
+    const rootToggle = page.getByRole('button', { name: 'Workspace auf- oder zuklappen', exact: true });
+    await rootToggle.click();
+    assert.equal(await page.locator('.project-tree').isVisible(), false);
+    await rootToggle.click();
+    const drag = async (locator, dx, dy = 0) => {
+      const rect = await locator.boundingBox();
+      assert.ok(rect, 'resize handle must be visible');
+      await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(rect.x + rect.width / 2 + dx, rect.y + rect.height / 2 + dy, { steps: 5 });
+      await page.mouse.up();
+    };
+    const explorerWidth = (await explorer.boundingBox()).width;
+    await drag(page.locator('[data-explorer-splitter]'), 35);
+    assert.ok((await explorer.boundingBox()).width > explorerWidth + 25);
+    const editorPane = page.locator('.pane-layout > .editor-pane');
+    const originalEditorWidth = (await editorPane.boundingBox()).width;
+    await drag(page.locator('.pane-layout > [data-pane-boundary="0"]'), 45);
+    assert.ok((await editorPane.boundingBox()).width > originalEditorWidth + 30);
+    const beforeKeyboard = (await editorPane.boundingBox()).width;
+    await page.locator('.pane-layout > [data-pane-boundary="0"]').press('ArrowRight');
+    assert.ok((await editorPane.boundingBox()).width > beforeKeyboard + 10);
+    if (variant === 'standalone') {
+      const variables = page.locator('.variables-pane');
+      const before = (await variables.boundingBox()).width;
+      await drag(page.locator('.pane-layout > [data-pane-boundary="1"]'), -25);
+      assert.ok((await variables.boundingBox()).width > before + 15);
+    }
+    const edit = async source => {
+      if (variant === 'standalone') await page.locator('#source-editor').fill(source);
+      else await page.evaluate(source => globalThis.monaco.editor.getEditors().find(editor => editor.getModel()?.getLanguageId() === 'pseudo2').setValue(source), source);
+    };
+    const run = page.locator(variant === 'standalone' ? '#run-button' : '#button-execute');
+    const output = page.locator(variant === 'standalone' ? '#result-content' : '#exespan');
+    await run.click();
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.trim() === '49', variant === 'standalone' ? '#result-content' : '#exespan');
+    const menuBar = page.getByRole('menubar', { name: 'Hauptmenue' });
+    const choose = async (menu, action) => {
+      await menuBar.getByRole('menuitem', { name: menu, exact: true }).click();
+      try {
+        await page.getByRole('menu', { name: menu, exact: true }).getByRole('menuitem', { name: action, exact: true }).click();
+      } catch (error) {
+        if (process.env.PSEUDO2_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PSEUDO2_SCREENSHOT_DIR, `${variant}-menu-failure.png`) });
+        console.error(await page.locator('[role=menu]').allTextContents());
+        throw error;
+      }
+    };
+    if (variant === 'standalone') {
+      // Browserfreigaben koennen Clipboardaktionen ueber einen Dateiwechsel hinaus verzoegern.
+      await page.evaluate(() => {
+        globalThis.clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+        globalThis.originalExecCommand = document.execCommand;
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+          readText: () => new Promise(resolve => { globalThis.completeClipboard = resolve; }),
+          writeText: () => new Promise(resolve => { globalThis.completeClipboard = resolve; })
+        } });
+        document.execCommand = function (command, ...args) {
+          return command === 'cut' ? false : globalThis.originalExecCommand.call(this, command, ...args);
+        };
+      });
+      for (const action of ['Einfuegen', 'Ausschneiden']) {
+        for (const roundTrip of [false, true]) {
+          await choose('Auswahl', 'Alles auswaehlen');
+          await page.evaluate(() => { delete globalThis.completeClipboard; });
+          await choose('Bearbeiten', action);
+          await page.waitForFunction(() => typeof globalThis.completeClipboard === 'function');
+          await page.locator('.project-tree [data-file-path="lib/math.pseudo2"]').click();
+          if (roundTrip) await page.locator('.project-tree [data-file-path="main.pseudo2"]').click();
+          await page.locator('#source-editor').focus();
+          await page.evaluate(() => globalThis.completeClipboard('99'));
+          await page.getByRole('dialog', { name: 'Aktion nicht moeglich' }).waitFor();
+          await page.getByRole('dialog').getByRole('button', { name: 'Schliessen', exact: true }).click();
+          assert.equal(await page.locator('#source-editor').inputValue(), project.files[roundTrip ? 'main.pseudo2' : 'lib/math.pseudo2']);
+          await page.locator('.project-tree [data-file-path="main.pseudo2"]').click();
+          assert.equal(await page.locator('#source-editor').inputValue(), project.files['main.pseudo2']);
+        }
+      }
+      await page.evaluate(() => {
+        if (globalThis.clipboardDescriptor) Object.defineProperty(navigator, 'clipboard', globalThis.clipboardDescriptor);
+        else delete navigator.clipboard;
+        document.execCommand = globalThis.originalExecCommand;
+        delete globalThis.completeClipboard; delete globalThis.clipboardDescriptor; delete globalThis.originalExecCommand;
+      });
+    }
+    await menuBar.getByRole('menuitem', { name: 'Ausfuehren', exact: true }).click();
+    const executionMenu = page.getByRole('menu', { name: 'Ausfuehren', exact: true });
+    assert.doesNotMatch(await executionMenu.textContent(), /JavaScript/i);
+    assert.equal(await executionMenu.getByRole('menuitem', { name: 'Ausfuehren', exact: true }).count(), 1);
+    if (variant === 'standalone') assert.equal(await executionMenu.getByRole('menuitem', { name: 'Generieren', exact: true }).count(), 1);
+    await page.keyboard.press('Escape');
+    await choose('Ausfuehren', 'Ausfuehren');
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.trim() === '49', variant === 'standalone' ? '#result-content' : '#exespan');
+    await choose('Hilfe', 'Ueber Editor und Pseudo2');
+    assert.match(await page.getByRole('dialog').textContent(), new RegExp(`Pseudo2 v${PSEUDO2_VERSION.replaceAll('.', '\\.')}`));
+    if (process.env.PSEUDO2_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PSEUDO2_SCREENSHOT_DIR, `${variant}-about.png`) });
+    await page.getByRole('dialog').getByRole('button', { name: 'Schliessen', exact: true }).click();
+    await choose('Hilfe', 'Tastenkuerzel');
+    assert.match(await page.getByRole('dialog').textContent(), /Alt\+Umschalt\+1/);
+    assert.match(await page.getByRole('dialog').textContent(), /Strg\/Cmd\+Alt\+W/);
+    const helpRect = await page.getByRole('dialog').boundingBox();
+    const helpHeading = await page.getByRole('dialog').locator('h2').boundingBox();
+    assert.ok(helpHeading.y >= helpRect.y && helpHeading.y + helpHeading.height <= helpRect.y + helpRect.height);
+    if (process.env.PSEUDO2_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PSEUDO2_SCREENSHOT_DIR, `${variant}-shortcuts.png`) });
+    await page.keyboard.press('Escape');
+    await menuBar.getByRole('menuitem', { name: 'Datei', exact: true }).focus();
+    await page.keyboard.press('ArrowDown');
+    await page.getByRole('menu', { name: 'Datei', exact: true }).waitFor();
+    if (process.env.PSEUDO2_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PSEUDO2_SCREENSHOT_DIR, `${variant}-file-menu.png`) });
+    await page.keyboard.press('ArrowRight');
+    await page.getByRole('menu', { name: 'Bearbeiten', exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+
+    // Schliessen entfernt nur Reiter; Entwuerfe und Projektdateien bleiben erhalten, auch nach Reload.
+    await page.locator('.project-tree [data-file-path="lib/math.pseudo2"]').click();
+    const draft = project.files['lib/math.pseudo2'] + '\n// Tab-Entwurf bleibt erhalten';
+    await edit(draft);
+    await page.getByRole('button', { name: 'main.pseudo2 schliessen', exact: true }).click();
+    assert.equal(await page.getByRole('tab', { name: 'main.pseudo2', exact: true }).count(), 0);
+    assert.equal(await page.locator('.project-tree [data-file-path="main.pseudo2"]').count(), 1);
+    await page.getByRole('button', { name: 'lib/math.pseudo2 schliessen', exact: true }).click();
+    await page.locator('.project-empty:not([hidden])').waitFor();
+    assert.equal(await run.isDisabled(), true);
+    await page.reload();
+    if (variant === 'workbench') {
+      await page.waitForFunction(version => document.querySelector('#language-version')?.textContent.includes(version), PSEUDO2_VERSION);
+      await page.locator('#button-start').click();
+    }
+    await page.locator('.project-empty:not([hidden])').waitFor();
+    await page.locator('.project-tree [data-file-path="lib/math.pseudo2"]').click();
+    const currentText = async () => variant === 'standalone' ? page.locator('#source-editor').inputValue()
+      : page.evaluate(() => globalThis.monaco.editor.getEditors().find(editor => editor.getModel()?.getLanguageId() === 'pseudo2').getValue());
+    assert.equal(await currentText(), draft);
+    await page.locator('.project-tree [data-file-path="main.pseudo2"]').click();
+    await choose('Auswahl', 'Alles auswaehlen');
+    await choose('Bearbeiten', 'Zeilenkommentare umschalten');
+    assert.match(await currentText(), /\/\/.*var e/);
+    await choose('Bearbeiten', 'Rueckgaengig');
+    assert.equal(await currentText(), project.files['main.pseudo2']);
+    await choose('Gehe zu', 'Zeile...');
+    await page.getByRole('dialog').getByRole('spinbutton', { name: 'Zeilennummer' }).fill('2');
+    await page.getByRole('dialog').getByRole('button', { name: 'Gehe zu', exact: true }).click();
+    if (variant === 'standalone') assert.equal(await page.locator('#source-editor').evaluate(editor => editor.value.slice(0, editor.selectionStart).split('\n').length), 2);
+    else assert.equal(await page.evaluate(() => globalThis.monaco.editor.getEditors().find(editor => editor.getModel()?.getLanguageId() === 'pseudo2').getPosition().lineNumber), 2);
+    await page.locator('.project-tab[data-tab-path="lib/math.pseudo2"]').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Editor schliessen', exact: true }).click();
+    assert.equal(await page.getByRole('tab', { name: 'lib/math.pseudo2', exact: true }).count(), 0);
+    await page.keyboard.press('Control+Alt+w');
+    await page.locator('.project-empty:not([hidden])').waitFor();
+    await page.locator('.project-tree [data-file-path="main.pseudo2"]').click();
+    await run.click();
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.trim() === '49', variant === 'standalone' ? '#result-content' : '#exespan');
+    if (variant !== 'standalone') {
+      const section = page.locator('#exespan').locator('..');
+      const height = (await section.boundingBox()).height;
+      await drag(page.locator('.pane-section-handle:not([hidden])').first(), 0, 35);
+      assert.ok((await section.boundingBox()).height > height + 20);
+    }
+
+    // Datei und Ordner anlegen; Reiterwechsel duerfen den bisherigen Text nicht verlieren.
+    await explorer.hover();
+    await page.getByRole('button', { name: 'Neuer Ordner', exact: true }).click();
+    await page.locator('.project-dialog input').fill('helpers');
+    await page.locator('.project-dialog button[type=submit]').click();
+    await page.setViewportSize({ width: 1109, height: 828 });
+    await page.locator('[data-folder-path="helpers"]').click({ button: 'right' });
+    const menuRect = await page.getByRole('menu').boundingBox();
+    assert.ok(menuRect.x >= 0 && menuRect.x + menuRect.width <= 1109);
+    assert.ok(menuRect.y >= 0 && menuRect.y + menuRect.height <= 828);
+    if (process.env.PSEUDO2_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PSEUDO2_SCREENSHOT_DIR, `${variant}-explorer-menu.png`) });
+    await page.getByRole('menuitem', { name: 'Neue Datei...', exact: true }).click();
+    assert.match(await page.locator('.project-target').textContent(), /helpers/);
+    await page.locator('.project-dialog input').fill('extra.pseudo2');
+    await page.locator('.project-dialog button[type=submit]').click();
+    await page.setViewportSize({ width: 1440, height: 960 });
+    await edit('func extra()\n    return square(3)');
+    await page.locator('.project-tree [data-file-path="main.pseudo2"]').click();
+    await edit('print extra()');
+    await page.locator('[data-workspace-picker=files]').setInputFiles([
+      { name: 'a b.pseudo2', mimeType: 'text/plain', buffer: Buffer.from('func spaced()\n    return 1') },
+      { name: 'a%20b.pseudo2', mimeType: 'text/plain', buffer: Buffer.from('var taskValue = 7\nprint taskValue\nfunc encoded()\n    return 2') }
+    ]);
+    await page.locator('.project-tree [data-file-path="a%20b.pseudo2"]').click();
+    await page.waitForFunction(() => document.querySelector('#variable-list')?.textContent.includes('taskValue'));
+    assert.doesNotMatch(await page.locator('#variable-list').textContent(), /main\.pseudo2|square/);
+    await run.click();
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.trim() === '7', variant === 'standalone' ? '#result-content' : '#exespan');
+    assert.match(await page.locator('#variable-list').textContent(), /taskValue/);
+    // Ein spaet abgeschlossener Lauf darf die Ausgabe eines inzwischen gewechselten Reiters nicht ueberschreiben.
+    await edit('print "late result"');
+    await page.evaluate(() => {
+      const original = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (message, ...rest) {
+        if (typeof message?.source === 'string' && message.source.includes('late result')) {
+          Worker.prototype.postMessage = original;
+          this.addEventListener('message', () => { globalThis.delayedRunFinished = true; }, { once: true });
+          globalThis.finishDelayedRun = () => original.call(this, message, ...rest);
+        } else original.call(this, message, ...rest);
+      };
+    });
+    await run.click();
+    await page.waitForFunction(() => typeof globalThis.finishDelayedRun === 'function');
+    await page.locator('.project-tree [data-file-path="main.pseudo2"]').click();
+    await page.evaluate(() => globalThis.finishDelayedRun());
+    await page.waitForFunction(() => globalThis.delayedRunFinished === true);
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    assert.doesNotMatch(await output.textContent(), /late result/);
+    await page.waitForFunction(() => !document.querySelector('#variable-list')?.textContent.includes('taskValue'));
+    await run.click();
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.trim() === '9', variant === 'standalone' ? '#result-content' : '#exespan');
+
+    // Vorschlaege stammen ebenfalls aus dem gesamten Projekt.
+    await edit('print squ');
+    if (variant === 'standalone') {
+      await page.locator('#source-editor').press('Control+Space');
+      await page.locator('#completion-list').filter({ hasText: 'square' }).waitFor();
+    } else {
+      await page.evaluate(() => {
+        const editor = globalThis.monaco.editor.getEditors().find(editor => editor.getModel()?.getLanguageId() === 'pseudo2');
+        editor.setPosition({ lineNumber: 1, column: 10 });
+        editor.trigger('keyboard', 'editor.action.triggerSuggest', {});
+      });
+      await page.locator('.suggest-widget.visible').filter({ hasText: 'square' }).waitFor();
+      await page.keyboard.press('Escape');
+    }
+    await edit('print extra()');
+
+    // Fehler in einer anderen Datei muessen als deren lokale Zeile erscheinen.
+    await page.locator('.project-tree [data-file-path="helpers/extra.pseudo2"]').click();
+    await edit('func extra()\n    return missing');
+    if (variant === 'standalone') {
+      await page.locator('#validate-button').click();
+      assert.match(await output.textContent(), /helpers\/extra\.pseudo2:2/);
+      await edit('func extra()\n    return square(3)');
+    } else {
+      await page.waitForFunction(() => globalThis.monaco.editor.getModelMarkers({ owner: 'pseudo2-workspace' }).some(marker => marker.resource.path.endsWith('helpers/extra.pseudo2') && marker.startLineNumber === 2));
+      await edit('func extra()\n    return square(3)');
+    }
+    await page.locator('.project-tree [data-file-path="main.pseudo2"]').click();
+    await run.click();
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.trim() === '9', variant === 'standalone' ? '#result-content' : '#exespan');
+
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Weitere Explorer-Aktionen', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Workspace speichern', exact: true }).click();
+    const download = await downloadPromise;
+    const exported = JSON.parse(await readFile(await download.path(), 'utf8'));
+    assert.equal(exported.files['helpers/extra.pseudo2'], 'func extra()\n    return square(3)');
+    assert.equal(exported.entryFile, 'main.pseudo2');
+
+    // Ein Haltepunkt in einer Bibliothek muss auch bei Start in main erreicht werden.
+    await page.locator('.project-tree [data-file-path="lib/math.pseudo2"]').click();
+    if (variant === 'standalone') await page.locator('[data-breakpoint-line="2"]').click();
+    else {
+      const gutter = await page.evaluate(() => {
+        const editor = globalThis.monaco.editor.getEditors().find(editor => editor.getModel()?.getLanguageId() === 'pseudo2');
+        const rect = editor.getDomNode().getBoundingClientRect();
+        const info = editor.getLayoutInfo();
+        const line = editor.getScrolledVisiblePosition({ lineNumber: 2, column: 1 });
+        return { x: rect.x + info.glyphMarginLeft + info.glyphMarginWidth / 2, y: rect.y + line.top + line.height / 2 };
+      });
+      await page.mouse.click(gutter.x, gutter.y);
+    }
+    await page.locator('.project-tree [data-file-path="main.pseudo2"]').click();
+    await page.locator(variant === 'standalone' ? '#debug-button' : '#button-debug').click();
+    await page.locator('#debug-start').click();
+    await page.locator('#debug-continue:enabled').waitFor();
+    await page.locator('#debug-continue').click();
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes('lib/math.pseudo2:2'), variant === 'standalone' ? '#debug-position' : '#debug-status');
+    assert.equal(await page.locator('.project-tree [aria-current=true]').getAttribute('data-file-path'), 'lib/math.pseudo2');
+    // Neustart verwendet das urspruengliche Programm, nicht den gerade sichtbaren Bibliotheksreiter.
+    await page.locator('#debug-restart').click();
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes('main.pseudo2:1'), variant === 'standalone' ? '#debug-position' : '#debug-status');
+    await page.locator('#debug-continue').click();
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes('lib/math.pseudo2:2'), variant === 'standalone' ? '#debug-position' : '#debug-status');
+    await page.locator('#debug-continue').click();
+    await page.locator('#debug-stop:disabled').waitFor();
+    await run.click();
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.trim() === '999', variant === 'standalone' ? '#result-content' : '#exespan');
+    await page.locator('.project-tree [data-file-path="main.pseudo2"]').click();
+    await run.click();
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.trim() === '9', variant === 'standalone' ? '#result-content' : '#exespan');
+    if (process.env.PSEUDO2_SCREENSHOT_DIR) {
+      await mkdir(process.env.PSEUDO2_SCREENSHOT_DIR, { recursive: true });
+      await page.screenshot({ path: resolve(process.env.PSEUDO2_SCREENSHOT_DIR, `${variant}-workspace.png`) });
+    }
+    await page.setViewportSize({ width: 375, height: 1000 });
+    await page.waitForFunction(() => document.querySelector('.pane-layout')?.getAttribute('data-pane-axis') === 'horizontal');
+    await assertHeader();
+    if (process.env.PSEUDO2_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PSEUDO2_SCREENSHOT_DIR, `${variant}-workspace-mobile.png`) });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, `${variant}: horizontal overflow`);
+    await choose('Hilfe', 'Tastenkuerzel');
+    const mobileHelp = await page.getByRole('dialog').boundingBox();
+    assert.ok(mobileHelp.x >= 0 && mobileHelp.x + mobileHelp.width <= 375);
+    assert.equal(await page.getByRole('dialog').locator('section').evaluate(body => body.scrollWidth > body.clientWidth), false);
+    if (process.env.PSEUDO2_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PSEUDO2_SCREENSHOT_DIR, `${variant}-shortcuts-mobile.png`) });
+    await page.getByRole('dialog').getByRole('button', { name: 'Schliessen', exact: true }).click();
+    const toolbarRect = await page.locator('.toolbar').boundingBox();
+    const layoutRect = await page.locator('.pane-layout').boundingBox();
+    assert.ok(layoutRect.y >= toolbarRect.y + toolbarRect.height - 1, `${variant}: toolbar must not overlap workspace`);
+    const editorHeight = (await editorPane.boundingBox()).height;
+    await page.locator('.pane-layout > [data-pane-boundary="0"]').press('ArrowDown');
+    assert.ok((await editorPane.boundingBox()).height > editorHeight + 10);
+    assert.deepEqual(errors, [], `${variant}: browser errors`);
+    await page.reload();
+    if (variant === 'workbench') {
+      await page.waitForFunction(version => document.querySelector('#language-version')?.textContent.includes(version), PSEUDO2_VERSION);
+      await page.locator('#button-start').click();
+    }
+    await page.locator('.project-tree [data-file-path="helpers/extra.pseudo2"]').waitFor();
+    if (variant !== 'standalone') {
+      // Ein waehrend des Imports gestoppter Editor darf spaeter kein Projekt veraendern.
+      await page.evaluate(() => {
+        const original = File.prototype.text;
+        File.prototype.text = async function () {
+          if (this.name !== 'cancelled.pseudo2') return original.call(this);
+          return new Promise(resolve => { globalThis.finishCancelledImport = () => resolve('func cancelled()\n    return 0'); });
+        };
+      });
+      await page.locator('[data-workspace-picker=files]').setInputFiles({ name: 'cancelled.pseudo2', mimeType: 'text/plain', buffer: Buffer.from('') });
+      await page.locator('#button-dispose').click();
+      await page.locator('#button-start:enabled').waitFor();
+      assert.equal(await page.locator('.editor-titlebar .editor-logo').count(), 1);
+      assert.match(await page.locator('.editor-titlebar #language-version').textContent(), new RegExp(PSEUDO2_VERSION.replaceAll('.', '\\.')));
+      await page.evaluate(() => globalThis.finishCancelledImport());
+      await page.locator('#button-start').click();
+      await page.locator('.project-explorer').waitFor();
+      await assertHeader();
+      assert.equal(await page.locator('.project-tree [data-file-path="cancelled.pseudo2"]').count(), 0);
+    }
+    await run.click();
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.trim() === '9', variant === 'standalone' ? '#result-content' : '#exespan');
+    console.log(`${variant}: explorer toggle, context creation, pane resizing, execution, diagnostics, completion, debug and persistence passed`);
+    await context.close();
+  }
+} finally { await browser.close(); }

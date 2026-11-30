@@ -20,6 +20,8 @@ export * from './pseudo2-line-comments.js';
 export { isLineCommentShortcut } from './browser/editor-shortcuts.js';
 export * from './diagnostic-message.js';
 export * from './version.js';
+export * from './workspace/pseudo2-workspace.js';
+export * from './workspace/workspace-language.js';
 export * from './runtime/variable-inspector.js';
 export { createDebugBreakpointBinder, type DebugBreakpoint, type DebugConditionInput } from './runtime/debug-breakpoint.js';
 export * from './pseudo2-validator.js';

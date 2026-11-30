@@ -11,6 +11,8 @@
 import { EditorApp } from 'monaco-languageclient/editorApp';
 import text from '../resources/default.input?raw';
 import { installLineCommentShortcut } from './common/client/line-comments.js';
+import { executeMonacoEdit } from './common/client/editor-menu-actions.js';
+import { registerWorkspaceFileSystem } from './common/client/workspace-filesystem.js';
 import { disableElement } from './common/client/utils.js';
 import { createLangiumGlobalConfig } from './config/dslConfig.js';
 import workerUrl from './worker/dsl-server?worker&url';
@@ -20,6 +22,7 @@ import * as monaco from '@codingame/monaco-vscode-editor-api';
 import { EmptyFileSystem, URI } from 'langium';
 
 import {
+    analyzeWorkspace,
     collectStructFieldNames,
     collectVariableDefinitions,
     createDebugBreakpointBinder,
@@ -35,6 +38,7 @@ import {
     getSummaryFromCode,
     PSEUDO2_VERSION,
     Pseudo2GeneratorContext,
+    Pseudo2Workspace,
     startObservedDebug,
     type BrowserDebugSession,
     type CSourceMapEntry,
@@ -45,6 +49,9 @@ import {
     type VariableDefinition,
     type VariableValue
 } from 'pseudo2-language'; //TBC
+import { mountWorkspaceView } from 'pseudo2-language/browser/workspace-view';
+import { installCompactEditorHeader } from 'pseudo2-language/browser/editor-header';
+import { installPaneLayout, installSectionResizers } from 'pseudo2-language/browser/pane-layout';
 import { createDebugValueElement } from 'pseudo2-language/browser/debug-value-view';
 import { createDebugWatchPanel } from 'pseudo2-language/browser/debug-watch-panel';
 import { createDebugBreakpointDialog } from 'pseudo2-language/browser/debug-breakpoint-dialog';
@@ -77,6 +84,8 @@ let lastGeneratedCExecutableCode = '';
 let lastGeneratedCSourceMap: CSourceMapEntry[] = [];
 /** @brief Editorstand, aus dem der zuletzt gespeicherte C-Code generiert wurde. */
 let lastGeneratedCSourceText = '';
+/** Datei, fuer die der C-Cache erzeugt wurde; Ergebnisnavigation kann den Reiter wechseln. */
+let lastGeneratedCFile = '';
 /** @brief Ausgewaehlte C-Ausgabeform; beide Varianten koennen mit VeriFast geprueft werden. */
 let cGeneratorMode: 'verifast' | 'direct' = 'verifast';
 /** @brief Aktuell verfügbare AST-, Abhängigkeits- und Kontrollflussgraphen. */
@@ -102,6 +111,8 @@ let editBreakpoint: ReturnType<typeof createDebugBreakpointDialog> | undefined;
 let activeDebugLineDecorationIds: string[] = [];
 /** @brief Aktueller Worker-Debug-Lauf und dessen angehaltener Zustand. */
 let debugSession: BrowserDebugSession | undefined;
+/** Urspruengliches Startprogramm fuer Neustarts nach einem Sprung in eine Bibliothek. */
+let debugEntryFile = '';
 let debugPaused: PausedExecutionStep | undefined;
 let debugPauseRequested = false;
 let debugPreparing = false;
@@ -119,6 +130,20 @@ const RESULT_PANE_RATIO_KEY = 'pseudo2.resultPaneRatio';
 const DEFAULT_RESULT_PANE_WIDTH = 430;
 /** @brief Kleinste erlaubte Breite sowohl des Editors als auch des Ergebnisbereichs. */
 const MIN_WORKSPACE_PANE_WIDTH = 320;
+/** Gemeinsames Projekt fuer Startseite und Workbench, mit getrennten lokalen Entwuerfen. */
+let webWorkspace: Pseudo2Workspace;
+let programSource: ReturnType<Pseudo2Workspace['compile']>;
+const projectModels = new Map<string, monaco.editor.ITextModel>();
+const projectViews = new Map<string, monaco.editor.ICodeEditorViewState | null>();
+const projectBreakpoints = new Map<string, EditorBreakpoint[]>();
+let workspaceDispose: (() => void) | undefined;
+/** Globale VS-Code-Dienste ueberdauern Stop/Start; ihre virtuellen Dateien bleiben verfuegbar. */
+let workspaceFileSystemDispose: (() => void) | undefined;
+let switchingProjectFile = false;
+/** Ergebnisnavigation darf die zugehoerigen Laufzeitwerte nicht zuruecksetzen. */
+let navigatingProgramSource = false;
+/** Der zuletzt geladene Monaco-Inhalt darf ohne offenen Reiter nicht gestartet werden. */
+let editorTabOpen = true;
 
 /** @brief Typisiert die optional verfügbare File-System-Access-API des Browsers. */
 type SaveFilePicker = (options: {
@@ -237,13 +262,16 @@ const startEditor = async () => {
 
     try {
         const draft = loadBreakpointDraft(breakpointDraftKey(), () => getExecutionServices().Pseudo2.parser.LangiumParser);
+        webWorkspace ??= new Pseudo2Workspace(draft?.source ?? text, `pseudo2.workspace.web.${window.location.pathname}.v1`);
+        workspaceFileSystemDispose ??= registerWorkspaceFileSystem(webWorkspace);
+        programSource = webWorkspace.compile();
         const htmlContainer = document.getElementById('monaco-editor-root')!;
         // the configuration does not contain any text content
         const appConfig = createLangiumGlobalConfig({
             languageServerId: 'first',
             codeContent: {
-                text: draft?.source ?? text,
-                uri: '/workspace/example.pseudo2',   //TBC  (suffix might be important)
+                text: webWorkspace.source,
+                uri: monaco.Uri.from({ scheme: 'file', path: `/workspace/${webWorkspace.activeFile}` }).toString(),
                 enforceLanguageId: 'pseudo2'
             },
             workerUrl: new URL(workerUrl, window.location.href),
@@ -268,9 +296,17 @@ const startEditor = async () => {
         if (editor) installLineCommentShortcut(editor);
         installPseudo2KeywordDecorations(editor);
         const modelSource = editor?.getModel()?.getValue().replace(/\r\n/g, '\n');
-        const restored = draft && modelSource === draft.source.replace(/\r\n/g, '\n') ? draft.breakpoints : [];
+        for (const [path, source] of Object.entries(webWorkspace.files)) {
+            const saved = loadBreakpointDraft(`${breakpointDraftKey()}:${path}`, () => getExecutionServices().Pseudo2.parser.LangiumParser);
+            if (saved && saved.source === source && !projectBreakpoints.has(path)) projectBreakpoints.set(path, saved.breakpoints);
+        }
+        const restored = projectBreakpoints.get(webWorkspace.activeFile)
+            ?? (draft && modelSource === draft.source.replace(/\r\n/g, '\n') ? draft.breakpoints : []);
         debugEditorDisposable = installDebugEditor(editor, restored);
+        if (editor) workspaceDispose = installWorkspaceEditor(editor);
         variableChangeDisposable = editor?.onDidChangeModelContent(() => {
+            if (switchingProjectFile) return;
+            webWorkspace.update(editor?.getValue() ?? '');
             const wasDebugging = debugPreparing || !!debugSession;
             cancelDebugSession();
             if (editor && breakpointDecorations.size) syncBreakpoints(editor);
@@ -301,17 +337,20 @@ const startEditor = async () => {
  */
 const disposeEditor = async () => {
     cancelDebugSession();
-    disableElement('button-start', false);
+    disableElement('button-start', true);
     disableElement('button-dispose', true);
 
     await lcWrapper?.dispose();
     lcWrapper = undefined;
     keywordDecorationDisposable?.dispose();
     keywordDecorationDisposable = undefined;
+    projectBreakpoints.set(webWorkspace.activeFile, getBreakpointRows());
     debugEditorDisposable?.dispose();
     debugEditorDisposable = undefined;
     variableChangeDisposable?.dispose();
     variableChangeDisposable = undefined;
+    workspaceDispose?.();
+    workspaceDispose = undefined;
     variableRevision++;
     if (variableAnalysisTimer) clearTimeout(variableAnalysisTimer);
     setTextContent('#variable-list', 'Editor gestoppt.');
@@ -321,6 +360,7 @@ const disposeEditor = async () => {
     await editorApp?.dispose();
     console.log(editorApp?.reportStatus().join('\n'));
     editorApp = undefined;
+    disableElement('button-start', false);
     updateDebugControls();
 
 };
@@ -367,12 +407,12 @@ const updateCode = async () => {
  * im Statusfeld angezeigt; ohne gestarteten Editor findet kein Speicherversuch statt.
  */
 const saveCurrentCode = async () => {
-    if (!editorApp?.getEditor()) {
+    if (!editorTabOpen || !editorApp?.getEditor()) {
         setSaveStatus('Start the editor before saving.');
         return;
     }
 
-    const currentCode = getCurrentCode();
+    const currentCode = webWorkspace.source;
     const suggestedName = getSuggestedFileName();
 
     try {
@@ -440,7 +480,7 @@ const updateExecution = async () => {
     }
 
     try {
-        const { program, errors } = await parsePseudo2(currentCode);
+        const { program, errors } = await parsePseudo2();
         if (revision !== variableRevision || currentCode !== getCurrentCode()) return;
         if (errors.length > 0 || !program) {
             setTextContent('#exespan', `Validation failed:\n${errors.join('\n')}`);
@@ -506,7 +546,7 @@ function updateDebugControls(): void {
         const button = document.querySelector<HTMLButtonElement>(selector);
         if (button) button.disabled = disabled;
     };
-    const editorReady = !!editorApp?.getEditor();
+    const editorReady = editorTabOpen && !!editorApp?.getEditor();
     const canStep = !!debugPaused && debugPaused.reason !== 'error';
     setDisabled('#button-debug', !editorReady);
     setDisabled('#debug-condition', !editorReady);
@@ -540,6 +580,7 @@ const openDebugPanel = (focusStart = true) => {
  */
 const startDebugExecution = async () => {
     cancelDebugSession();
+    debugEntryFile = webWorkspace.activeFile;
     const epoch = debugEpoch;
     debugPreparing = true;
     updateDebugControls();
@@ -555,7 +596,7 @@ const startDebugExecution = async () => {
     }
 
     try {
-        const { program, errors } = await parsePseudo2(source);
+        const { program, errors } = await parsePseudo2();
         if (epoch !== debugEpoch || source !== getCurrentCode()) return;
         if (errors.length > 0 || !program) {
             setTextContent('#debug-status', 'Validierung fehlgeschlagen.');
@@ -589,7 +630,7 @@ const startDebugExecution = async () => {
                     : step.reason === 'pause' ? 'Pause'
                     : step.reason === 'over' ? 'Darueber'
                     : step.reason === 'out' ? 'Heraus' : 'Hinein';
-                setTextContent('#debug-status', `Zeile ${step.line} (${reason})${step.conditionError ? `: ${step.conditionError}` : ''}`);
+                setTextContent('#debug-status', `${programSource.label(step.line)} (${reason})${step.conditionError ? `: ${step.conditionError}` : ''}`);
                 const programOutput = output.join('') || '(no output)';
                 setTextContent('#exespan', step.runtimeError ? `${programOutput}\n\n${step.runtimeError}` : programOutput);
                 updateDebugControls();
@@ -744,7 +785,7 @@ const updateGraphvizArtifacts = async () => {
     }
 
     try {
-        const { program, errors } = await parsePseudo2(currentCode);
+        const { program, errors } = await parsePseudo2();
         if (errors.length > 0 || !program) {
             graphArtifacts = [];
             updateGraphSelect();
@@ -822,6 +863,7 @@ const renderSelectedGraph = async () => {
     try {
         vizPromise ??= instance();
         const viz = await vizPromise;
+        if (!graphArtifacts.includes(artifact)) return;
         const svg = viz.renderSVGElement(artifact.code, { engine: 'dot' });
         const canvas = document.querySelector<HTMLElement>('#graph-canvas');
         canvas?.replaceChildren(svg);
@@ -898,7 +940,7 @@ const generateCCodeFromEditor = async (
     }
 
     try {
-        const { program, errors } = await parsePseudo2(currentCode);
+        const { program, errors } = await parsePseudo2();
         if (errors.length > 0 || !program) {
             setTextContent('#cspan', `Validation failed:\n${errors.join('\n')}`);
             return false;
@@ -915,6 +957,7 @@ const generateCCodeFromEditor = async (
                 lastGeneratedCExecutableCode = generateDirectCProgram(program, { runtime: 'implementation' });
             }
             lastGeneratedCSourceText = currentCode;
+            lastGeneratedCFile = webWorkspace.activeFile;
             setTextContent('#cspan', lastGeneratedCCode || lastGeneratedCExecutableCode);
             setTextContent('#c-runtimespan', lastGeneratedCExecutableCode);
             return true;
@@ -934,6 +977,7 @@ const generateCCodeFromEditor = async (
             });
         }
         lastGeneratedCSourceText = currentCode;
+        lastGeneratedCFile = webWorkspace.activeFile;
         setTextContent('#cspan', lastGeneratedCCode || lastGeneratedCExecutableCode);
         setTextContent('#c-runtimespan', lastGeneratedCExecutableCode);
         return true;
@@ -954,6 +998,8 @@ const generateCCodeFromEditor = async (
  */
 const runCFromWeb = async () => {
     await showResultView('c');
+    const requestedFile = webWorkspace.activeFile;
+    const requestedSource = webWorkspace.compile();
     setTextContent('#c-outputspan', 'Generating and compiling C...');
     disableElement('button-run-c', true);
 
@@ -979,6 +1025,7 @@ const runCFromWeb = async () => {
         });
         const responseText = await response.text();
         const result = JSON.parse(responseText) as CExecutionApiResult;
+        if (requestedFile !== webWorkspace.activeFile || requestedSource !== webWorkspace.compile()) return;
         if (!response.ok) {
             setTextContent('#c-outputspan', `C execution request failed (${response.status}):\n${result.error ?? formatValue(result)}`);
             return;
@@ -1003,7 +1050,7 @@ const runCFromWeb = async () => {
  */
 const runVeriFastFromWeb = async () => {
     await showResultView('c');
-    if (!lastGeneratedCCode || lastGeneratedCSourceText !== getCurrentCode()) {
+    if (!lastGeneratedCCode || lastGeneratedCSourceText !== getCurrentCode() || lastGeneratedCFile !== webWorkspace.activeFile) {
         const generated = await generateCCodeFromEditor('verification');
         if (!generated) {
             return;
@@ -1030,6 +1077,8 @@ const verifyLastGeneratedCCode = async () => {
     await showResultView('c');
     const requestedCode = lastGeneratedCCode;
     const requestedMode = cGeneratorMode;
+    const requestedSource = webWorkspace.compile();
+    const requestedFile = webWorkspace.activeFile;
     setTextContent('#verifastspan', 'Running VeriFast...');
     clearVeriFastExecutionTree('Running VeriFast...');
 
@@ -1051,7 +1100,8 @@ const verifyLastGeneratedCCode = async () => {
         });
         const text = await response.text();
         const result = JSON.parse(text) as VeriFastApiResult;
-        if (cGeneratorMode !== requestedMode || lastGeneratedCCode !== requestedCode) return;
+        if (cGeneratorMode !== requestedMode || lastGeneratedCCode !== requestedCode || requestedSource !== webWorkspace.compile()
+            || requestedFile !== webWorkspace.activeFile) return;
 
         if (!response.ok) {
             setTextContent('#verifastspan', `VeriFast request failed (${response.status}):\n${formatValue(result)}`);
@@ -1086,7 +1136,7 @@ const saveCurrentCCode = async () => {
     await showResultView('c');
     const direct = cGeneratorMode === 'direct';
     let codeToSave = direct ? lastGeneratedCExecutableCode : lastGeneratedCCode;
-    if (!codeToSave || lastGeneratedCSourceText !== getCurrentCode()) {
+    if (!codeToSave || lastGeneratedCSourceText !== getCurrentCode() || lastGeneratedCFile !== webWorkspace.activeFile) {
         await generateCCodeFromEditor(direct ? 'execution' : 'verification');
         codeToSave = direct ? lastGeneratedCExecutableCode : lastGeneratedCCode;
     }
@@ -1139,7 +1189,143 @@ const saveCurrentCCode = async () => {
  * @return Aktueller Pseudo2-Quelltext oder ein leerer String ohne gestarteten Editor.
  */
 function getCurrentCode(): string {
-    return editorApp?.getEditor()?.getModel()?.getValue() ?? "";
+    return editorTabOpen ? webWorkspace?.compile().text ?? '' : '';
+}
+
+/** Oeffnet eine Debug-/Verifikationsposition, ohne ihre Ergebnisse zu verwerfen. */
+function openProgramFile(path: string): void {
+    navigatingProgramSource = true;
+    try { webWorkspace.open(path); }
+    finally { navigatingProgramSource = false; }
+}
+
+/**
+ * Verbindet den gemeinsamen Explorer mit getrennten Monaco-Modellen. Pro Datei
+ * bleiben Undo-Verlauf, Auswahl, Scrollposition und Haltepunkte erhalten.
+ * Reiterwechsel veraendern weder Programmrevision noch einen laufenden Debugger.
+ */
+function installWorkspaceEditor(editor: monaco.editor.IStandaloneCodeEditor): () => void {
+    const original = editor.getModel()!;
+    projectModels.set(webWorkspace.activeFile, original);
+    let displayed = webWorkspace.activeFile;
+    const ensureModels = () => {
+        for (const [path, source] of Object.entries(webWorkspace.files)) {
+            let model = projectModels.get(path);
+            if (!model) {
+                model = monaco.editor.createModel(source, 'pseudo2', monaco.Uri.from({ scheme: 'file', path: `/workspace/${path}` }));
+                projectModels.set(path, model);
+            } else if (model.getValue() !== source) {
+                projectBreakpoints.delete(path);
+                projectViews.delete(path);
+                model.setValue(source);
+            }
+        }
+    };
+    ensureModels();
+    const unmount = mountWorkspaceView(document.querySelector<HTMLElement>('.editor-pane')!, webWorkspace, {
+        editorName: location.pathname.includes('pseudo2-workbench') ? 'Pseudo2 Workbench' : 'Pseudo2 JavaScript-Runner',
+        edit: command => executeMonacoEdit(editor, command),
+        lineCount: () => editor.getModel()?.getLineCount() ?? 1,
+        goToLine(line) { editor.setPosition({ lineNumber: line, column: 1 }); editor.revealLineInCenter(line); editor.focus(); },
+        onEditorVisibilityChange(open) {
+            editorTabOpen = open;
+            document.querySelectorAll<HTMLButtonElement>('.toolbar-actions button:not(#button-start):not(#button-dispose)')
+                .forEach(button => { button.disabled = !open; });
+            if (!open) {
+                cancelDebugSession(); variableRevision++;
+                if (variableAnalysisTimer) clearTimeout(variableAnalysisTimer);
+                renderVariables([]);
+            } else scheduleVariableDefinitions();
+            updateDebugControls();
+        }
+    });
+    const unsubscribe = webWorkspace.subscribe(kind => {
+        if (kind === 'content') return;
+        switchingProjectFile = true;
+        try {
+            projectViews.set(displayed, editor.saveViewState());
+            projectBreakpoints.set(displayed, getBreakpointRows(editor));
+            editor.deltaDecorations([...breakpointDecorations.keys(), ...activeDebugLineDecorationIds], []);
+            breakpointDecorations.clear(); activeDebugLineDecorationIds = [];
+            ensureModels();
+            displayed = webWorkspace.activeFile;
+            editor.setModel(projectModels.get(displayed)!);
+            editor.restoreViewState(projectViews.get(displayed) ?? null);
+            const points = projectBreakpoints.get(displayed) ?? [];
+            const ids = editor.deltaDecorations([], points.map(point => breakpointDecoration(point.line, point)));
+            ids.forEach((id, index) => { const { line: _line, ...settings } = points[index]; breakpointDecorations.set(id, settings); });
+            renderBreakpointList?.(getBreakpointRows(editor));
+            for (const [path, model] of projectModels) {
+                if (!Object.hasOwn(webWorkspace.files, path)) {
+                    projectModels.delete(path); projectViews.delete(path); projectBreakpoints.delete(path);
+                    if (model !== original) model.dispose();
+                }
+            }
+        } finally { switchingProjectFile = false; }
+        if (kind === 'structure') {
+            cancelDebugSession();
+            programSource = webWorkspace.compile();
+            scheduleVariableDefinitions();
+        } else if (!navigatingProgramSource && !debugSession) {
+            cancelDebugSession();
+            renderVariables([]);
+            setTextContent('#exespan', 'Noch nicht ausgefuehrt.');
+            setTextContent('#generatedspan', '');
+            setTextContent('#codespan', '');
+            setTextContent('#summaryspan', '');
+            setTextContent('#c-outputspan', '');
+            setTextContent('#cspan', '');
+            setTextContent('#c-runtimespan', '');
+            setTextContent('#verifastspan', '');
+            lastGeneratedCCode = '';
+            lastGeneratedCExecutableCode = '';
+            lastGeneratedCSourceText = '';
+            lastGeneratedCSourceMap = [];
+            clearVeriFastEditorDiagnostics();
+            clearVeriFastExecutionTree('Verify the active file to display its execution tree.');
+            graphArtifacts = [];
+            updateGraphSelect();
+            clearRenderedGraph();
+            scheduleVariableDefinitions();
+        }
+    });
+    const completions = monaco.languages.registerCompletionItemProvider('pseudo2', {
+        triggerCharacters: ['.'],
+        async provideCompletionItems(model, position, _context, token) {
+            const path = [...projectModels].find(([, candidate]) => candidate === model)?.[0];
+            if (!path) return { suggestions: [] };
+            const snapshot = webWorkspace.compile();
+            const version = model.getVersionId();
+            const uri = URI.parse(`memory:/web-completion-${executionDocCounter++}.pseudo2`);
+            const { document } = await analyzeWorkspace(getExecutionServices(), snapshot, uri, false);
+            const result = await getExecutionServices().Pseudo2.lsp.CompletionProvider?.getCompletion(document, {
+                textDocument: { uri: uri.toString() },
+                position: { line: snapshot.programLine(path, position.lineNumber) - 1, character: position.column - 1 }
+            });
+            if (token.isCancellationRequested || model.getVersionId() !== version || snapshot.text !== getCurrentCode()) return { suggestions: [] };
+            const word = model.getWordUntilPosition(position);
+            return { suggestions: (result?.items ?? []).map(item => {
+                const edit = item.textEdit;
+                const range = edit && 'range' in edit ? edit.range : undefined;
+                const start = range ? snapshot.location(range.start.line + 1) : undefined;
+                const end = range ? snapshot.location(range.end.line + 1) : undefined;
+                return {
+                    label: item.label,
+                    kind: Math.max(0, (item.kind ?? 1) - 1) as monaco.languages.CompletionItemKind,
+                    detail: item.detail,
+                    insertText: item.insertTextFormat === 2 ? item.label : edit?.newText ?? item.insertText ?? item.label,
+                    range: start?.path === path && end?.path === path && range
+                        ? new monaco.Range(start.line, range.start.character + 1, end.line, range.end.character + 1)
+                        : new monaco.Range(position.lineNumber, word.startColumn, position.lineNumber, word.endColumn)
+                };
+            }) };
+        }
+    });
+    return () => {
+        unsubscribe(); unmount(); completions.dispose();
+        for (const model of projectModels.values()) if (model !== original) model.dispose();
+        projectModels.clear(); projectViews.clear();
+    };
 }
 
 /** Aktualisiert die Deklarationsliste nach einer kurzen Eingabepause. */
@@ -1147,14 +1333,13 @@ function scheduleVariableDefinitions(): void {
     const source = getCurrentCode();
     const revision = ++variableRevision;
     if (variableAnalysisTimer) clearTimeout(variableAnalysisTimer);
-    variableAnalysisTimer = setTimeout(() => {
+    variableAnalysisTimer = setTimeout(async () => {
         variableAnalysisTimer = undefined;
         if (revision !== variableRevision || source !== getCurrentCode()) return;
         try {
-            const factory = getExecutionServices().shared.workspace.LangiumDocumentFactory;
-            const uri = URI.parse(`memory:/web-variables-${executionDocCounter++}.pseudo2`);
-            const program = factory.fromString(source, uri).parseResult.value as Program;
-            renderVariables(collectVariableDefinitions(program));
+            const { program } = await parsePseudo2();
+            if (revision !== variableRevision || source !== getCurrentCode()) return;
+            if (program) renderVariables(collectVariableDefinitions(program));
         } catch {
             setTextContent('#variable-list', 'Variablen koennen erst nach gueltiger Syntax angezeigt werden.');
         }
@@ -1195,8 +1380,8 @@ function renderVariables(
             const location = document.createElement('button');
             location.type = 'button';
             location.className = 'variable-location';
-            location.textContent = `${definition.scope}, definiert Zeile ${definition.line}`
-                + (observed && observed.changedLine !== definition.line ? `, zuletzt gesetzt Zeile ${observed.changedLine}` : '')
+            location.textContent = `${definition.scope}, definiert ${programSource.label(definition.line)}`
+                + (observed && observed.changedLine !== definition.line ? `, zuletzt gesetzt ${programSource.label(observed.changedLine)}` : '')
                 + (observed && !global && pending !== 'Programm wird ausgefuehrt ...' ? ' (letzter Wert)' : '');
             location.title = 'Zur Deklaration springen';
             location.addEventListener('click', () => focusPseudo2SourceLine(definition.line));
@@ -1227,7 +1412,7 @@ function renderDebugVariables(step: PausedExecutionStep): void {
         const location = document.createElement('button');
         location.type = 'button';
         location.className = 'variable-location';
-        location.textContent = `Definiert Zeile ${observed.line}, zuletzt gesetzt Zeile ${observed.changedLine}`;
+        location.textContent = `Definiert ${programSource.label(observed.line)}, zuletzt gesetzt ${programSource.label(observed.changedLine)}`;
         location.title = 'Zur Deklaration springen';
         location.addEventListener('click', () => focusPseudo2SourceLine(observed.line));
         row.append(name, value, location);
@@ -1268,7 +1453,7 @@ function renderDebugVariables(step: PausedExecutionStep): void {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'debug-frame-heading';
-        button.textContent = `${index + 1}. ${frame.name} - Zeile ${frame.line}${index === 0 ? ' (aktuell)' : ''}`;
+        button.textContent = `${index + 1}. ${frame.name} - ${programSource.label(frame.line)}${index === 0 ? ' (aktuell)' : ''}`;
         button.title = 'Lokale Werte und Quellzeile dieses Aufrufs anzeigen';
         button.setAttribute('aria-pressed', String(index === 0));
         if (index === 0) selected = button;
@@ -1311,7 +1496,12 @@ function getBreakpointRows(editor = editorApp?.getEditor()): EditorBreakpoint[] 
 
 /** @brief Bindet nur aktivierte Haltepunkte an den aktuellen Quelltext. */
 function getDebugBreakpoints(points = getBreakpointRows()) {
-    return points.flatMap(point => point.enabled ? [bindBreakpoint?.(point.line, point.condition) ?? point.line] : []);
+    projectBreakpoints.set(webWorkspace.activeFile, points);
+    return [...projectBreakpoints].flatMap(([path, entries]) => entries.flatMap(point => {
+        if (!point.enabled || !Object.hasOwn(webWorkspace.files, path)) return [];
+        const line = programSource.programLine(path, point.line);
+        return [bindBreakpoint?.(line, point.condition) ?? line];
+    }));
 }
 
 /** @brief Uebernimmt die aktuelle Liste in den Worker und den lokalen Entwurf. */
@@ -1319,8 +1509,10 @@ function syncBreakpoints(editor: monaco.editor.IStandaloneCodeEditor): void {
     const model = editor.getModel();
     if (!model) return;
     const points = getBreakpointRows(editor);
+    projectBreakpoints.set(webWorkspace.activeFile, points);
     renderBreakpointList?.(points);
     saveBreakpointDraft(breakpointDraftKey(), model.getValue(), points);
+    saveBreakpointDraft(`${breakpointDraftKey()}:${webWorkspace.activeFile}`, model.getValue(), points);
     debugSession?.setBreakpoints(getDebugBreakpoints(points));
 }
 
@@ -1333,7 +1525,7 @@ function breakpointIdsOnLine(model: monaco.editor.ITextModel, line: number): str
 function breakpointDecoration(line: number, point: BreakpointSettings): monaco.editor.IModelDeltaDecoration {
     const marker = point.condition ? 'Bedingter Haltepunkt' : 'Haltepunkt';
     return {
-        range: new monaco.Range(line, 1, line, 1),
+        range: new monaco.Range(line!, 1, line!, 1),
         options: {
             stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
             glyphMarginClassName: 'pseudo2-breakpoint-glyph' + (point.condition ? ' pseudo2-breakpoint-conditional' : '')
@@ -1369,6 +1561,11 @@ function openBreakpointCondition(editor: monaco.editor.IStandaloneCodeEditor, li
 
 /** @brief Markiert die vor der Ausfuehrung angehaltene Pseudo2-Zeile in Monaco. */
 function setDebugLine(line: number | undefined, error = false): void {
+    if (line !== undefined) {
+        const location = programSource.location(line);
+        openProgramFile(location.path);
+        line = location.line;
+    }
     const editor = editorApp?.getEditor();
     const model = editor?.getModel();
     if (!editor || !model) {
@@ -1377,14 +1574,14 @@ function setDebugLine(line: number | undefined, error = false): void {
     }
     const valid = line !== undefined && line >= 1 && line <= model.getLineCount();
     activeDebugLineDecorationIds = editor.deltaDecorations(activeDebugLineDecorationIds, valid ? [{
-        range: new monaco.Range(line, 1, line, 1),
+        range: new monaco.Range(line!, 1, line!, 1),
         options: {
             isWholeLine: true,
             className: error ? 'pseudo2-debug-error-line' : 'pseudo2-debug-active-line',
             linesDecorationsClassName: error ? 'pseudo2-debug-error-marker' : 'pseudo2-debug-line-marker'
         }
     }] : []);
-    if (valid) editor.revealLineInCenter(line);
+    if (valid) editor.revealLineInCenter(line!);
 }
 
 /** @brief Bindet Haltepunkte an den Monaco-Zeilenrand und verwaltet deren Dekorationen. */
@@ -1413,6 +1610,7 @@ function installDebugEditor(editor: monaco.editor.IStandaloneCodeEditor | undefi
         setBreakpoint(editor, line, breakpointIdsOnLine(model, line).length ? undefined : { enabled: true });
     });
     const modelChange = editor.onDidChangeModel(() => {
+        if (switchingProjectFile) return;
         cancelDebugSession();
         breakpointDecorations.clear();
         renderBreakpointList?.([]);
@@ -1446,7 +1644,7 @@ function getSuggestedFileName(): string {
  * @return Zum Editorinhalt passender C-Dateiname.
  */
 function getSuggestedCFileName(): string {
-    return getSuggestedFileName().replace(/\.pseudo2$/i, '.c');
+    return (webWorkspace.activeFile.split('/').pop() ?? 'program.pseudo2').replace(/\.pseudo2$/i, '.c');
 }
 
 /**
@@ -1498,6 +1696,15 @@ async function updateVeriFastExecutionTree(result: VeriFastApiResult): Promise<v
         lastVeriFastExecutionTrees = sourceTrees && sourceTrees.length > 0
             ? sourceTrees
             : decodeVeriFastExecutionForest(payload?.messages ?? [], payload?.forest ?? '');
+        // Interne Programmzeilen bleiben fuer Spruenge erhalten; sichtbar sind Originaldateien.
+        const localize = (node: VeriFastExecutionNode): void => {
+            if (node.sourceLine !== undefined) {
+                const prefix = `Line ${node.sourceLine}`;
+                if (node.message.startsWith(prefix)) node.message = programSource.label(node.sourceLine) + node.message.slice(prefix.length);
+            }
+            node.children.forEach(localize);
+        };
+        lastVeriFastExecutionTrees.forEach(tree => localize(tree.root));
         if (lastVeriFastExecutionTrees.length === 0) {
             clearVeriFastExecutionTree('VeriFast returned an empty execution tree.');
             return;
@@ -1617,6 +1824,9 @@ function installVeriFastTreeInteraction(
  * @param focusEditor Ob der Editor den Tastaturfokus uebernehmen soll.
  */
 function focusPseudo2SourceLine(sourceLine: number, focusEditor = true): void {
+    const location = programSource.location(sourceLine);
+    openProgramFile(location.path);
+    sourceLine = location.line;
     const editor = editorApp?.getEditor();
     const model = editor?.getModel();
     if (!editor || !model || sourceLine < 1 || sourceLine > model.getLineCount()) {
@@ -1736,7 +1946,7 @@ function formatVeriFastDiagnostics(result: VeriFastApiResult): string {
  */
 function formatVeriFastDiagnostic(error: NonNullable<VeriFastApiResult['errors']>[number]): string {
     if (typeof error.sourceLine === 'number') {
-        return `${error.kind}: Pseudo2 line ${error.sourceLine}: ${error.message}`;
+        return `${error.kind}: ${programSource.label(error.sourceLine)}: ${error.message}`;
     }
 
     return `${error.kind}: ${error.message}`;
@@ -1752,10 +1962,7 @@ function focusFirstVeriFastDiagnostic(result: VeriFastApiResult): void {
         return;
     }
 
-    const editor = editorApp?.getEditor();
-    editor?.setPosition({ lineNumber: line, column: 1 });
-    editor?.revealLineInCenter(line);
-    editor?.focus();
+    focusPseudo2SourceLine(line);
 }
 
 /**
@@ -1767,16 +1974,12 @@ function focusFirstVeriFastDiagnostic(result: VeriFastApiResult): void {
  * @param result VeriFast-Ergebnis mit strukturierter Source-Map-Zuordnung.
  */
 function updateVeriFastEditorDiagnostics(result: VeriFastApiResult): void {
-    const editor = editorApp?.getEditor();
-    const model = editor?.getModel();
-    if (!model) {
-        return;
-    }
-
-    const markers = (result.errors ?? [])
+    for (const [path, model] of projectModels) {
+      const markers = (result.errors ?? [])
         .filter(error => error.kind === 'error' && typeof error.sourceLine === 'number')
+        .filter(error => programSource.location(error.sourceLine!).path === path)
         .map(error => {
-            const lineNumber = error.sourceLine ?? 1;
+            const lineNumber = programSource.location(error.sourceLine!).line;
             return {
                 severity: monaco.MarkerSeverity.Error,
                 message: error.message,
@@ -1787,13 +1990,13 @@ function updateVeriFastEditorDiagnostics(result: VeriFastApiResult): void {
             };
         });
 
-    monaco.editor.setModelMarkers(model, 'verifast', markers);
+      monaco.editor.setModelMarkers(model, 'verifast', markers);
+    }
 }
 
 /** @brief Entfernt alle von VeriFast gesetzten Marker aus dem aktiven Monaco-Modell. */
 function clearVeriFastEditorDiagnostics(): void {
-    const model = editorApp?.getEditor()?.getModel();
-    if (model) {
+    for (const model of projectModels.values()) {
         monaco.editor.setModelMarkers(model, 'verifast', []);
     }
 }
@@ -2038,32 +2241,40 @@ function getExecutionServices(): ReturnType<typeof createPseudo2Services> {
  * Fehler werden mit einsbasierter Zeile und Spalte formatiert; ein AST wird nur bei
  * vollständig fehlerfreier Eingabe zurückgegeben.
  *
- * @param code Aktueller Pseudo2-Quelltext aus Monaco.
  * @return Validierter Programm-AST oder Liste aller Fehlerdiagnosen.
  */
-async function parsePseudo2(code: string): Promise<{
+async function parsePseudo2(): Promise<{
     /** @brief Validierter Programm-AST; bei mindestens einem Fehler bleibt er leer. */
     program?: Program;
     /** @brief Formatierte Langium-Fehlerdiagnosen mit Zeile und Spalte. */
     errors: string[]
 }> {
     const services = getExecutionServices();
-    const documentFactory = services.shared.workspace.LangiumDocumentFactory;
-    const documentBuilder = services.shared.workspace.DocumentBuilder;
     const uri = URI.parse(`memory:/web-execute-${executionDocCounter++}.pseudo2`);
-    const document = documentFactory.fromString(code, uri);
-
-    await documentBuilder.build([document], { validation: true });
-
-    const errors = (document.diagnostics ?? [])
+    const snapshot = webWorkspace.compile();
+    const executionFile = webWorkspace.activeFile;
+    const analysis = await analyzeWorkspace(services, snapshot, uri, true, executionFile);
+    const document = analysis.document;
+    if (snapshot === webWorkspace.compile()) {
+        programSource = snapshot;
+        for (const [path, model] of projectModels) {
+            monaco.editor.setModelMarkers(model, 'pseudo2-workspace', analysis.diagnostics.filter(diagnostic => diagnostic.path === path).map(diagnostic => ({
+                severity: diagnostic.severity === 1 ? monaco.MarkerSeverity.Error : diagnostic.severity === 2 ? monaco.MarkerSeverity.Warning : monaco.MarkerSeverity.Info,
+                message: getDiagnosticMessage(diagnostic),
+                startLineNumber: diagnostic.range.start.line + 1, startColumn: diagnostic.range.start.character + 1,
+                endLineNumber: diagnostic.range.end.line + 1, endColumn: diagnostic.range.end.character + 1
+            })));
+        }
+    }
+    const errors = analysis.diagnostics
         .filter(diagnostic => diagnostic.severity === 1)
         .map(diagnostic => {
             const line = diagnostic.range.start.line + 1;
             const character = diagnostic.range.start.character + 1;
-            return `Line ${line}, column ${character}: ${getDiagnosticMessage(diagnostic)}`;
+            return `${diagnostic.path}:${line}, column ${character}: ${getDiagnosticMessage(diagnostic)}`;
         });
 
-    if (errors.length > 0) {
+    if (errors.length > 0 || executionFile !== webWorkspace.activeFile || snapshot !== webWorkspace.compile()) {
         return { errors };
     }
 
@@ -2175,101 +2386,18 @@ function isAbortError(error: unknown): boolean {
  */
 function installWorkspaceSplitter(): void {
     const layout = document.querySelector<HTMLElement>('.workspace-layout');
-    const splitter = document.querySelector<HTMLElement>('#workspace-splitter');
-    if (!layout || !splitter) return;
-
-    let resultRatio = readStoredResultPaneRatio();
-    let resultWidth = DEFAULT_RESULT_PANE_WIDTH;
-    let dragging = false;
-
-    /**
-     * @brief Begrenzt und übernimmt eine gewünschte Ergebnisbreite in CSS und ARIA.
-     * @param requestedWidth Gewünschte Breite des rechten Bereichs in Pixeln.
-     * @param persist Speichert das daraus entstehende Verhältnis dauerhaft.
-     */
-    const applyWidth = (requestedWidth: number, persist = false) => {
-        const layoutWidth = layout.getBoundingClientRect().width;
-        const splitterWidth = splitter.getBoundingClientRect().width || 7;
-        const availableWidth = Math.max(0, layoutWidth - splitterWidth);
-        const maxResultWidth = Math.max(
-            MIN_WORKSPACE_PANE_WIDTH,
-            availableWidth - MIN_WORKSPACE_PANE_WIDTH
-        );
-        resultWidth = Math.min(Math.max(requestedWidth, MIN_WORKSPACE_PANE_WIDTH), maxResultWidth);
-        const editorWidth = Math.max(MIN_WORKSPACE_PANE_WIDTH, availableWidth - resultWidth);
-        resultRatio = availableWidth > 0 ? resultWidth / availableWidth : 0.5;
-        layout.style.setProperty('--editor-pane-width', `${Math.round(editorWidth)}px`);
-        layout.style.setProperty('--result-pane-width', `${Math.round(resultWidth)}px`);
-        splitter.setAttribute('aria-valuemin', String(MIN_WORKSPACE_PANE_WIDTH));
-        splitter.setAttribute('aria-valuemax', String(Math.round(maxResultWidth)));
-        splitter.setAttribute('aria-valuenow', String(Math.round(resultWidth)));
-        splitter.setAttribute('aria-valuetext', `${Math.round(resultWidth)} pixels`);
-
-        if (persist) {
-            try {
-                localStorage.setItem(RESULT_PANE_RATIO_KEY, String(resultRatio));
-            } catch {
-                // Storage can be unavailable in restricted browser contexts.
-            }
-        }
-        requestAnimationFrame(layoutEditorToPane);
-    };
-
-    /**
-     * @brief Berechnet während eines aktiven Ziehvorgangs die Breite aus der Pointerposition.
-     * @param event Aktuelles Pointermove-Ereignis des Browserfensters.
-     */
-    const resizeFromPointer = (event: PointerEvent) => {
-        if (!dragging) return;
-        const layoutBounds = layout.getBoundingClientRect();
-        applyWidth(layoutBounds.right - event.clientX);
-    };
-
-    /**
-     * @brief Beendet einen Ziehvorgang, entfernt visuelle Zustände und persistiert die Endbreite.
-     */
-    const stopDragging = () => {
-        if (!dragging) return;
-        dragging = false;
-        splitter.classList.remove('is-dragging');
-        document.body.classList.remove('is-resizing-workspace');
-        applyWidth(resultWidth, true);
-    };
-
-    splitter.addEventListener('pointerdown', event => {
-        if (event.button !== 0) return;
-        event.preventDefault();
-        dragging = true;
-        splitter.classList.add('is-dragging');
-        document.body.classList.add('is-resizing-workspace');
+    const editor = layout?.querySelector<HTMLElement>(':scope > .editor-pane');
+    const result = layout?.querySelector<HTMLElement>(':scope > .result-pane, :scope > .output-pane');
+    if (!layout || !editor || !result) return;
+    layout.querySelector('#workspace-splitter')?.remove();
+    const ratio = readStoredResultPaneRatio() || DEFAULT_RESULT_PANE_WIDTH / Math.max(900, layout.clientWidth);
+    installPaneLayout(layout, [editor, result], {
+        storageKey: `pseudo2.panes.web.${location.pathname}.v1`, ratios: [1 - ratio, ratio],
+        minSizes: [MIN_WORKSPACE_PANE_WIDTH, MIN_WORKSPACE_PANE_WIDTH], stackAt: 900,
+        onResize: () => requestAnimationFrame(layoutEditorToPane)
     });
-    window.addEventListener('pointermove', resizeFromPointer);
-    window.addEventListener('pointerup', stopDragging);
-    window.addEventListener('pointercancel', stopDragging);
-    splitter.addEventListener('dblclick', () => applyWidth(DEFAULT_RESULT_PANE_WIDTH, true));
-    splitter.addEventListener('keydown', event => {
-        const step = event.shiftKey ? 64 : 16;
-        if (event.key === 'ArrowLeft') {
-            event.preventDefault();
-            applyWidth(resultWidth + step, true);
-        } else if (event.key === 'ArrowRight') {
-            event.preventDefault();
-            applyWidth(resultWidth - step, true);
-        } else if (event.key === 'Home') {
-            event.preventDefault();
-            applyWidth(MIN_WORKSPACE_PANE_WIDTH, true);
-        } else if (event.key === 'End') {
-            event.preventDefault();
-            applyWidth(Number.MAX_SAFE_INTEGER, true);
-        }
-    });
-    window.addEventListener('resize', () => {
-        const availableWidth = Math.max(0, layout.getBoundingClientRect().width - 7);
-        applyWidth(availableWidth * resultRatio);
-    });
-    requestAnimationFrame(() => {
-        const availableWidth = Math.max(0, layout.getBoundingClientRect().width - 7);
-        applyWidth(resultRatio ? availableWidth * resultRatio : resultWidth);
+    document.querySelectorAll<HTMLElement>('.output-pane').forEach((pane, index) => {
+        installSectionResizers(pane, `pseudo2.sections.${location.pathname}.${index}`);
     });
 }
 
@@ -2311,6 +2439,8 @@ function readStoredResultPaneRatio(): number {
 export const runDsl = async () => {
     try {
         setTextContent('#language-version', `v${PSEUDO2_VERSION}`);
+        const shell = document.querySelector<HTMLElement>('.app-shell');
+        if (shell) installCompactEditorHeader(shell);
         installWorkspaceSplitter();
         const watches = document.querySelector<HTMLDetailsElement>('#debug-watches');
         if (watches) debugWatches = createDebugWatchPanel(watches, () => getExecutionServices().Pseudo2.parser.LangiumParser);
@@ -2318,7 +2448,7 @@ export const runDsl = async () => {
         const breakpointPanel = document.querySelector<HTMLDetailsElement>('#debug-breakpoints');
         if (breakpointPanel) {
             renderBreakpointList = createBreakpointPanel(breakpointPanel, {
-                jump: focusPseudo2SourceLine,
+                jump: line => focusPseudo2SourceLine(programSource.programLine(webWorkspace.activeFile, line)),
                 edit(line) {
                     const editor = editorApp?.getEditor();
                     if (editor) openBreakpointCondition(editor, line);
@@ -2344,7 +2474,10 @@ export const runDsl = async () => {
         document.querySelector('#button-debug')?.addEventListener('click', () => openDebugPanel());
         document.querySelector('#debug-start')?.addEventListener('click', () => void startDebugExecution());
         document.querySelector('#debug-restart')?.addEventListener('click', () => {
-            if (debugSession && !debugPreparing) void startDebugExecution();
+            if (debugSession && !debugPreparing) {
+                openProgramFile(debugEntryFile);
+                void startDebugExecution();
+            }
         });
         document.querySelector('#debug-pause')?.addEventListener('click', () => {
             if (!debugSession || debugPaused || debugPauseRequested) return;

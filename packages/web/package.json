@@ -27,6 +27,7 @@
   "dependencies": {
     "@codingame/monaco-vscode-api": "^37.6.1",
     "@codingame/monaco-vscode-editor-api": "^37.6.1",
+    "@codingame/monaco-vscode-files-service-override": "^37.6.1",
     "@codingame/monaco-vscode-keybindings-service-override": "^37.6.1",
     "@codingame/monaco-vscode-lifecycle-service-override": "^37.6.1",
     "@codingame/monaco-vscode-localization-service-override": "^37.6.1",

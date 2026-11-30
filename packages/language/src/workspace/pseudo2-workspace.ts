@@ -1,0 +1,217 @@
+/**
+ * @file pseudo2-workspace.ts
+ * @brief Verwaltet virtuelle Projekte und bildet gemeinsame Quellzeilen auf Dateien ab.
+ * @author Abdul
+ */
+
+/** Portables Dateiformat; Quelltexte enthalten ausschliesslich Pseudo2. */
+export interface Pseudo2WorkspaceData {
+  format: 'pseudo2-workspace';
+  version: 1;
+  files: Record<string, string>;
+  folders: string[];
+  activeFile: string;
+  entryFile: string;
+}
+
+/** Originalposition einer Zeile im gemeinsamen Programm. */
+export interface WorkspaceLocation { path: string; line: number }
+
+/** Abschnitt einer Datei in der gemeinsamen Uebersetzungseinheit. */
+export interface WorkspaceSourceFile {
+  path: string;
+  source: string;
+  offset: number;
+  startLine: number;
+  lineCount: number;
+}
+
+/** Grenzen verhindern versehentliche Pfadtraversierung und unbeschraenkte Importe. */
+export const WORKSPACE_LIMITS = { files: 200, fileBytes: 2_000_000, totalBytes: 10_000_000 } as const;
+
+/** Prueft relative Projektpfade, ohne gefaehrliche Segmente stillschweigend zu entfernen. */
+export function workspacePath(value: string): string {
+  const path = value.replace(/\\/g, '/');
+  if (!path || path.length > 240 || path.startsWith('/') || /[:\x00-\x1f]/.test(path)
+    || path.split('/').some(part => !part || part === '.' || part === '..')) {
+    throw new Error(`Ungueltiger relativer Projektpfad: ${value}`);
+  }
+  return path;
+}
+
+/**
+ * Unveraenderlicher Quellstand fuer genau einen Analyse-/Generatorlauf.
+ * Bibliotheken werden lexikographisch, die Startdatei zuletzt ausgefuehrt.
+ * Die Einrueckung jeder Datei bleibt unangetastet; zwei Newlines trennen Dateien.
+ */
+export class WorkspaceSource {
+  readonly files: WorkspaceSourceFile[] = [];
+  readonly text: string;
+
+  constructor(data: Pseudo2WorkspaceData) {
+    let text = '';
+    let line = 1;
+    const paths = Object.keys(data.files).sort().filter(path => path !== data.entryFile);
+    paths.push(data.entryFile);
+    for (const path of paths) {
+      const source = data.files[path].replace(/\r\n?/g, '\n');
+      this.files.push({ path, source, offset: text.length, startLine: line, lineCount: source.split('\n').length });
+      text += source + '\n\n';
+      line += source.split('\n').length + 1;
+    }
+    this.text = text;
+  }
+
+  /** Uebersetzt eine Compiler-/Debuggerzeile in den urspruenglichen Dateipfad. */
+  location(line: number): WorkspaceLocation {
+    const file = [...this.files].reverse().find(candidate => candidate.startLine <= line) ?? this.files[0];
+    return { path: file.path, line: Math.max(1, Math.min(file.lineCount, line - file.startLine + 1)) };
+  }
+
+  /** Bildet eine lokale Zeile fuer Haltepunkte oder Cursorpositionen auf das Programm ab. */
+  programLine(path: string, line: number): number {
+    const file = this.files.find(candidate => candidate.path === path);
+    if (!file) throw new Error(`Datei nicht im Programm: ${path}`);
+    return file.startLine + line - 1;
+  }
+
+  /** Bildet einen lokalen Zeichenoffset auf den gemeinsamen Langium-Text ab. */
+  programOffset(path: string, offset: number): number {
+    const file = this.files.find(candidate => candidate.path === path);
+    if (!file) throw new Error(`Datei nicht im Programm: ${path}`);
+    return file.offset + offset;
+  }
+
+  /** Formatiert echte Quelldateien statt interner zusammengefuegter Zeilennummern. */
+  label(line: number): string {
+    const location = this.location(line);
+    return `${location.path}:${location.line}`;
+  }
+}
+
+/**
+ * Validiert importierte JSON-Daten vollstaendig vor jeder Zustandsaenderung.
+ * Unbekannte Formatversionen und kollidierende Datei-/Ordnerpfade werden abgelehnt.
+ */
+export function parseWorkspace(value: unknown): Pseudo2WorkspaceData {
+  if (!value || typeof value !== 'object') throw new Error('Kein Pseudo2-Workspace.');
+  const data = value as Partial<Pseudo2WorkspaceData>;
+  if (data.format !== 'pseudo2-workspace' || data.version !== 1 || !data.files || typeof data.files !== 'object'
+    || Array.isArray(data.files) || !Array.isArray(data.folders)
+    || typeof data.activeFile !== 'string' || typeof data.entryFile !== 'string') {
+    throw new Error('Workspace erwartet format, version 1, files, folders, activeFile und entryFile.');
+  }
+  const entries = Object.entries(data.files);
+  if (!entries.length || entries.length > WORKSPACE_LIMITS.files) throw new Error('Ein Workspace muss 1 bis 200 Dateien enthalten.');
+  const files: Record<string, string> = Object.create(null);
+  const folders = new Set<string>();
+  let total = 0;
+  for (const [name, source] of entries) {
+    const path = workspacePath(name);
+    if (Object.hasOwn(files, path)) throw new Error(`Doppelter Dateipfad: ${path}`);
+    if (!path.endsWith('.pseudo2') || typeof source !== 'string') throw new Error(`Erwartet Pseudo2-Quelltext: ${path}`);
+    const bytes = new TextEncoder().encode(source).length;
+    total += bytes;
+    if (bytes > WORKSPACE_LIMITS.fileBytes || total > WORKSPACE_LIMITS.totalBytes) throw new Error('Workspace ueberschreitet die Importgroesse (2 MB je Datei, 10 MB insgesamt).');
+    files[path] = source;
+    const parts = path.split('/');
+    for (let index = 1; index < parts.length; index++) folders.add(parts.slice(0, index).join('/'));
+  }
+  for (const folder of data.folders) {
+    if (typeof folder !== 'string') throw new Error('Ordnerpfade muessen Strings sein.');
+    const path = workspacePath(folder);
+    const parts = path.split('/');
+    for (let index = 1; index <= parts.length; index++) folders.add(parts.slice(0, index).join('/'));
+  }
+  if (folders.size > 400 || [...folders].some(path => Object.hasOwn(files, path))) throw new Error('Ein Pfad darf nicht zugleich Datei und Ordner sein.');
+  if (!Object.hasOwn(files, data.activeFile) || !Object.hasOwn(files, data.entryFile)) throw new Error('Aktive Datei und Startdatei muessen im Workspace existieren.');
+  return { format: 'pseudo2-workspace', version: 1, files, folders: [...folders].sort(), activeFile: data.activeFile, entryFile: data.entryFile };
+}
+
+/** Kleines, UI-unabhaengiges Projektmodell mit transaktionalen Importen. */
+export class Pseudo2Workspace {
+  private data: Pseudo2WorkspaceData;
+  private compilation?: WorkspaceSource;
+  private readonly listeners = new Set<(kind: 'content' | 'active' | 'structure') => void>();
+
+  constructor(source: string, private readonly storageKey?: string) {
+    this.data = parseWorkspace({ format: 'pseudo2-workspace', version: 1, files: { 'main.pseudo2': source }, folders: [], activeFile: 'main.pseudo2', entryFile: 'main.pseudo2' });
+    if (storageKey) {
+      try { const saved = localStorage.getItem(storageKey); if (saved) this.data = parseWorkspace(JSON.parse(saved)); }
+      catch { /* Beschaedigte oder blockierte lokale Speicherung darf den Editorstart nicht verhindern. */ }
+    }
+  }
+
+  get activeFile(): string { return this.data.activeFile; }
+  get entryFile(): string { return this.data.entryFile; }
+  get files(): Readonly<Record<string, string>> { return this.data.files; }
+  get folders(): readonly string[] { return this.data.folders; }
+  get source(): string { return this.data.files[this.data.activeFile]; }
+
+  /** Gibt eine unabhaengige Kopie zum Speichern oder fuer einen Analyse-Snapshot zurueck. */
+  snapshot(): Pseudo2WorkspaceData { return parseWorkspace(this.data); }
+  compile(): WorkspaceSource { return this.compilation ??= new WorkspaceSource(this.snapshot()); }
+
+  /** Registriert eine abmeldbare Benachrichtigung fuer Editoradapter und Explorer. */
+  subscribe(listener: (kind: 'content' | 'active' | 'structure') => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  /** Aktualisiert nur tatsaechlich geaenderten Inhalt; Reiterwechsel ist keine Quelltextaenderung. */
+  update(source: string): void {
+    if (source === this.source) return;
+    this.data.files[this.activeFile] = source;
+    this.emit('content');
+  }
+
+  /** Oeffnet eine existierende Datei, ohne ihre Ausfuehrung zur Startdatei zu machen. */
+  open(path: string): void {
+    if (!Object.hasOwn(this.data.files, path)) throw new Error(`Datei nicht gefunden: ${path}`);
+    if (path === this.activeFile) return;
+    this.data.activeFile = path;
+    this.emit('active');
+  }
+
+  /** Aendert die explizite Startdatei und invalidiert dadurch abhaengige Analysen. */
+  setEntry(path: string): void {
+    if (!Object.hasOwn(this.data.files, path)) throw new Error(`Datei nicht gefunden: ${path}`);
+    if (path === this.entryFile) return;
+    this.data.entryFile = path;
+    this.emit('structure');
+  }
+
+  /** Erstellt eine Datei oder einen Ordner; vorhandene Pfade werden nie ueberschrieben. */
+  create(path: string, folder = false): void {
+    path = workspacePath(path);
+    if (Object.hasOwn(this.data.files, path) || this.data.folders.includes(path)) throw new Error(`Pfad existiert bereits: ${path}`);
+    const next = this.snapshot();
+    if (folder) next.folders.push(path);
+    else { next.files[path] = ''; next.activeFile = path; }
+    this.replace(next);
+  }
+
+  /** Importiert nur nach vollstaendiger Validierung; bestehende Dateikollisionen sind Fehler. */
+  importFiles(files: Record<string, string>): void {
+    const next = this.snapshot();
+    for (const [path, source] of Object.entries(files)) {
+      if (Object.hasOwn(next.files, path)) throw new Error(`Datei bereits vorhanden: ${path}`);
+      next.files[path] = source;
+    }
+    const first = Object.keys(files)[0];
+    if (first) next.activeFile = first;
+    this.replace(next);
+  }
+
+  /** Ersetzt das Projekt erst, nachdem Format, Pfade und Startdatei geprueft wurden. */
+  replace(value: unknown): void { this.data = parseWorkspace(value); this.emit('structure'); }
+
+  private emit(kind: 'content' | 'active' | 'structure'): void {
+    if (kind !== 'active') this.compilation = undefined;
+    if (this.storageKey) {
+      try { localStorage.setItem(this.storageKey, JSON.stringify(this.data)); }
+      catch { /* Export bleibt auch bei vollem Browser-Speicher moeglich. */ }
+    }
+    for (const listener of this.listeners) listener(kind);
+  }
+}

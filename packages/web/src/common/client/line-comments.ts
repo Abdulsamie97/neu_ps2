@@ -19,17 +19,25 @@ export function installLineCommentShortcut(editor: monaco.editor.IStandaloneCode
         event.preventDefault();
         event.stopPropagation();
         if (event.browserEvent.repeat) return;
-        const edits = getLineCommentEdits(selections.map(selection => ({
-            start: { line: selection.startLineNumber - 1, character: selection.startColumn - 1 },
-            end: { line: selection.endLineNumber - 1, character: selection.endColumn - 1 }
-        })), line => model.getLineContent(line + 1));
-        if (edits.length === 0) return;
-
-        editor.pushUndoStop();
-        editor.executeEdits('pseudo2.toggleLineComment', edits.map(({ range: { start, end }, newText }) => ({
-            range: new monaco.Range(start.line + 1, start.character + 1, end.line + 1, end.character + 1),
-            text: newText
-        })));
-        editor.pushUndoStop();
+        toggleLineComments(editor);
     });
+}
+
+/** Verwendet fuer Menue und Tastatur dieselbe Pseudo2-Kommentarlogik mit einer Undo-Gruppe. */
+export function toggleLineComments(editor: monaco.editor.IStandaloneCodeEditor): void {
+    const model = editor.getModel();
+    const selections = editor.getSelections();
+    if (!model || !selections || editor.getOption(monaco.editor.EditorOption.readOnly)) return;
+    const edits = getLineCommentEdits(selections.map(selection => ({
+        start: { line: selection.startLineNumber - 1, character: selection.startColumn - 1 },
+        end: { line: selection.endLineNumber - 1, character: selection.endColumn - 1 }
+    })), line => model.getLineContent(line + 1));
+    if (edits.length === 0) return;
+
+    editor.pushUndoStop();
+    editor.executeEdits('pseudo2.toggleLineComment', edits.map(({ range: { start, end }, newText }) => ({
+        range: new monaco.Range(start.line + 1, start.character + 1, end.line + 1, end.character + 1),
+        text: newText
+    })));
+    editor.pushUndoStop();
 }

@@ -14,6 +14,18 @@
     "main": "./out/index.js",
     "module": "./out/index.js",
     "exports": {
+        "./browser/editor-header": {
+            "types": "./out/browser/editor-header.d.ts",
+            "default": "./out/browser/editor-header.js"
+        },
+        "./browser/pane-layout": {
+            "types": "./out/browser/pane-layout.d.ts",
+            "default": "./out/browser/pane-layout.js"
+        },
+        "./browser/workspace-view": {
+            "types": "./out/browser/workspace-view.d.ts",
+            "default": "./out/browser/workspace-view.js"
+        },
         ".": {
             "types": "./out/index.d.ts",
             "default": "./out/index.js"

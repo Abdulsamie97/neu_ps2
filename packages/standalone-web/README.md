@@ -25,6 +25,18 @@ zum Vite-/Node-Server.
 ## Enthaltene Funktionen
 
 - Pseudo2-Editor mit lokalem Syntax-Highlighting
+- Datei-Explorer mit Ordnern, Dateireitern, Mehrdatei-/Ordnerimport und
+  portablem Workspace-Export; Beispiel: `examples/multi-file.pseudo2-workspace.json`
+- schliessbare und lokal wiederhergestellte Dateireiter (X, Mittelklick,
+  Kontextmenue oder `Strg/Cmd+Alt+W`); Schliessen loescht keine Projektdatei
+- gemeinsame Menueleiste mit Datei-/Bearbeitungsaktionen, Zeilensprung sowie
+  **Hilfe > Ueber Editor und Pseudo2** und **Hilfe > Tastenkuerzel**
+- platzsparende Kopfzeile mit P2-Symbol, Tooltip, sichtbarer Sprachversion und
+  Aktionsbuttons unter dem Menue; dieselbe Darstellung wie Root und Workbench
+- gemeinsame Validierung aller Projektdateien; Ausfuehrung der aktiven Datei mit
+  ihren benoetigten Bibliotheksdeklarationen, ohne fremde Top-Level-Anweisungen
+- Ausgabe und Variablenansicht folgen dem aktiven Programm; manuelle Reiterwechsel
+  verwerfen alte Werte, Debug-/Trace-Spruenge behalten ihren Programmkontext
 - kontextbezogene Autovervollstaendigung fuer Pseudo2-Schluesselwoerter und
   sichtbare Bezeichner (Pfeiltasten, Enter/Tab oder Strg+Leertaste)
 - verzoegerte Langium-Live-Validierung mit Wellenlinien, markierten Zeilennummern
@@ -37,6 +49,19 @@ zum Vite-/Node-Server.
 - Arrays und Structs werden lesbar dargestellt; die Ortsangabe springt zur Deklaration
 - Pretty-Print-Ausgabe mit geschweiften Klammern
 - Download des aktuellen Pseudo2-Quelltexts
+- dateiuebergreifende Haltepunkte und Debug-Spruenge mit lokalen Zeilennummern
+
+Das Explorer-Menue **Workspace speichern** exportiert das gesamte Projekt als JSON.
+Die Aktion **Speichern** in der Hauptleiste speichert nur die aktive Quelldatei.
+Lokale Quelldateien werden nicht automatisch ueberschrieben. Weitere Einzelheiten,
+Groessenlimits und die Ausfuehrungsreihenfolge stehen im Haupt-README unter
+"Mehrdatei-Projekte in den Webeditoren".
+
+Der Explorer orientiert sich an VS Code: Aktivitaetsleiste zum Ein-/Ausblenden,
+kompakte Symbolaktionen und Rechtsklick-Menue auf Ordnern oder Dateien. Neue
+Dateien werden im angeklickten Ordner angelegt. Trenner zwischen Explorer,
+Editor, Ergebnis und Variablen koennen gezogen oder per Pfeiltasten verschoben
+werden. Auf kleinen Bildschirmen wechseln die Hauptbereiche zu Hoehentrennern.
 
 C-Ausfuehrung und VeriFast benoetigen native Programme und bleiben deshalb Teil der
 servergestuetzten Pseudo2 Workbench.

@@ -57,7 +57,13 @@ export const createLangiumGlobalConfig = (params: {
     const languageClientConfig: LanguageClientConfig = {
         languageId: 'pseudo2',  //TBC
         clientOptions: {
-            documentSelector: ['pseudo2']  //TBC
+            documentSelector: ['pseudo2'],  //TBC
+            // Der Browser-Workspace analysiert alle Dateien gemeinsam. Einzeldatei-
+            // Diagnosen und Completions des Workers waeren hier unvollstaendig.
+            middleware: {
+                handleDiagnostics: () => {},
+                provideCompletionItem: () => []
+            }
         },
         connection: {
             options: {

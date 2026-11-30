@@ -910,7 +910,13 @@ a:visited {
  * @brief Wechselt auf schmalen Viewports in ein vertikal gestapeltes, splitterloses Layout.
  */
 @media (max-width: 900px) {
+    .app-shell {
+        height: auto;
+        min-height: 100%;
+    }
+
     .toolbar {
+        flex-shrink: 0;
         align-items: flex-start;
         flex-direction: column;
     }

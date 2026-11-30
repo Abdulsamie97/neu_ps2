@@ -1,0 +1,486 @@
+/**
+ * @file workspace-view.ts
+ * @brief Gemeinsamer Dateibaum und Dateireiter fuer Monaco und den Offline-Editor.
+ * @author Abdul
+ */
+import { parseWorkspace, Pseudo2Workspace, WORKSPACE_LIMITS } from '../workspace/pseudo2-workspace.js';
+import { createPaneSeparator } from './pane-layout.js';
+import { WORKSPACE_VIEW_STYLE } from './workspace-view-style.js';
+import { mountEditorMenuBar, type EditorMenuCommand } from './editor-menu.js';
+import { EDITOR_SHORTCUT_HELP, RUN_EDITOR_SHORTCUT, WORKSPACE_SHORTCUTS, type EditorEditCommand } from './editor-shortcuts.js';
+import { DEBUG_SHORTCUT_HELP } from './debug-shortcuts.js';
+import { PSEUDO2_VERSION } from '../version.js';
+
+/** Editoradapter; Dateibaum und Menues enthalten keine Monaco-/Textarea-Sonderlogik. */
+export interface WorkspaceViewOptions {
+  editorName: string;
+  edit: (command: EditorEditCommand) => void | Promise<void>;
+  lineCount: () => number;
+  goToLine: (line: number) => void;
+  onEditorVisibilityChange: (visible: boolean) => void;
+}
+
+/** Vorhandene VS-Code-Codicons; die Offline-Version bettet denselben Font ein. */
+const ICONS = { files: 0xeaf0, file: 0xea7b, newFile: 0xea7f, newFolder: 0xea80,
+  folder: 0xea83, more: 0xea7c, chevron: 0xeab6, collapse: 0xeac5, close: 0xea76,
+  open: 0xeaf7, save: 0xeb4b, play: 0xeb2c, sidebar: 0xebf3 } as const;
+type IconName = keyof typeof ICONS;
+
+/** Erzeugt ein dekoratives Icon; der zugehoerige Button traegt den zugaenglichen Namen. */
+function icon(name: IconName, extraClass = ''): HTMLElement {
+  const element = document.createElement('span');
+  element.className = `project-icon ${extraClass}`;
+  element.setAttribute('aria-hidden', 'true');
+  element.textContent = String.fromCodePoint(ICONS[name]);
+  return element;
+}
+
+/** Liest optionale UI-Praeferenzen auch bei gesperrtem Browser-Speicher sicher. */
+function preference(key: string): string | null {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+
+/**
+ * Baut den Explorer neben vorhandenen Editorinhalt, ohne dessen IDs zu veraendern.
+ * Dateiimporte werden nur gelesen. Der Workspace-Export ist ein portables JSON,
+ * nicht ein stillschweigendes Schreibrecht fuer das lokale Dateisystem.
+ * @returns Dispose-Funktion fuer erneutes Starten eines Monaco-Editors.
+ */
+export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspace, options: WorkspaceViewOptions): () => void {
+  if (!document.querySelector('#pseudo2-project-style')) {
+    const style = document.createElement('style');
+    style.id = 'pseudo2-project-style'; style.textContent = WORKSPACE_VIEW_STYLE; document.head.append(style);
+  }
+  const storageKey = `pseudo2.explorer.${location.pathname}`;
+  const initialWidth = Number(preference(`${storageKey}.width`));
+  let width = Number.isFinite(initialWidth) && initialWidth >= 140 ? initialWidth : 220;
+  let visible = preference(`${storageKey}.visible`) !== 'false';
+  let rootOpen = true;
+  let selectedFolder = '';
+  let disposed = false;
+  let importRequest = 0;
+  let menu: HTMLElement | undefined;
+  let menuReturnFocus: HTMLElement | undefined;
+  const dialogs = new Set<HTMLDialogElement>();
+  const inputs: HTMLInputElement[] = [];
+  const openFiles = new Set([workspace.activeFile]);
+  try {
+    const saved: unknown = JSON.parse(preference(`${storageKey}.tabs`) ?? 'null');
+    if (Array.isArray(saved)) {
+      openFiles.clear();
+      saved.forEach(path => { if (typeof path === 'string' && Object.hasOwn(workspace.files, path)) openFiles.add(path); });
+      if (openFiles.size && !openFiles.has(workspace.activeFile)) openFiles.add(workspace.activeFile);
+    }
+  } catch { /* Ungueltige alte UI-Praeferenzen veraendern keine Quelldateien. */ }
+  let editorVisible: boolean | undefined;
+  const collapsed = new Set<string>();
+  const content = document.createElement('div'); content.className = 'project-editor-content';
+  content.append(...host.childNodes);
+  const activity = document.createElement('nav'); activity.className = 'project-activity'; activity.setAttribute('aria-label', 'Ansichten');
+  const explorer = document.createElement('aside'); explorer.className = 'project-explorer'; explorer.setAttribute('aria-label', 'Datei-Explorer');
+  const heading = document.createElement('div'); heading.className = 'project-explorer-header';
+  const title = document.createElement('h2'); title.textContent = 'Explorer';
+  const headerActions = document.createElement('div'); headerActions.className = 'project-header-actions';
+  heading.append(title, headerActions);
+  const root = document.createElement('div'); root.className = 'project-root-row';
+  const rootToggle = document.createElement('button'); rootToggle.type = 'button'; rootToggle.className = 'project-root-toggle';
+  const rootChevron = icon('chevron');
+  const rootName = document.createElement('span'); rootName.textContent = 'PSEUDO2';
+  rootToggle.append(rootChevron, rootName); rootToggle.setAttribute('aria-label', 'Workspace auf- oder zuklappen');
+  const actions = document.createElement('div'); actions.className = 'project-actions';
+  root.append(rootToggle, actions);
+  const tree = document.createElement('ul'); tree.className = 'project-tree'; tree.setAttribute('aria-label', 'Projektdateien');
+  const status = document.createElement('div'); status.className = 'project-status'; status.setAttribute('role', 'status');
+  const tabs = document.createElement('div'); tabs.className = 'project-tabs'; tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', 'Geoeffnete Dateien');
+  const empty = document.createElement('div'); empty.className = 'project-empty'; empty.hidden = true;
+  const emptyTitle = document.createElement('p'); emptyTitle.textContent = 'Keine Datei geoeffnet';
+  const emptyNew = document.createElement('button'); emptyNew.textContent = 'Neue Datei...'; emptyNew.onclick = () => create(false);
+  const emptyOpen = document.createElement('button'); emptyOpen.textContent = 'Dateien oeffnen...'; emptyOpen.onclick = () => fileInput.click();
+  empty.append(emptyTitle, emptyNew, emptyOpen); content.append(empty);
+  content.prepend(tabs); explorer.append(heading, root, tree, status);
+  host.classList.add('project-editor-shell'); host.append(activity, explorer, content);
+  const report = (error: unknown) => { status.textContent = error instanceof Error ? error.message : String(error); };
+  const savePreference = (name: string, value: string) => { try { localStorage.setItem(`${storageKey}.${name}`, value); } catch { /* Optional. */ } };
+
+  /** Erzeugt kleine Symbolaktionen mit Tooltip und zugaenglichem Namen. */
+  function action(parent: HTMLElement, name: IconName, label: string, callback: () => void): HTMLButtonElement {
+    const button = document.createElement('button'); button.type = 'button'; button.className = 'project-icon-button';
+    button.title = label; button.setAttribute('aria-label', label); button.append(icon(name)); button.onclick = callback; parent.append(button);
+    return button;
+  }
+
+  /** Begrenzt die Sidebar so, dass auch bei schmalem Viewport ein Editor sichtbar bleibt. */
+  function applyWidth(): void {
+    const maximum = Math.max(100, host.clientWidth - activity.offsetWidth - 135);
+    explorer.style.width = `${Math.min(width, maximum)}px`;
+    splitter.refresh();
+  }
+  function setVisible(next: boolean): void {
+    visible = next;
+    explorer.hidden = !visible; splitter.element.hidden = !visible;
+    toggle.setAttribute('aria-expanded', String(visible));
+    savePreference('visible', String(visible));
+    applyWidth();
+  }
+  const toggle = action(activity, 'files', 'Explorer ein-/ausblenden', () => setVisible(!visible));
+  const splitter = createPaneSeparator({
+    label: 'Breite des Datei-Explorers', orientation: () => 'vertical',
+    value: () => explorer.getBoundingClientRect().width,
+    bounds: () => {
+      const maximum = Math.max(100, host.clientWidth - activity.offsetWidth - 135);
+      return [Math.min(140, maximum), maximum];
+    },
+    change(value) { width = value; applyWidth(); },
+    commit: () => savePreference('width', String(width)),
+    reset() { width = 220; applyWidth(); }
+  });
+  splitter.element.dataset.explorerSplitter = '';
+  explorer.after(splitter.element);
+  setVisible(visible);
+  const observer = new ResizeObserver(applyWidth); observer.observe(host);
+
+  /** Entfernt ein Menue und gibt bei Escape den Fokus an seinen Ausloeser zurueck. */
+  function closeMenu(restoreFocus = false): void {
+    menu?.remove(); menu = undefined;
+    if (restoreFocus && menuReturnFocus?.isConnected) menuReturnFocus.focus();
+  }
+
+  /** Oeffnet auch einen zuvor geschlossenen Reiter derselben noch aktiven Datei. */
+  function openFile(path: string): void { openFiles.add(path); workspace.open(path); render(); }
+
+  /** Schliesst nur die Ansicht, niemals die Quelldatei oder ihre ungespeicherten Aenderungen. */
+  function closeFile(path: string): void {
+    const before = [...openFiles]; const index = before.indexOf(path);
+    openFiles.delete(path);
+    if (path === workspace.activeFile && openFiles.size) workspace.open(before[index + 1] ?? before[index - 1]);
+    render();
+    tabs.querySelector<HTMLButtonElement>('[aria-selected=true]')?.focus();
+  }
+
+  /** Schliesst alle Reiter oder behaelt nur den angegebenen, ohne Dateien zu loeschen. */
+  function closeFiles(keep?: string): void {
+    openFiles.clear();
+    if (keep) { openFiles.add(keep); workspace.open(keep); }
+    render();
+  }
+
+  /** Laesst einen neuen relativen Pfad eingeben und zeigt Fehler im Dialog statt im Browser-Prompt. */
+  function create(folder: boolean, parent = selectedFolder): void {
+    closeMenu();
+    const dialog = document.createElement('dialog'); dialog.className = 'project-dialog';
+    const form = document.createElement('form');
+    const label = document.createElement('label'); label.textContent = folder ? 'Neuer Ordner' : 'Neue Datei';
+    const input = document.createElement('input'); input.required = true; input.placeholder = folder ? 'Ordnername' : 'datei.pseudo2'; label.append(input);
+    const target = document.createElement('span'); target.className = 'project-target'; target.textContent = `In: ${parent || 'Workspace'}`;
+    const error = document.createElement('p'); error.setAttribute('role', 'alert');
+    const buttons = document.createElement('div');
+    const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Abbrechen'; cancel.onclick = () => dialog.close();
+    const submit = document.createElement('button'); submit.type = 'submit'; submit.textContent = 'Erstellen'; buttons.append(cancel, submit);
+    form.append(label, target, error, buttons); dialog.append(form); document.body.append(dialog); dialogs.add(dialog);
+    form.onsubmit = event => {
+      event.preventDefault();
+      if (disposed) return;
+      const name = input.value.trim();
+      const path = [parent, !folder && !name.endsWith('.pseudo2') ? `${name}.pseudo2` : name].filter(Boolean).join('/');
+      try {
+        if (parent) collapsed.delete(parent);
+        rootOpen = true; workspace.create(path, folder);
+        if (folder) { selectedFolder = path; render(); }
+        dialog.close();
+      } catch (cause) { error.textContent = cause instanceof Error ? cause.message : String(cause); }
+    };
+    dialog.onclose = () => { dialogs.delete(dialog); dialog.remove(); };
+    dialog.showModal(); input.focus();
+  }
+
+  /** Datei-Inputs funktionieren auch beim direkten Oeffnen der Offline-HTML-Datei. */
+  function picker(directory: boolean, project = false): HTMLInputElement {
+    const input = document.createElement('input'); input.type = 'file'; input.hidden = true;
+    input.dataset.workspacePicker = project ? 'project' : directory ? 'directory' : 'files';
+    input.multiple = !project; input.accept = project ? '.json,.pseudo2-workspace' : '.pseudo2';
+    if (directory) input.setAttribute('webkitdirectory', '');
+    input.onchange = async () => {
+      const request = ++importRequest;
+      try {
+        const selected = [...input.files ?? []].filter(file => project || file.name.endsWith('.pseudo2'));
+        if (!selected.length) throw new Error('Keine Pseudo2-Dateien ausgewaehlt.');
+        if (project) {
+          // JSON-Escapes vergroessern Quelldaten bis zum Sechsfachen; Pfade kommen hinzu.
+          // Die eigentlichen Datei- und Projektgrenzen prueft parseWorkspace nach dem Lesen.
+          if (selected[0].size > WORKSPACE_LIMITS.totalBytes * 8) throw new Error('Workspace-JSON-Datei zu gross.');
+          const value: unknown = JSON.parse(await selected[0].text());
+          if (disposed || request !== importRequest) return;
+          const next = parseWorkspace(value);
+          if (!window.confirm('Aktuellen Workspace ersetzen? Ungespeicherte Aenderungen vorher als Workspace speichern.')) return;
+          workspace.replace(next);
+          openFile(next.activeFile);
+        } else {
+          if (selected.length > WORKSPACE_LIMITS.files || selected.some(file => file.size > WORKSPACE_LIMITS.fileBytes)
+            || selected.reduce((sum, file) => sum + file.size, 0) > WORKSPACE_LIMITS.totalBytes) throw new Error('Import zu gross (max. 200 Dateien, 2 MB je Datei, 10 MB insgesamt).');
+          const imported: Record<string, string> = Object.create(null);
+          for (const file of selected) {
+            const path = directory ? file.webkitRelativePath.split('/').slice(1).join('/') : file.name;
+            if (Object.hasOwn(imported, path)) throw new Error(`Doppelter Dateiname: ${path}`);
+            imported[path] = await file.text();
+          }
+          if (disposed || request !== importRequest) return;
+          if (directory) {
+            const entryFile = Object.hasOwn(imported, 'main.pseudo2') ? 'main.pseudo2' : Object.keys(imported).sort()[0];
+            const next = parseWorkspace({ format: 'pseudo2-workspace', version: 1, files: imported, folders: [], activeFile: entryFile, entryFile });
+            if (!window.confirm('Aktuellen Workspace durch den ausgewaehlten Ordner ersetzen? Ungespeicherte Aenderungen vorher als Workspace speichern.')) return;
+            workspace.replace(next);
+            openFile(next.activeFile);
+          } else workspace.importFiles(imported);
+        }
+        status.textContent = '';
+      } catch (error) { if (!disposed && request === importRequest) report(error); }
+      finally { input.value = ''; }
+    };
+    host.append(input); inputs.push(input); return input;
+  }
+  const fileInput = picker(false), directoryInput = picker(true), projectInput = picker(false, true);
+
+  /** Speichert weiterhin ein portables Projekt, nicht nur den aktiven Reiter. */
+  function saveWorkspace(): void {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(workspace.snapshot(), null, 2)], { type: 'application/json' }));
+    const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'project.pseudo2-workspace.json'; anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  /** Oeffnet ein kontextbezogenes Menue am Pointer oder unter dem fokussierten Eintrag. */
+  function openMenu(x: number, y: number, folder: string, path?: string, tab = false): void {
+    closeMenu();
+    menuReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+    selectedFolder = folder;
+    const popup = document.createElement('div'); popup.className = 'project-menu'; popup.setAttribute('role', 'menu');
+    popup.setAttribute('aria-label', path ? `Aktionen fuer ${path}` : 'Workspace-Aktionen');
+    const command = (label: string, name: IconName, callback: () => void) => {
+      const button = document.createElement('button'); button.type = 'button'; button.setAttribute('role', 'menuitem');
+      button.append(icon(name), document.createTextNode(label)); button.onclick = () => { closeMenu(); callback(); }; popup.append(button);
+    };
+    const separator = () => popup.append(document.createElement('hr'));
+    if (tab && path) {
+      command('Editor schliessen', 'close', () => closeFile(path));
+      command('Andere Editoren schliessen', 'close', () => closeFiles(path));
+      command('Alle Editoren schliessen', 'close', () => closeFiles());
+    } else {
+    command('Neue Datei...', 'newFile', () => create(false, folder));
+    command('Neuer Ordner...', 'newFolder', () => create(true, folder));
+    if (path && Object.hasOwn(workspace.files, path)) {
+      separator();
+      command('Datei oeffnen', 'file', () => openFile(path));
+      if (openFiles.has(path)) command('Editor schliessen', 'close', () => closeFile(path));
+    }
+    separator();
+    command('Dateien oeffnen...', 'file', () => fileInput.click());
+    command('Ordner oeffnen...', 'open', () => directoryInput.click());
+    command('Workspace oeffnen...', 'folder', () => projectInput.click());
+    command('Workspace speichern', 'save', saveWorkspace);
+    separator();
+    command('Alle Ordner zuklappen', 'collapse', () => { workspace.folders.forEach(path => collapsed.add(path)); render(); });
+    command('Explorer ausblenden', 'sidebar', () => setVisible(false));
+    }
+    document.body.append(popup); menu = popup;
+    popup.style.left = `${Math.max(6, Math.min(x, window.innerWidth - popup.offsetWidth - 6))}px`;
+    popup.style.top = `${Math.max(6, Math.min(y, window.innerHeight - popup.offsetHeight - 6))}px`;
+    popup.querySelector<HTMLButtonElement>('button')?.focus();
+  }
+
+  const more = action(headerActions, 'more', 'Weitere Explorer-Aktionen', () => {
+    const rect = more.getBoundingClientRect(); openMenu(rect.right, rect.bottom, selectedFolder);
+  });
+  more.setAttribute('aria-haspopup', 'menu');
+  action(headerActions, 'close', 'Explorer schliessen', () => setVisible(false));
+  action(actions, 'newFile', 'Neue Datei', () => create(false));
+  action(actions, 'newFolder', 'Neuer Ordner', () => create(true));
+  action(actions, 'collapse', 'Alle Ordner zuklappen', () => { workspace.folders.forEach(path => collapsed.add(path)); render(); });
+  rootToggle.onclick = () => { rootOpen = !rootOpen; selectedFolder = ''; renderRoot(); };
+
+  /** Verbindet Menueeintraege mit vorhandenen Buttons statt einer zweiten Ausfuehrungslogik. */
+  function buttonCommands(entries: [string, string][]): EditorMenuCommand[] {
+    return entries.flatMap(([id, label]) => {
+      const button = document.getElementById(id) as HTMLButtonElement | null;
+      return button ? [{ label, run: () => button.click(), enabled: () => !!editorVisible && !button.disabled,
+        hint: id === 'run-button' || id === 'button-execute' ? RUN_EDITOR_SHORTCUT.hint : undefined }] : [];
+    });
+  }
+  const edit = (label: string, command: EditorEditCommand, hint?: string): EditorMenuCommand => ({
+    label, hint, enabled: () => !!editorVisible, run: () => options.edit(command)
+  });
+  const menus: ReturnType<typeof mountEditorMenuBar> = mountEditorMenuBar(host.closest<HTMLElement>('.app-shell')!, [
+    { label: 'Datei', commands: [
+      { label: 'Neue Datei...', shortcut: WORKSPACE_SHORTCUTS.newFile, run: () => create(false) },
+      { label: 'Neuer Ordner...', run: () => create(true) }, null,
+      { label: 'Dateien oeffnen...', shortcut: WORKSPACE_SHORTCUTS.openFiles, run: () => fileInput.click() },
+      { label: 'Ordner oeffnen...', run: () => directoryInput.click() },
+      { label: 'Workspace oeffnen...', run: () => projectInput.click() }, null,
+      ...buttonCommands([['save-button', 'Datei speichern'], ['button-save', 'Datei speichern']]).map(command => ({ ...command, shortcut: WORKSPACE_SHORTCUTS.saveFile })),
+      { label: 'Workspace speichern', shortcut: WORKSPACE_SHORTCUTS.saveWorkspace, run: saveWorkspace }, null,
+      { label: 'Editor schliessen', shortcut: WORKSPACE_SHORTCUTS.closeEditor, enabled: () => !!editorVisible, run: () => closeFile(workspace.activeFile) },
+      { label: 'Alle Editoren schliessen', enabled: () => openFiles.size > 0, run: () => closeFiles() }
+    ] },
+    { label: 'Bearbeiten', commands: [edit('Rueckgaengig', 'undo', 'Strg/Cmd+Z'), edit('Wiederholen', 'redo', 'Strg+Y / Cmd+Umschalt+Z'), null,
+      edit('Ausschneiden', 'cut', 'Strg/Cmd+X'), edit('Kopieren', 'copy', 'Strg/Cmd+C'), edit('Einfuegen', 'paste', 'Strg/Cmd+V'), null,
+      edit('Zeilenkommentare umschalten', 'toggleComment', 'Strg/Cmd+/')] },
+    { label: 'Auswahl', commands: [edit('Alles auswaehlen', 'selectAll', 'Strg/Cmd+A'), edit('Aktuelle Zeile auswaehlen', 'selectLine')] },
+    { label: 'Ansicht', commands: [
+      { label: 'Explorer', checked: () => visible, run: () => setVisible(!visible) },
+      { label: 'Variablen', run: () => { const list = document.querySelector<HTMLElement>('#variable-list'); if (list) { list.tabIndex = -1; list.focus(); } } },
+      ...buttonCommands([['button-code', 'Quelltext anzeigen'], ['button-summary', 'Zusammenfassung']])
+    ] },
+    { label: 'Gehe zu', commands: [{ label: 'Zeile...', enabled: () => !!editorVisible, run: () => menus.dialog('Gehe zu Zeile', (body, close) => {
+      const form = document.createElement('form'); const input = document.createElement('input');
+      input.type = 'number'; input.min = '1'; input.max = String(options.lineCount()); input.required = true; input.value = '1'; input.setAttribute('aria-label', 'Zeilennummer');
+      const submit = document.createElement('button'); submit.type = 'submit'; submit.textContent = 'Gehe zu';
+      form.append(input, submit); body.append(form);
+      form.onsubmit = event => { event.preventDefault(); if (form.reportValidity()) { close(); options.goToLine(Number(input.value)); } };
+    }) }] },
+    { label: 'Ausfuehren', commands: buttonCommands([
+      ['validate-button', 'Validieren'], ['run-button', 'Ausfuehren'], ['button-execute', 'Ausfuehren'],
+      ['debug-button', 'Debuggen'], ['button-debug', 'Debuggen'], ['trace-button', 'Trace aufzeichnen'],
+      ['generate-button', 'Generieren'], ['pretty-button', 'Pretty Print'],
+      ['button-run-c', 'C ausfuehren'], ['button-generate-c', 'C generieren und verifizieren'], ['button-run-verifast', 'VeriFast pruefen']
+    ]) },
+    { label: 'Hilfe', commands: [
+      { label: 'Ueber Editor und Pseudo2', run: () => menus.dialog('Ueber Editor und Pseudo2', body => {
+        for (const text of [options.editorName, `Pseudo2 v${PSEUDO2_VERSION}`, 'Parser, Typpruefung und Validierung: Langium.',
+          'JavaScript-Generierung und Debugger laufen lokal im Browser. Dateien werden erst durch einen Download exportiert.',
+          'Ausgefuehrt wird die aktive Datei mit ihren benoetigten Bibliotheksdeklarationen.']) {
+          const paragraph = document.createElement('p'); paragraph.textContent = text; body.append(paragraph);
+        }
+      }) },
+      { label: 'Tastenkuerzel', run: () => menus.dialog('Tastenkuerzel', body => {
+        const sections = [
+          ['Dateien und Workspace', menus.shortcuts()], ['Editor', EDITOR_SHORTCUT_HELP], ['Debugger', DEBUG_SHORTCUT_HELP],
+          ['Navigation', [{ label: 'Menues bedienen', keys: 'Pfeiltasten, Enter, Escape' }, { label: 'Kontextmenue', keys: 'Rechtsklick / Umschalt+F10' },
+            { label: 'Bereichsgroesse aendern (Splitter fokussiert)', keys: 'Pfeiltasten / Umschalt+Pfeiltasten / Pos1 / Ende' }]]
+        ] as const;
+        for (const [label, entries] of sections) {
+          const heading = document.createElement('h3'); heading.textContent = label;
+          const list = document.createElement('dl');
+          for (const entry of entries) { const term = document.createElement('dt'); term.textContent = entry.label; const keys = document.createElement('dd'); keys.textContent = entry.keys; list.append(term, keys); }
+          body.append(heading, list);
+        }
+      }) }
+    ] }
+  ]);
+
+  /** Haelt den Root-Knoten vom offenen/geschlossenen Zustand der Sidebar getrennt. */
+  function renderRoot(): void {
+    rootToggle.setAttribute('aria-expanded', String(rootOpen));
+    rootChevron.style.transform = rootOpen ? 'rotate(90deg)' : '';
+    tree.hidden = !rootOpen;
+  }
+
+  /** Rendert nur Struktur- und Auswahlwechsel, niemals jeden Tastendruck. */
+  function render(): void {
+    tree.replaceChildren(); tabs.replaceChildren();
+    const paths = Object.keys(workspace.files).sort();
+    for (const path of [...openFiles]) if (!paths.includes(path)) openFiles.delete(path);
+    if (selectedFolder && !workspace.folders.includes(selectedFolder)) selectedFolder = '';
+    const lists = new Map<string, HTMLUListElement>([['', tree]]);
+    for (const path of workspace.folders) {
+      const split = path.lastIndexOf('/'); const parent = split === -1 ? '' : path.slice(0, split);
+      const item = document.createElement('li'); const details = document.createElement('details'); details.open = !collapsed.has(path);
+      const summary = document.createElement('summary'); summary.dataset.folderPath = path; summary.title = path;
+      summary.tabIndex = 0; summary.dataset.selected = String(path === selectedFolder);
+      const name = document.createElement('span'); name.className = 'project-name'; name.textContent = path.slice(split + 1);
+      summary.append(icon('chevron', 'project-chevron'), icon('folder'), name);
+      summary.onclick = () => { selectedFolder = path; };
+      const children = document.createElement('ul'); details.append(summary, children); item.append(details); lists.get(parent)?.append(item); lists.set(path, children);
+      details.ontoggle = () => { if (!details.isConnected) return; if (details.open) collapsed.delete(path); else collapsed.add(path); };
+    }
+    for (const path of paths) {
+      const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+      const item = document.createElement('li'); const button = document.createElement('button'); button.type = 'button'; button.className = 'project-file';
+      const name = document.createElement('span'); name.className = 'project-name'; name.textContent = path.split('/').pop()!;
+      button.append(icon('file', 'project-file-icon'), name);
+      button.title = path === workspace.activeFile ? `${path} (aktives Programm)` : path; button.dataset.filePath = path;
+      button.setAttribute('aria-current', String(path === workspace.activeFile && openFiles.has(path)));
+      if (path === workspace.activeFile && openFiles.has(path)) {
+        const mark = icon('play', 'project-entry-mark'); button.append(mark);
+      }
+      button.onclick = () => { selectedFolder = parent; openFile(path); };
+      item.append(button); lists.get(parent)?.append(item);
+    }
+    for (const path of openFiles) {
+      const tab = document.createElement('div'); tab.className = 'project-tab'; tab.dataset.tabPath = path;
+      tab.dataset.active = String(path === workspace.activeFile);
+      const button = document.createElement('button'); button.type = 'button'; button.role = 'tab';
+      button.append(icon('file', 'project-file-icon'), document.createTextNode(path.split('/').pop()!)); button.title = path;
+      button.setAttribute('aria-label', path); button.setAttribute('aria-selected', String(path === workspace.activeFile));
+      button.tabIndex = path === workspace.activeFile ? 0 : -1;
+      button.onclick = () => openFile(path); tab.append(button);
+      action(tab, 'close', `${path} schliessen`, () => closeFile(path)).classList.add('project-tab-close');
+      tab.onauxclick = event => { if (event.button === 1) { event.preventDefault(); closeFile(path); } };
+      tabs.append(tab);
+    }
+    const nextVisible = openFiles.has(workspace.activeFile);
+    tabs.hidden = openFiles.size === 0;
+    empty.hidden = nextVisible; content.dataset.editorEmpty = String(!nextVisible);
+    savePreference('tabs', JSON.stringify([...openFiles]));
+    if (nextVisible !== editorVisible) { editorVisible = nextVisible; options.onEditorVisibilityChange(nextVisible); }
+    renderRoot();
+  }
+  const context = (event: MouseEvent) => {
+    const target = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-folder-path],[data-file-path]') : null;
+    const path = target?.dataset.folderPath ?? target?.dataset.filePath;
+    const folder = target?.dataset.folderPath ?? (path?.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
+    event.preventDefault(); target?.focus(); openMenu(event.clientX, event.clientY, folder, path);
+  };
+  explorer.addEventListener('contextmenu', context);
+  tabs.addEventListener('contextmenu', event => {
+    const target = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-tab-path]') : null;
+    if (target?.dataset.tabPath) { event.preventDefault(); openMenu(event.clientX, event.clientY, '', target.dataset.tabPath, true); }
+  });
+  tabs.addEventListener('keydown', event => {
+    if (!(event.target instanceof HTMLElement) || event.target.role !== 'tab' || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault(); const paths = [...openFiles]; const index = paths.indexOf(workspace.activeFile);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? paths.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + paths.length) % paths.length;
+    openFile(paths[next]); tabs.querySelector<HTMLButtonElement>('[aria-selected=true]')?.focus();
+  });
+  const dismiss = (event: PointerEvent) => { if (menu && !menu.contains(event.target as Node)) closeMenu(); };
+  const key = (event: KeyboardEvent) => {
+    if (menu) {
+      const items = [...menu.querySelectorAll<HTMLButtonElement>('button')];
+      const index = items.indexOf(document.activeElement as HTMLButtonElement);
+      if (event.key === 'Escape') { event.preventDefault(); closeMenu(true); }
+      else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+        event.preventDefault();
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+        items[next]?.focus();
+      }
+    } else if ((event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) && explorer.contains(document.activeElement)) {
+      event.preventDefault();
+      const target = document.activeElement as HTMLElement;
+      const rect = target.getBoundingClientRect();
+      const path = target.dataset.folderPath ?? target.dataset.filePath;
+      const folder = target.dataset.folderPath ?? (path?.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
+      openMenu(rect.left + 10, rect.bottom, folder, path);
+    }
+  };
+  const dismissOnMove = () => closeMenu();
+  document.addEventListener('pointerdown', dismiss, true);
+  document.addEventListener('keydown', key);
+  window.addEventListener('resize', dismissOnMove);
+  window.addEventListener('blur', dismissOnMove);
+  render();
+  let previousActive = workspace.activeFile;
+  let previousSource = workspace.source;
+  const unsubscribe = workspace.subscribe(kind => {
+    if (kind === 'content') { previousSource = workspace.source; return; }
+    if (kind === 'active' || openFiles.size || previousActive !== workspace.activeFile || previousSource !== workspace.source) openFiles.add(workspace.activeFile);
+    previousActive = workspace.activeFile; previousSource = workspace.source;
+    const activeParts = workspace.activeFile.split('/');
+    for (let index = 1; index < activeParts.length; index++) collapsed.delete(activeParts.slice(0, index).join('/'));
+    if (kind === 'structure') closeMenu();
+    render();
+  });
+  return () => {
+    disposed = true; importRequest++; closeMenu(); menus.dispose(); observer.disconnect(); splitter.dispose(); unsubscribe();
+    dialogs.forEach(dialog => { dialog.remove(); }); inputs.forEach(input => input.remove());
+    document.removeEventListener('pointerdown', dismiss, true); document.removeEventListener('keydown', key);
+    window.removeEventListener('resize', dismissOnMove); window.removeEventListener('blur', dismissOnMove);
+    host.replaceChildren(...[...content.childNodes].filter(node => node !== tabs && node !== empty)); host.classList.remove('project-editor-shell');
+  };
+}

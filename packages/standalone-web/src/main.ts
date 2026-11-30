@@ -12,6 +12,7 @@
 
 import { EmptyFileSystem, TextDocument, URI } from 'langium';
 import {
+  analyzeWorkspace,
   collectStructFieldNames,
   collectVariableDefinitions,
   createDebugBreakpointBinder,
@@ -26,6 +27,7 @@ import {
   MAX_TRACE_STEPS,
   PSEUDO2_VERSION,
   Pseudo2GeneratorContext,
+  Pseudo2Workspace,
   startObservedDebug,
   type BrowserDebugSession,
   type DebugFrame,
@@ -36,11 +38,14 @@ import {
   type VariableDefinition,
   type VariableValue
 } from 'pseudo2-language';
+import { mountWorkspaceView } from 'pseudo2-language/browser/workspace-view';
+import { installCompactEditorHeader } from 'pseudo2-language/browser/editor-header';
+import { installPaneLayout } from 'pseudo2-language/browser/pane-layout';
 import { createDebugValueElement } from 'pseudo2-language/browser/debug-value-view';
 import { createDebugWatchPanel } from 'pseudo2-language/browser/debug-watch-panel';
 import { createDebugBreakpointDialog } from 'pseudo2-language/browser/debug-breakpoint-dialog';
 import { installDebugShortcuts } from 'pseudo2-language/browser/debug-shortcuts';
-import { installTextareaEditorShortcuts, RUN_EDITOR_SHORTCUT } from 'pseudo2-language/browser/editor-shortcuts';
+import { executeTextareaEdit, installTextareaEditorShortcuts, RUN_EDITOR_SHORTCUT } from 'pseudo2-language/browser/editor-shortcuts';
 import {
   createBreakpointPanel, loadBreakpointDraft, rebaseTextareaBreakpoints, saveBreakpointDraft,
   type BreakpointSettings, type EditorBreakpoint
@@ -51,6 +56,8 @@ type ResultTab = 'output' | 'debug' | 'trace' | 'javascript' | 'diagnostics' | '
 
 /** Normalisierte Diagnose fuer die browserseitige Darstellung. */
 interface StandaloneDiagnostic {
+  /** Datei innerhalb des virtuellen Workspaces. */
+  path?: string;
   /** Fehler, Warnung oder informative Meldung. */
   kind: 'Fehler' | 'Warnung' | 'Hinweis';
   /** Einsbasierte Quellzeile. */
@@ -173,6 +180,18 @@ const resultValues: Record<ResultTab, string> = {
 };
 
 const sourceEditor = requireElement<HTMLTextAreaElement>('#source-editor');
+/** Projekt und Dateizustaende bleiben von der gerade sichtbaren Textarea getrennt. */
+let workspace: Pseudo2Workspace;
+let programSource: ReturnType<Pseudo2Workspace['compile']>;
+let projectDiagnostics: StandaloneDiagnostic[] = [];
+let displayedFile = '';
+/** Verhindert, dass ein Debug-/Trace-Sprung wie ein neues Ausfuehrungsziel behandelt wird. */
+let navigatingProgramSource = false;
+/** Ohne offenen Dateireiter gibt es kein ausfuehrbares Editorziel. */
+let editorTabOpen = true;
+const fileBreakpoints = new Map<string, EditorBreakpoint[]>();
+const fileViews = new Map<string, { start: number; end: number; top: number; left: number }>();
+const fileSources = new Map<string, string>();
 const highlightLayer = requireElement<HTMLElement>('#highlight-layer');
 const lineNumbers = requireElement<HTMLElement>('#line-numbers');
 const traceLineHighlight = requireElement<HTMLElement>('#trace-line-highlight');
@@ -187,7 +206,7 @@ const variableList = requireElement<HTMLElement>('#variable-list');
 const debugWatches = createDebugWatchPanel(requireElement<HTMLDetailsElement>('#debug-watches'), () => services.Pseudo2.parser.LangiumParser);
 const editBreakpoint = createDebugBreakpointDialog(() => services.Pseudo2.parser.LangiumParser);
 const renderBreakpointList = createBreakpointPanel(requireElement<HTMLDetailsElement>('#debug-breakpoints'), {
-  jump: revealSourceLine,
+  jump: line => revealSourceLine(programSource.programLine(workspace.activeFile, line)),
   edit: openBreakpointCondition,
   toggle(line, enabled) {
     const point = breakpoints.get(line);
@@ -229,16 +248,15 @@ function requireElement<T extends Element>(selector: string): T {
 }
 
 /**
- * Parst, linkt und validiert einen Pseudo2-Quelltext mit denselben Diensten wie
+ * Parst, linkt und validiert den aktuellen Workspace mit denselben Diensten wie
  * CLI und Workbench. Ein Programm-AST wird nur zurueckgegeben, wenn keine
  * Fehlerdiagnose vorliegt; Warnungen blockieren Generatoren und Ausfuehrung nicht.
  *
- * @param source Vollstaendiger Pseudo2-Quelltext.
  * @param includeProgram Legt fest, ob der AST fuer einen anschliessenden Generator erhalten bleibt.
  * @returns Gelinkter AST und normalisierte Diagnosen.
  */
-async function analyzeSource(source: string, includeProgram = true): Promise<AnalysisResult> {
-  if (source.trim().length === 0) {
+async function analyzeSource(includeProgram = true): Promise<AnalysisResult> {
+  if (workspace.compile().text.trim().length === 0) {
     return {
       diagnostics: [{
         kind: 'Fehler',
@@ -252,14 +270,14 @@ async function analyzeSource(source: string, includeProgram = true): Promise<Ana
     };
   }
 
-  const documentFactory = services.shared.workspace.LangiumDocumentFactory;
-  const documentBuilder = services.shared.workspace.DocumentBuilder;
+  const snapshot = workspace.compile();
+  const executionFile = workspace.activeFile;
   const uri = URI.parse(`memory:/standalone-${documentCounter++}.pseudo2`);
-  const document = documentFactory.fromString(source, uri);
-
-  await documentBuilder.build([document], { validation: true });
-
-  const diagnostics = (document.diagnostics ?? []).map(diagnostic => ({
+  const analysis = await analyzeWorkspace(services, snapshot, uri, true, executionFile);
+  const document = analysis.document;
+  if (snapshot === workspace.compile()) programSource = snapshot;
+  const diagnostics = analysis.diagnostics.map(diagnostic => ({
+    path: diagnostic.path,
     kind: diagnostic.severity === 1 ? 'Fehler' as const
       : diagnostic.severity === 2 ? 'Warnung' as const
         : 'Hinweis' as const,
@@ -280,11 +298,6 @@ async function analyzeSource(source: string, includeProgram = true): Promise<Ana
         variables
       };
 
-  if (!includeProgram) {
-    services.shared.workspace.IndexManager.remove(uri);
-    services.shared.workspace.LangiumDocuments.deleteDocument(uri);
-  }
-
   return result;
 }
 
@@ -295,9 +308,14 @@ async function analyzeSource(source: string, includeProgram = true): Promise<Ana
  * @returns Analyseergebnis des aktuellen Editorinhalts.
  */
 async function analyzeCurrentSource(): Promise<AnalysisResult> {
+  if (!editorTabOpen) return { diagnostics: [], variables: [] };
   cancelLiveValidation();
+  const revision = sourceRevision;
+  const snapshot = workspace.compile();
+  const executionFile = workspace.activeFile;
   setStatus('Validierung laeuft ...');
-  const analysis = await analyzeSource(sourceEditor.value);
+  const analysis = await analyzeSource();
+  if (revision !== sourceRevision || snapshot !== workspace.compile() || executionFile !== workspace.activeFile) return { diagnostics: [], variables: [] };
   presentAnalysis(analysis, true);
   return analysis;
 }
@@ -312,7 +330,8 @@ async function analyzeCurrentSource(): Promise<AnalysisResult> {
  */
 function presentAnalysis(analysis: AnalysisResult, revealErrors: boolean): void {
   resultValues.diagnostics = formatDiagnostics(analysis.diagnostics);
-  setEditorDiagnostics(analysis.diagnostics);
+  projectDiagnostics = analysis.diagnostics;
+  setEditorDiagnostics(projectDiagnostics.filter(diagnostic => !diagnostic.path || diagnostic.path === workspace.activeFile));
   if (!debugSession && executedRevision !== sourceRevision) {
     showVariables(analysis.variables);
   }
@@ -366,7 +385,7 @@ function cancelLiveValidation(): void {
  */
 async function validateSourceInBackground(source: string, revision: number): Promise<void> {
   try {
-    const analysis = await analyzeSource(source, false);
+    const analysis = await analyzeSource(false);
     if (revision !== sourceRevision || source !== sourceEditor.value) {
       return;
     }
@@ -393,7 +412,7 @@ function formatDiagnostics(diagnostics: StandaloneDiagnostic[]): string {
   }
 
   return diagnostics
-    .map(diagnostic => `${diagnostic.kind}: Zeile ${diagnostic.line}, Spalte ${diagnostic.column}: ${diagnostic.message}`)
+    .map(diagnostic => `${diagnostic.kind}: ${diagnostic.path ?? workspace.activeFile}:${diagnostic.line}, Spalte ${diagnostic.column}: ${diagnostic.message}`)
     .join('\n');
 }
 
@@ -558,6 +577,7 @@ async function runCurrentSource(traceMode = false): Promise<void> {
     }
   }, 5_000, traceMode ? MAX_TRACE_STEPS : 0);
   running = false;
+  if (runRevision !== sourceRevision) return;
   const output = execution.output.length > 0 ? execution.output.join('') : '(keine Ausgabe)';
   const errorSeparator = output.endsWith('\n\n') ? '' : output.endsWith('\n') ? '\n' : '\n\n';
   resultValues.output = execution.error
@@ -636,7 +656,7 @@ function launchDebugWorker(executable: string, fieldNames: Record<string, string
         : step.reason === 'entry' ? 'Start'
         : step.reason === 'pause' ? 'Pause'
         : step.reason === 'over' ? 'Schritt darueber' : step.reason === 'out' ? 'Schritt heraus' : 'Schritt hinein';
-      resultValues.debug = `Angehalten in Zeile ${step.line} (${reason}).`
+      resultValues.debug = `Angehalten in ${programSource.label(step.line)} (${reason}).`
         + (step.runtimeError || step.conditionError ? `\n${step.runtimeError ?? step.conditionError}` : '')
         + `\n\nAusgabe bis hier:\n${debugOutput.join('') || '(keine Ausgabe)'}`;
       showResultTab('debug');
@@ -659,7 +679,12 @@ function launchDebugWorker(executable: string, fieldNames: Record<string, string
 
 /** Uebersetzt Marker und Bedingungen fuer den aktuellen Worker. */
 function getDebugBreakpoints(points = getBreakpointRows()) {
-  return points.flatMap(point => point.enabled ? [bindBreakpoint?.(point.line, point.condition) ?? point.line] : []);
+  fileBreakpoints.set(workspace.activeFile, points);
+  return [...fileBreakpoints].flatMap(([path, entries]) => entries.flatMap(point => {
+    if (!point.enabled || !Object.hasOwn(workspace.files, path)) return [];
+    const line = programSource.programLine(path, point.line);
+    return [bindBreakpoint?.(line, point.condition) ?? line];
+  }));
 }
 
 /** Liefert den gemeinsamen Listenzustand ohne Abhaengigkeit vom Editor-Gutter. */
@@ -672,6 +697,8 @@ function syncBreakpoints(): void {
   const points = getBreakpointRows();
   renderBreakpointList(points);
   saveBreakpointDraft(BREAKPOINT_DRAFT_KEY, sourceEditor.value, points);
+  fileBreakpoints.set(workspace.activeFile, points);
+  saveBreakpointDraft(`${BREAKPOINT_DRAFT_KEY}:${workspace.activeFile}`, sourceEditor.value, points);
   debugSession?.setBreakpoints(getDebugBreakpoints(points));
 }
 
@@ -695,7 +722,7 @@ function openBreakpointCondition(line: number): void {
 /** Schaltet die Steuerung zwischen laufendem und angehaltenem Debug-Modus um. */
 function updateDebugControls(): void {
   debugControls.hidden = activeResultTab !== 'debug';
-  debugStart.disabled = actionInProgress;
+  debugStart.disabled = actionInProgress || !editorTabOpen;
   const stopping = !debugSession || debugRestartRequested;
   const canStep = !!debugPaused && debugPaused.reason !== 'error' && !stopping;
   debugRestart.disabled = stopping;
@@ -706,7 +733,7 @@ function updateDebugControls(): void {
   debugOut.disabled = !canStep || (debugPaused?.frames.length ?? 0) <= 1;
   debugStop.disabled = stopping;
   debugPosition.textContent = debugRestartRequested ? 'Neustart ...'
-    : debugPaused ? `${debugPaused.reason === 'error' ? 'Fehler in ' : ''}Zeile ${debugPaused.line}`
+    : debugPaused ? `${debugPaused.reason === 'error' ? 'Fehler in ' : ''}${programSource.label(debugPaused.line)}`
     : debugPauseRequested ? 'Pause wird angefordert ...' : debugSession ? 'Laeuft' : '';
 }
 
@@ -769,7 +796,7 @@ function showDebugVariables(step: PausedExecutionStep): void {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'debug-frame-heading';
-    button.textContent = `${index + 1}. ${frame.name} - Zeile ${frame.line}${index === 0 ? ' (aktuell)' : ''}`;
+    button.textContent = `${index + 1}. ${frame.name} - ${programSource.label(frame.line)}${index === 0 ? ' (aktuell)' : ''}`;
     button.title = 'Lokale Werte und Quellzeile dieses Aufrufs anzeigen';
     button.setAttribute('aria-pressed', String(index === 0));
     if (index === 0) selected = button;
@@ -797,7 +824,7 @@ function appendDebugValue(parent: HTMLElement, observed: VariableValue, frameId?
   const location = document.createElement('button');
   location.type = 'button';
   location.className = 'variable-location';
-  location.textContent = `Definiert Zeile ${observed.line}, zuletzt gesetzt Zeile ${observed.changedLine}`;
+  location.textContent = `Definiert ${programSource.label(observed.line)}, zuletzt gesetzt ${programSource.label(observed.changedLine)}`;
   location.title = 'Zur Deklaration springen';
   location.addEventListener('click', () => revealSourceLine(observed.line));
   row.append(name, value, location);
@@ -806,12 +833,22 @@ function appendDebugValue(parent: HTMLElement, observed: VariableValue, frameId?
 
 /** Springt zur Quellzeile und kann den Fokus im Aufrufstapel belassen. */
 function revealSourceLine(line: number, focusEditor = true): void {
+  const location = programSource.location(line);
+  openProgramFile(location.path);
+  line = location.line;
   const offset = sourcePositionToOffset(sourceEditor.value, getLineStarts(sourceEditor.value), line, 1);
   if (focusEditor) sourceEditor.focus();
   sourceEditor.setSelectionRange(offset, offset);
   const lineHeight = Number.parseFloat(window.getComputedStyle(sourceEditor).lineHeight) || 21.7;
   sourceEditor.scrollTop = Math.max(0, (line - 1) * lineHeight - sourceEditor.clientHeight / 2);
   syncEditorScroll();
+}
+
+/** Oeffnet eine Ergebnisposition, ohne Laufzeitwerte oder Trace zu verwerfen. */
+function openProgramFile(path: string): void {
+  navigatingProgramSource = true;
+  try { workspace.open(path); }
+  finally { navigatingProgramSource = false; }
 }
 
 /** Zeigt alle Deklarationen, zuletzt beobachtete Werte und die Quellposition. */
@@ -851,8 +888,8 @@ function showVariables(
       const location = document.createElement('button');
       location.type = 'button';
       location.className = 'variable-location';
-      location.textContent = `${definition.scope}, definiert Zeile ${definition.line}`
-        + (observed && observed.changedLine !== definition.line ? `, zuletzt gesetzt Zeile ${observed.changedLine}` : '')
+      location.textContent = `${definition.scope}, definiert ${programSource.label(definition.line)}`
+        + (observed && observed.changedLine !== definition.line ? `, zuletzt gesetzt ${programSource.label(observed.changedLine)}` : '')
         + (observed && !global && pending !== 'Programm wird ausgefuehrt ...' ? ' (letzter Wert)' : '');
       location.title = 'Zur Deklaration springen';
       location.addEventListener('click', () => revealSourceLine(definition.line));
@@ -933,11 +970,11 @@ async function loadCompletion(
   request: number
 ): Promise<void> {
   const uri = URI.parse(`memory:/completion-${documentCounter++}.pseudo2`);
-  const document = services.shared.workspace.LangiumDocumentFactory.fromString(source, uri);
+  const snapshot = workspace.compile();
+  const { document } = await analyzeWorkspace(services, snapshot, uri, false);
   let suggestions: CompletionSuggestion[] = [];
   try {
-    await services.shared.workspace.DocumentBuilder.build([document], { validation: false });
-    const position = document.textDocument.positionAt(caret);
+    const position = document.textDocument.positionAt(snapshot.programOffset(workspace.activeFile, caret));
     const completion = await services.Pseudo2.lsp.CompletionProvider?.getCompletion(document, {
       textDocument: { uri: uri.toString() },
       position
@@ -952,9 +989,6 @@ async function loadCompletion(
     }));
   } catch {
     // Unvollstaendige Eingaben duerfen die Editorbedienung nicht unterbrechen.
-  } finally {
-    services.shared.workspace.IndexManager.remove(uri);
-    services.shared.workspace.LangiumDocuments.deleteDocument(uri);
   }
 
   if (request !== completionRequest || revision !== sourceRevision || caret !== sourceEditor.selectionStart) {
@@ -1063,12 +1097,12 @@ function saveCurrentSource(): void {
   const objectUrl = URL.createObjectURL(new Blob([sourceEditor.value], { type: 'text/plain;charset=utf-8' }));
   const anchor = document.createElement('a');
   anchor.href = objectUrl;
-  anchor.download = 'program.pseudo2';
+  anchor.download = workspace.activeFile.split('/').pop()!;
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
   URL.revokeObjectURL(objectUrl);
-  setStatus('program.pseudo2 gespeichert', 'success');
+  setStatus(`${workspace.activeFile} gespeichert`, 'success');
 }
 
 /**
@@ -1127,7 +1161,7 @@ function renderTraceStep(): void {
 
   const lineText = step.line === null
     ? step.status === 'error' ? 'Laufzeitfehler' : 'Programmende'
-    : `Zeile ${step.line}: ${sourceEditor.value.split(/\r?\n/)[step.line - 1]?.trim() ?? ''}`;
+    : `${programSource.label(step.line)}: ${programSource.text.split('\n')[step.line - 1]?.trim() ?? ''}`;
   const output = traceOutput.slice(0, step.outputCount).join('');
   const error = traceError && (step.status === 'error' || selectedTraceStep === lastIndex)
     ? `\n\nLaufzeitfehler: ${traceError}` : '';
@@ -1150,6 +1184,11 @@ function selectTraceStep(index: number): void {
 function setTraceLine(line: number | undefined, error = false): void {
   if (activeTraceLine !== undefined) {
     lineNumbers.children[activeTraceLine - 1]?.classList.remove('line-number-trace', 'line-number-debug-error');
+  }
+  if (line !== undefined) {
+    const location = programSource.location(line);
+    openProgramFile(location.path);
+    line = location.line;
   }
   activeTraceLine = line;
   traceLineHighlight.hidden = line === undefined;
@@ -1206,7 +1245,7 @@ async function runBusyAction(action: () => Promise<void>): Promise<void> {
     showResultTab('diagnostics');
   } finally {
     actionInProgress = false;
-    actionButtons.forEach(button => { button.disabled = false; });
+    actionButtons.forEach(button => { button.disabled = !editorTabOpen; });
     updateDebugControls();
   }
 }
@@ -1644,6 +1683,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-result-
 }
 
 sourceEditor.addEventListener('input', () => {
+  workspace.update(sourceEditor.value);
   debugSession?.stop();
   debugSession = undefined;
   bindBreakpoint = undefined;
@@ -1740,9 +1780,95 @@ editorDiagnostic.addEventListener('click', () => {
 });
 
 const breakpointDraft = loadBreakpointDraft(BREAKPOINT_DRAFT_KEY, () => services.Pseudo2.parser.LangiumParser);
-sourceEditor.value = breakpointDraft?.source ?? DEFAULT_SOURCE;
+workspace = new Pseudo2Workspace(breakpointDraft?.source ?? DEFAULT_SOURCE, 'pseudo2.workspace.standalone.v1');
+programSource = workspace.compile();
+displayedFile = workspace.activeFile;
+sourceEditor.value = workspace.source;
 breakpointSource = sourceEditor.value;
-for (const { line, ...point } of breakpointDraft?.breakpoints ?? []) breakpoints.set(line, point);
+for (const path of Object.keys(workspace.files)) {
+  const draft = loadBreakpointDraft(`${BREAKPOINT_DRAFT_KEY}:${path}`, () => services.Pseudo2.parser.LangiumParser);
+  if (draft && draft.source === workspace.files[path]) fileBreakpoints.set(path, draft.breakpoints);
+}
+const restoredPoints = fileBreakpoints.get(workspace.activeFile)
+  ?? (breakpointDraft && breakpointDraft.source === workspace.source ? breakpointDraft.breakpoints : []);
+for (const { line, ...point } of restoredPoints) breakpoints.set(line, point);
+installCompactEditorHeader(requireElement<HTMLElement>('.app-shell'));
+mountWorkspaceView(requireElement<HTMLElement>('.editor-pane'), workspace, {
+  editorName: 'Pseudo2 Standalone (Offline-Editor)',
+  edit(command) {
+    sourceEditor.focus();
+    if (command === 'toggleComment') return toggleSelectedLineComments();
+    const revision = sourceRevision, path = workspace.activeFile;
+    return executeTextareaEdit(sourceEditor, command,
+      () => editorTabOpen && revision === sourceRevision && path === workspace.activeFile);
+  },
+  lineCount: () => sourceEditor.value.split('\n').length,
+  goToLine(line) {
+    const start = sourcePositionToOffset(sourceEditor.value, getLineStarts(sourceEditor.value), line, 1);
+    sourceEditor.focus(); sourceEditor.setSelectionRange(start, start);
+    sourceEditor.scrollTop = (line - 1) * (Number.parseFloat(getComputedStyle(sourceEditor).lineHeight) || 21.7);
+  },
+  onEditorVisibilityChange(open) {
+    editorTabOpen = open;
+    actionButtons.forEach(button => { button.disabled = actionInProgress || !open; });
+    requireElement<HTMLButtonElement>('#debug-button').disabled = !open;
+    if (!open) {
+      debugSession?.stop(); debugSession = undefined; debugPaused = undefined;
+      sourceRevision++; executedRevision = -1; cancelLiveValidation(); hideCompletion(); clearTrace();
+      debugWatches.setContext(); showVariables([]);
+    } else scheduleLiveValidation();
+    updateDebugControls();
+  }
+});
+installPaneLayout(requireElement<HTMLElement>('.workspace'), [
+  requireElement<HTMLElement>('.editor-pane'), requireElement<HTMLElement>('.result-pane'), requireElement<HTMLElement>('.variables-pane')
+], { storageKey: 'pseudo2.panes.standalone.v1', ratios: [.55, .29, .16], minSizes: [300, 220, 150], stackAt: 850 });
+for (const [path, source] of Object.entries(workspace.files)) fileSources.set(path, source);
+workspace.subscribe(kind => {
+  if (kind === 'content') { fileSources.set(workspace.activeFile, workspace.source); return; }
+  for (const [path, source] of fileSources) {
+    if (workspace.files[path] !== source) { fileBreakpoints.delete(path); fileViews.delete(path); }
+  }
+  fileSources.clear();
+  for (const [path, source] of Object.entries(workspace.files)) fileSources.set(path, source);
+  if (displayedFile !== workspace.activeFile || sourceEditor.value !== workspace.source) {
+    if (workspace.files[displayedFile] === sourceEditor.value) {
+      fileViews.set(displayedFile, { start: sourceEditor.selectionStart, end: sourceEditor.selectionEnd, top: sourceEditor.scrollTop, left: sourceEditor.scrollLeft });
+      fileBreakpoints.set(displayedFile, getBreakpointRows());
+    }
+    displayedFile = workspace.activeFile;
+    sourceEditor.value = workspace.source;
+    breakpointSource = workspace.source;
+    breakpoints.clear();
+    for (const { line, ...point } of fileBreakpoints.get(displayedFile) ?? []) breakpoints.set(line, point);
+    renderBreakpointList(getBreakpointRows());
+    const view = fileViews.get(displayedFile);
+    sourceEditor.setSelectionRange(view?.start ?? 0, view?.end ?? 0);
+    sourceEditor.scrollTop = view?.top ?? 0; sourceEditor.scrollLeft = view?.left ?? 0;
+    hideCompletion();
+    setEditorDiagnostics(projectDiagnostics.filter(diagnostic => !diagnostic.path || diagnostic.path === displayedFile));
+    updateEditorPresentation();
+  }
+  if (kind === 'structure') {
+    sourceEditor.dispatchEvent(new Event('input'));
+    programSource = workspace.compile();
+  } else if (!navigatingProgramSource && !debugSession) {
+    sourceRevision++;
+    executedRevision = -1;
+    debugPaused = undefined;
+    bindBreakpoint = undefined;
+    debugWatches.setContext();
+    clearTrace();
+    resultValues.output = 'Noch nicht ausgefuehrt.';
+    resultValues.javascript = 'Noch nicht generiert.';
+    resultValues.pretty = 'Noch nicht generiert.';
+    resultValues.debug = 'Noch kein Debug-Lauf gestartet.';
+    showVariables([]);
+    showResultTab('output');
+    updateDebugControls();
+    scheduleLiveValidation();
+  }
+});
 renderBreakpointList(getBreakpointRows());
 languageVersion.textContent = `v${PSEUDO2_VERSION}`;
 updateEditorPresentation();

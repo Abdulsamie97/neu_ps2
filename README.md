@@ -21,6 +21,105 @@ Versionsnummer wird aktuell nicht in `.pseudo2`-Quelldateien gespeichert.
 Solange Pseudo2 die Hauptversion 0 verwendet, kennzeichnen auch neue
 Nebenversionen inkompatible Semantikaenderungen.
 
+## Mehrdatei-Projekte in den Webeditoren
+
+Ab Pseudo2 0.5.0 besitzen die Startseite, die Workbench und das Offline-HTML-Bundle
+denselben Datei-Explorer. Die Umsetzung ist bewusst unabhaengig vom jeweiligen
+Editor: Monaco verwendet ein eigenes Modell je Datei; das Offline-Bundle benoetigt
+weiterhin weder Monaco noch einen Server.
+
+- **Explorer-Symbol links:** Dateibaum ein-/ausblenden. Der Workspace-Knoten
+  und einzelne Ordner lassen sich unabhaengig davon auf- und zuklappen.
+- **Neue Datei / Neuer Ordner:** Symbolaktionen oder Rechtsklick auf den
+  Zielordner. Ein Name wie `math.pseudo2` wird direkt in diesem Ordner angelegt;
+  die Endung `.pseudo2` wird bei Bedarf ergaenzt.
+- **Dateien oeffnen:** im Explorer-Menue mehrere `.pseudo2`-Dateien hinzufuegen.
+- **Ordner oeffnen:** einen lokalen Ordner samt Unterordnern als Workspace oeffnen.
+  Nur `.pseudo2`-Dateien werden uebernommen; die bisherige Arbeitsumgebung wird
+  erst nach Bestaetigung ersetzt. Leere importierte Ordner sind im Datei-Dialog
+  des Browsers nicht erkennbar, selbst angelegte leere Ordner bleiben erhalten.
+- **Workspace oeffnen / Workspace speichern im Explorer-Menue:** das Projekt als
+  `project.pseudo2-workspace.json` importieren oder exportieren.
+- **Aktiver Dateireiter:** entscheidet, welches Programm ausgefuehrt, debuggt
+  oder generiert wird. Das Startsymbol im Explorer markiert diese Datei.
+- **Reiter schliessen:** ueber das X, die mittlere Maustaste, das Reiter-Kontextmenue
+  oder `Strg/Cmd+Alt+W`. Dateien und Entwuerfe bleiben im Workspace erhalten und
+  koennen im Explorer erneut geoeffnet werden. Ohne offenen Reiter ist die
+  Programmausfuehrung deaktiviert. Offene Reiter werden lokal wiederhergestellt.
+- **Menueleiste ab 0.5.3:** Datei, Bearbeiten, Auswahl, Ansicht, Gehe zu,
+  Ausfuehren und Hilfe. Eintraege verwenden dieselben Aktionen wie die Toolbar.
+  Ein Terminal wird nicht vorgetaeuscht. Unter **Hilfe** stehen Versions-/Editorinfos
+  und die gemeinsamen Datei-, Editor-, Debug- und Navigationskuerzel.
+- **Kompakte Kopfzeile ab 0.5.4:** P2-Symbol und Menue teilen eine schmale Zeile;
+  die Sprachversion bleibt rechts sichtbar und die Aktionsbuttons darunter.
+  Der volle Editorname erscheint beim Zeigen auf das Symbol oder beim
+  Fokussieren per Tastatur. Die ausfuehrliche Beschreibung steht unter Hilfe.
+- **Korrekturen ab 0.5.6:** Verzoegertes Einfuegen/Ausschneiden wird nach einem
+  Datei- oder Textwechsel abgebrochen. Workspace-JSON darf groesser als 2 MB sein;
+  die Grenzen von 2 MB je Quelldatei und 10 MB Quelltext insgesamt bleiben bestehen.
+- **Weitere Dateikuerzel:** `Strg/Cmd+Alt+N` neue Datei,
+  `Strg/Cmd+Alt+O` Dateien oeffnen, `Strg/Cmd+S` aktive Datei speichern,
+  `Strg/Cmd+Umschalt+S` gesamten Workspace exportieren.
+- **Pseudo2 speichern / Speichern in der Hauptleiste:** nur die aktive Quelldatei
+  herunterladen, nicht das gesamte Projekt.
+
+Alle Projektdateien bilden einen gemeinsamen Namensraum fuer Funktionen, Structs
+und globale Variablen. Es gibt keine neue `import`-Syntax. **Ab 0.5.2 werden nur
+die Top-Level-Anweisungen der aktuell geoeffneten Datei ausgefuehrt.** Aus anderen
+Dateien werden die tatsaechlich benoetigten Funktionen, Structs und transitiven
+Deklarationsabhaengigkeiten uebernommen. Benoetigte globale Variablen werden vor
+dem aktiven Programm initialisiert; unbenutzte Variablen, Demo-Aufrufe, Prints,
+Schleifen und separate Zuweisungen anderer Dateien werden nicht ausgefuehrt.
+Seiteneffekte innerhalb einer benoetigten Initialisierung bleiben erhalten.
+Mehrfach definierte globale Variablen werden im Mehrdatei-Projekt als
+Fehler abgelehnt; die bestehenden Regeln fuer lokale Variablen bleiben erhalten.
+Das bisherige JSON-Feld `entryFile` bleibt fuer vorhandene Workspace-Dateien und
+die stabile Quellreihenfolge erhalten, bestimmt aber nicht mehr die Ausfuehrung.
+Beim manuellen Dateireiterwechsel werden alte Ergebnisse und Variablenwerte
+verworfen. Debug-/Trace-Spruenge behalten den laufenden Programmkontext bei.
+Runtime-C behaelt seine bisherige Initialisierungsregel bei: globale Deklarationen
+werden vor sonstigen Top-Level-Anweisungen initialisiert. Bibliotheksdateien mit
+gemischten Initialisierungen und ausfuehrbaren Anweisungen sollten dies beachten.
+Jede Datei muss fuer sich syntaktisch vollstaendig sein. Bloecke, Kommentare oder
+Ausdruecke duerfen nicht ueber Dateigrenzen reichen.
+
+Beispiel zum direkten Import ueber **Workspace oeffnen** im Dreipunkt-Menue:
+`examples/multi-file.pseudo2-workspace.json`. Es enthaelt `lib/edge.pseudo2`,
+`lib/math.pseudo2` und `main.pseudo2`; die JavaScript-Ausgabe lautet `49`.
+
+Validierung und Autovervollstaendigung arbeiten auf dem gesamten Projekt;
+Generatoren, VeriFast und Graphviz verwenden die aktive Datei samt ihren
+Abhaengigkeiten. Die Variablenansicht zeigt ebenfalls nur diesen Programmkontext.
+Diagnosen, Variablenorte und Debug-Spruenge werden auf die
+urspruengliche Datei mit lokaler Zeilennummer abgebildet. Haltepunkte werden je
+Datei verwaltet; ein Reiterwechsel beendet keinen angehaltenen Debug-Lauf.
+
+Der Browser liest importierte Dateien nur als Kopien. Aenderungen ueberschreiben
+keine lokalen Dateien automatisch. Workspace-Entwuerfe werden nach Moeglichkeit
+im lokalen Browser-Speicher wiederhergestellt; der JSON-Export ist die portable
+Sicherung. Grenzen: 200 Quelldateien, 2 MB je Datei und 10 MB insgesamt.
+Ab Version 0.5.1 werden Explorer, Editor, Ergebnis und Variablen durch verschiebbare
+Trenner aufgeteilt. Auf schmalen Bildschirmen sind die Bereiche untereinander
+angeordnet und in der Hoehe anpassbar. In Root und Workbench sind zusaetzlich die
+einzelnen JS-/C-Ausgabeabschnitte in der Hoehe veraenderbar. Pfeiltasten bewegen
+den fokussierten Trenner, Umschalt beschleunigt, Doppelklick setzt die Groesse
+zurueck. Die Browser speichern Groessen und Explorer-Sichtbarkeit lokal.
+Die CLI, VPL und VS-Code-Ausfuehrung behalten ihren bisherigen Einzeldatei-Aufruf;
+der VS-Code-Explorer selbst ist bereits Bestandteil von VS Code. Diese Erweiterung
+fuehrt kein allgemeines Modul-/Importsystem fuer diese Ausfuehrungswege ein.
+
+Build und Tests:
+
+```powershell
+npm run build:web
+npx vitest run packages/language/test/workspace/Workspace.test.ts
+# Optional, mit lokal installiertem Playwright/Chrome:
+node packages/web/test/workspace-browser-smoke.mjs
+```
+
+Der Browser-Test kann ueber `PSEUDO2_PLAYWRIGHT_MODULE` auf ein vorhandenes
+Playwright-Modul und ueber `PSEUDO2_CHROME` auf eine Chrome-Installation zeigen.
+
 ## Typisierte Nullwerte
 
 Ab Pseudo2 0.4.0 kann ein Nullwert den Typ einer Struct-Referenz erhalten:

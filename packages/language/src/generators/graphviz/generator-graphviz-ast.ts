@@ -15,6 +15,7 @@ import {
   isFunctionCall,
   isIntLiteral,
   isMethSelection,
+  isNullLiteral,
   isPostfixUpdate,
   isPrefixUpdate,
   isStringLiteral,
@@ -118,6 +119,8 @@ function astNodeLabel(node: AstNode): string {
 
   if (isIntLiteral(node) || isBoolLiteral(node) || isStringLiteral(node)) {
     label += `\n--\n${node.value}`;
+  } else if (isNullLiteral(node) && node.type) {
+    label += `\n--\nnull as ${node.type.ref?.name ?? node.type.$refText}`;
   } else if (isVarDecl(node)) {
     label += `\n------\n${node.name}`;
   } else if (isStructAttDeclaration(node)) {

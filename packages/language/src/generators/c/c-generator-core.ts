@@ -2420,6 +2420,11 @@ function generateVarDecl(decl: VarDecl, context: Pseudo2GeneratorContext, indent
     const lengthName = context.getAnonymousVarName('__arrLength');
     const initializerName = context.getAnonymousVarName('__arrValue');
     const stateName = '__ps2_array_loop_0';
+    const proofIndexes = new Set(AstUtils.streamAllContents(AstUtils.findRootNode(decl))
+      .filter(isVarRef)
+      .filter(reference => reference.ref.ref === decl && reference.index !== undefined)
+      .map(reference => constantIntValue(reference.index))
+      .filter((index): index is number => index !== undefined && index >= 1));
     return [
       ...updates.prelude,
       ...materializedInitializer.prelude,
@@ -2441,7 +2446,9 @@ function generateVarDecl(decl: VarDecl, context: Pseudo2GeneratorContext, indent
       `${indent}{`,
       `${indent}  ps2_array_set_zero_based(${name}, ${indexName}, ${initializerName});`,
       `${indent}  //@ ps2_repeat_update_prefix(${stateName}, ${indexName}, ${initializerName});`,
-      `${indent}}`
+      `${indent}}`,
+      // Erhaelt Inhaltsfakten fuer verwendete Indizes, ohne ungueltige Grenzen anzunehmen.
+      ...[...proofIndexes].map(index => `${indent}//@ if (${index - 1} < ${lengthName}) ps2_repeat_value_nth(nat_of_int(${lengthName}), ${initializerName}, ${index - 1});`)
     ].join('\n');
   }
 

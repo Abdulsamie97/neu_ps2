@@ -61,6 +61,17 @@ fixpoint list<Ps2Value*> ps2_repeat_value(nat count, Ps2Value* value) {
         case succ(rest): return cons(value, ps2_repeat_value(rest, value));
     }
 }
+// Jedes Element einer wiederholten Fuellwertliste ist genau der Fuellwert.
+lemma void ps2_repeat_value_nth(nat count, Ps2Value* value, int index)
+    requires 0 <= index && index < int_of_nat(count);
+    ensures nth(index, ps2_repeat_value(count, value)) == value;
+{
+    switch (count) {
+        case zero:
+        case succ(rest):
+            if (index > 0) ps2_repeat_value_nth(rest, value, index - 1);
+    }
+}
 lemma void ps2_repeat_update_prefix(list<Ps2Value*> items, int index, Ps2Value* value)
     requires 0 <= index &*& index < length(items) &*& take(index, items) == ps2_repeat_value(nat_of_int(index), value);
     ensures take(index + 1, update(index, value, items)) == ps2_repeat_value(nat_of_int(index + 1), value);

@@ -414,7 +414,7 @@ function printExpr(expr: Expr): string {
   }
 
   if (isNullLiteral(expr)) {
-    return 'null';
+    return expr.type ? `null as ${expr.type.ref?.name ?? expr.type.$refText}` : 'null';
   }
 
   if (isResultExpr(expr)) {

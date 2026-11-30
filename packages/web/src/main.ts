@@ -1818,6 +1818,7 @@ function installPseudo2KeywordDecorations(editor: monaco.editor.IStandaloneCodeE
 
     let decorationIds: string[] = [];
     const keywords = new Set([
+        'as',
         'assert',
         'assume',
         'bool',

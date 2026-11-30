@@ -221,7 +221,10 @@ export class Pseudo2TypeComputer {
     if (isSpecConstantExpr(e)) return TYPE_NUM;
     if (isBoolLiteral(e)) return TYPE_BOOL;
     if (isStringLiteral(e)) return TYPE_STRING;
-    if (isNullLiteral(e)) return TYPE_STRUCT_UNKNOWN;
+    if (isNullLiteral(e)) {
+      if (!e.type) return TYPE_STRUCT_UNKNOWN;
+      return e.type.ref ? TYPE_STRUCT(e.type.ref.name) : TYPE_UNKNOWN;
+    }
     if (isArrayLiteral(e)) return this.handleArrayLiteral(e, ctx);
     if (isSpecPredicateExpr(e)) return this.handleSpecPredicate(e);
 

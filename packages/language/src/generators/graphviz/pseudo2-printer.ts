@@ -80,7 +80,7 @@ export function printExpr(expr: Expr): string {
   if (isIntLiteral(expr)) return String(expr.value);
   if (isBoolLiteral(expr)) return String(expr.value);
   if (isStringLiteral(expr)) return JSON.stringify(expr.value);
-  if (isNullLiteral(expr)) return 'null';
+  if (isNullLiteral(expr)) return expr.type ? `null as ${expr.type.ref?.name ?? expr.type.$refText}` : 'null';
   if (isResultExpr(expr)) return 'result';
   if (isSpecPredicateExpr(expr)) return `${expr.kind}(${(expr.args ?? []).map(printExpr).join(',')})`;
   if (isGrouping(expr)) return `(${printExpr(expr.value)})`;

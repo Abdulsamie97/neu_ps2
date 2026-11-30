@@ -222,9 +222,9 @@ describe('Direct C example corpus tools', () => {
       .map(entry => entry.relativePath);
     const proofFailures = failures.filter((failure): failure is CorpusFailure => failure !== undefined);
 
-    expect(verifiable).toHaveLength(76);
+    expect(verifiable).toHaveLength(77);
     expect(verified).toEqual([...VERIFIED_REGULAR_COMPATIBILITY_EXAMPLES].sort((left, right) => left.localeCompare(right)));
-    expect(proofFailures).toHaveLength(64);
+    expect(proofFailures).toHaveLength(65);
     expect(proofFailures.every(failure => failure.message.length > 0)).toBe(true);
     expect(proofFailures.filter(failure => failure.message === 'VeriFast timeout').map(failure => failure.file))
       .toEqual(['serverExamples/misc/sudoku.pseudo2']);
@@ -324,7 +324,7 @@ async function loadExampleCorpus(): Promise<CorpusProgram[]> {
     });
   }
 
-  expect(programs).toHaveLength(207);
+  expect(programs).toHaveLength(208);
   return programs;
 }
 

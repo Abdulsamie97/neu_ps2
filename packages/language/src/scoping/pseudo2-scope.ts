@@ -30,6 +30,7 @@ import {
   isStructAttDeclaration,
   isStructType,
   isNewExpr,
+  isNullLiteral,
 
   isBracedBlock,
   isIndentedBlock,
@@ -152,13 +153,13 @@ export class Pseudo2ScopeProvider extends DefaultScopeProvider {
       return this.scopeFromNodes(fns, f => f.name);
     }
 
-    // StructType.struct / NewExpr.type (global structs)
+    // StructType.struct / NewExpr.type / NullLiteral.type (global structs)
     if (isStructType(c) && r === c.struct) {
       const structs = this.collectStructs(c);
    //   console.log('[STRUCT TYPE SCOPE]', structs.map(s => s.name));
       return this.scopeFromNodes(structs, s => s.name);
     }
-    if (isNewExpr(c) && r === c.type) {
+    if ((isNewExpr(c) || isNullLiteral(c)) && r === c.type) {
       const structs = this.collectStructs(c);
       //console.log('[NEW SCOPE]', structs.map(s => s.name));
       return this.scopeFromNodes(structs, s => s.name);

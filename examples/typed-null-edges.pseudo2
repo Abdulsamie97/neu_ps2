@@ -1,0 +1,17 @@
+// Ein leeres Array von Edge-Referenzen ohne temporaeres Hilfsobjekt.
+struct Edge
+    num v
+    Edge next
+
+var E[6] = null as Edge
+for i = 1 to 6
+    print E[i] == null
+
+E[2] = new Edge
+E[2].v = 7
+print E[2].v
+print E[2].next == null
+
+var first = null as Edge
+first = E[2]
+print first.v

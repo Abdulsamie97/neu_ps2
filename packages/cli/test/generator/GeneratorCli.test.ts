@@ -24,6 +24,57 @@ const verifastExe = path.join(repoRoot, 'verifast-26.01', 'bin', 'verifast.exe')
 
 /** Integrationssuite der programmatisch aufgerufenen CLI-Generatoraktionen. */
 describe('CLI generator', () => {
+  test.skipIf(!resolveCCompiler())('both C variants execute typed null struct arrays without constructing dummy objects', async () => {
+    const destination = fs.mkdtempSync(path.join(os.tmpdir(), 'pseudo2-typed-null-'));
+    const sourcePath = path.join(repoRoot, 'examples', 'typed-null-edges.pseudo2');
+    try {
+      for (const direct of [false, true]) {
+        await generateCAction(sourcePath, { destination, direct, runtime: 'implementation' });
+        const file = path.join(destination, direct ? 'typednulledges.direct.c' : 'typednulledges.c');
+        const result = await runCSource(fs.readFileSync(file, 'utf8'), path.basename(file));
+        expect(result.ok, result.stderr).toBe(true);
+        expect(result.stdout.trim().replace(/\r\n/g, '\n')).toBe([
+          'true', 'true', 'true', 'true', 'true', 'true', '7', 'true', '7'
+        ].join('\n'));
+      }
+    } finally {
+      fs.rmSync(destination, { recursive: true, force: true });
+    }
+  }, 90_000);
+
+  test('VeriFast proves typed null array cells and rejects the opposite assertion', async () => {
+    if (!fs.existsSync(verifastExe)) return;
+    const destination = fs.mkdtempSync(path.join(os.tmpdir(), 'pseudo2-typed-null-proofs-'));
+    const sourcePath = path.join(destination, 'proof.pseudo2');
+    try {
+      for (const [size, operator, succeeds] of [['6', '==', true], ['6 + 0', '==', true], ['6', '!=', false]] as const) {
+        fs.writeFileSync(sourcePath, `struct Edge
+    num v
+    Edge next
+func check()
+    var E[${size}] = null as Edge
+    //@ assert E[1] ${operator} null
+    //@ assert E[6] == null
+    return 0
+print check()
+`, 'utf8');
+        for (const direct of [false, true]) {
+          await generateCAction(sourcePath, { destination, direct });
+          const file = path.join(destination, direct ? 'proof.direct.c' : 'proof.c');
+          const result = await runVeriFast({
+            verifastExe, file, compileOnly: true, timeoutMs: 30_000,
+            // Der berechnete konstante Wert macht defensive Groessenpruefungen unerreichbar.
+            extraArgs: size === '6' ? [] : ['-allow_dead_code']
+          });
+          expect(result.ok, `${operator} (${direct ? 'direct' : 'runtime'}): ${result.stderr || result.stdout}`).toBe(succeeds);
+          if (!succeeds) expect(result.stdout || result.stderr).toMatch(/Assertion|Cannot prove/);
+        }
+      }
+    } finally {
+      fs.rmSync(destination, { recursive: true, force: true });
+    }
+  }, 120_000);
+
   test('both C generators preserve null defaults and linked-list termination', async () => {
     if (!resolveCCompiler()) return;
     const destination = fs.mkdtempSync(path.join(os.tmpdir(), 'pseudo2-null-defaults-'));

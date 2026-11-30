@@ -21,6 +21,41 @@ Versionsnummer wird aktuell nicht in `.pseudo2`-Quelldateien gespeichert.
 Solange Pseudo2 die Hauptversion 0 verwendet, kennzeichnen auch neue
 Nebenversionen inkompatible Semantikaenderungen.
 
+## Typisierte Nullwerte
+
+Ab Pseudo2 0.4.0 kann ein Nullwert den Typ einer Struct-Referenz erhalten:
+
+```pseudo2
+struct Edge
+    num v
+    Edge next
+
+var E[6] = null as Edge
+var first = null as Edge
+
+print E[1] == null    // true: alle sechs Elemente enthalten null
+E[2] = new Edge
+E[2].v = 7
+first = E[2]
+print first.v        // 7
+E[2] = null          // Weiterhin erlaubt, der Elementtyp bleibt Edge.
+```
+
+`null as Edge` erzeugt kein Objekt. `as Edge` liefert nur die statische
+Typinformation: `E` ist ein Array von Edge-Referenzen, `first` eine einzelne
+Edge-Referenz. Zuweisungen anderer Struct-Typen oder von Zahlen werden abgelehnt.
+Attribute und Methoden lassen sich anhand dieses Typs aufloesen; ein Zugriff
+auf einen noch nullwertigen Empfaenger ist weiterhin ein Laufzeitfehler.
+
+Die Syntax ist auf `null as Structname` beschraenkt; allgemeine Typumwandlungen
+und skalare Typen wie `null as num` werden nicht unterstuetzt. Auch in
+Arrayliteralen und Rueckgaben ist der typisierte Nullwert moeglich.
+`var E[6] = null` und `var first = null` bleiben mangels konkretem Struct-Typ
+ungueltig. JavaScript erzeugt den Wert `null`, Runtime-C `ps2_null()` und
+Direct-C einen passend typisierten Pointer mit Wert `NULL`. Pretty Print
+erhaelt die Typangabe. Das vollstaendige Beispiel steht in
+`examples/typed-null-edges.pseudo2`.
+
 ## Neue Struct-Objekte
 
 Ab Pseudo2 0.3.0 enthalten alle deklarierten Felder eines neuen Struct-Objekts

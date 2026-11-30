@@ -754,8 +754,9 @@ export class Pseudo2Validator {
     }
 
     // Kein null als Initialwert
-    if (initCore && isNullLiteral(initCore)) {
-      accept('error', 'Variable kann nicht mit null initialisiert werden.', {
+    // Eine explizite Struct-Typangabe liefert den benoetigten Initialisierungstyp.
+    if (initCore && isNullLiteral(initCore) && !initCore.type) {
+      accept('error', "Variable kann nicht mit untypisiertem null initialisiert werden. Verwende 'null as Structname'.", {
         node,
         property: 'initializer',
         code: VAR_DECL_NO_INIT_WITH_NULL

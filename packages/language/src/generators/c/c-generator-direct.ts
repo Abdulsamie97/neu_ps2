@@ -370,7 +370,8 @@ class DirectCGenerator {
     if (isArrayLiteral(expr)) {
       const element = expr.elems.length ? this.typeOfExpr(expr.elems[0]) : this.numberType;
       if (element && expr.elems.slice(1).some(item => {
-        if (isNullLiteral(this.unwrap(item))) return !this.isPointerType(element);
+        const value = this.unwrap(item);
+        if (isNullLiteral(value) && !value.type) return !this.isPointerType(element);
         const next = this.typeOfExpr(item);
         return !next || next.base !== element.base || next.depth !== element.depth;
       })) return undefined;
@@ -981,7 +982,9 @@ class DirectCGenerator {
       const storage = global ? `${name} = ${allocation};` : `${this.typeName(type)} ${name} = ${allocation};`;
       const index = this.temp('i');
       const initializer = decl.initializer ? this.unwrap(decl.initializer) : undefined;
-      const zeroInitialized = initializer === undefined || this.isZeroInitializer(initializer);
+      // Nullbytes beweisen keinen NULL-Zeiger; Pointerelemente werden explizit gesetzt.
+      const zeroInitialized = !this.isPointerType({ ...type, depth: type.depth - 1 })
+        && (initializer === undefined || this.isZeroInitializer(initializer));
       const freshStructs = initializer !== undefined && isNewExpr(initializer);
       const fillValue = this.temp('fill');
       const arrayPredicate = this.veriFastAllocationKind(type);
@@ -2397,7 +2400,7 @@ class DirectCGenerator {
   private requireType(expected: CType, expression: Expr): void {
     const unwrapped = this.unwrap(expression);
     if (expected.depth > 0 && isArrayLiteral(unwrapped) && unwrapped.elems.length === 0) return;
-    if (isNullLiteral(unwrapped)) {
+    if (isNullLiteral(unwrapped) && !unwrapped.type) {
       if (expected.depth > 0 || expected.base.endsWith('*')) return;
       throw new DirectCGenerationError('null kann hier keinem nativen C-Skalar zugewiesen werden.', expression);
     }

@@ -458,7 +458,10 @@ interface BoolLiteral extends Expr { value: 'true' | 'false' }
 interface StringLiteral extends Expr { value: string }
 
 /** AST-Marker des Nullwerts. */
-interface NullLiteral extends Expr {}
+interface NullLiteral extends Expr {
+  /** Optionaler Struct-Typ fuer einen typisierten Nullwert, etwa `null as Edge`. */
+  type?: @StructDeclaration
+}
 /** AST-Knoten der Konstruktion einer referenzierten Struct-Deklaration. */
 interface NewExpr extends Expr { type: @StructDeclaration }
 /** AST-Knoten eines gegebenenfalls leeren Arrayliterals. */
@@ -484,9 +487,9 @@ StringLit returns StringLiteral:
   value=STRING
 ;
 
-/** Liest den Nullwert. */
+/** Liest den Nullwert. Eine optionale Struct-Angabe bestimmt nur seinen statischen Typ. */
 NullLit returns NullLiteral:
-  {NullLiteral} 'null'
+  {NullLiteral} 'null' ('as' type=[StructDeclaration:Identifier])?
 ;
 
 /** Liest `new` und löst den folgenden Namen auf eine Struct-Deklaration auf. */
@@ -623,7 +626,8 @@ Primary<spec> returns Expr:
  * dasselbe Wort den optionalen Abschluss eines print-Kommandos einleitet.
  */
 Identifier returns string:
-  ID | 'end'
+  // Auch `as` bleibt ausserhalb von `null as Structname` ein moeglicher Bezeichner.
+  ID | 'end' | 'as'
 ;
 
 /** Synthetisches Terminal, das der Indentation-Aware-Lexer beim Einrücken einfügt. */

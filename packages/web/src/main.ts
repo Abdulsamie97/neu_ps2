@@ -12,7 +12,7 @@ import { EditorApp } from 'monaco-languageclient/editorApp';
 import text from '../resources/default.input?raw';
 import { installLineCommentShortcut } from './common/client/line-comments.js';
 import { executeMonacoEdit } from './common/client/editor-menu-actions.js';
-import { registerWorkspaceFileSystem } from './common/client/workspace-filesystem.js';
+import { EMPTY_WORKSPACE_EDITOR_URI, registerWorkspaceFileSystem } from './common/client/workspace-filesystem.js';
 import { disableElement } from './common/client/utils.js';
 import { createLangiumGlobalConfig } from './config/dslConfig.js';
 import workerUrl from './worker/dsl-server?worker&url';
@@ -271,7 +271,7 @@ const startEditor = async () => {
             languageServerId: 'first',
             codeContent: {
                 text: webWorkspace.source,
-                uri: monaco.Uri.from({ scheme: 'file', path: `/workspace/${webWorkspace.activeFile}` }).toString(),
+                uri: (webWorkspace.activeFile ? monaco.Uri.from({ scheme: 'file', path: `/workspace/${webWorkspace.activeFile}` }) : EMPTY_WORKSPACE_EDITOR_URI).toString(),
                 enforceLanguageId: 'pseudo2'
             },
             workerUrl: new URL(workerUrl, window.location.href),
@@ -300,8 +300,9 @@ const startEditor = async () => {
             const saved = loadBreakpointDraft(`${breakpointDraftKey()}:${path}`, () => getExecutionServices().Pseudo2.parser.LangiumParser);
             if (saved && saved.source === source && !projectBreakpoints.has(path)) projectBreakpoints.set(path, saved.breakpoints);
         }
-        const restored = projectBreakpoints.get(webWorkspace.activeFile)
-            ?? (draft && modelSource === draft.source.replace(/\r\n/g, '\n') ? draft.breakpoints : []);
+        const restored = webWorkspace.activeFile ? projectBreakpoints.get(webWorkspace.activeFile)
+            ?? (draft && modelSource === draft.source.replace(/\r\n/g, '\n') ? draft.breakpoints : []) : [];
+        if (webWorkspace.activeFile) saveBreakpointDraft(`${breakpointDraftKey()}:${webWorkspace.activeFile}`, webWorkspace.source, restored);
         debugEditorDisposable = installDebugEditor(editor, restored);
         if (editor) workspaceDispose = installWorkspaceEditor(editor);
         variableChangeDisposable = editor?.onDidChangeModelContent(() => {
@@ -344,7 +345,7 @@ const disposeEditor = async () => {
     lcWrapper = undefined;
     keywordDecorationDisposable?.dispose();
     keywordDecorationDisposable = undefined;
-    projectBreakpoints.set(webWorkspace.activeFile, getBreakpointRows());
+    if (webWorkspace.activeFile) projectBreakpoints.set(webWorkspace.activeFile, getBreakpointRows());
     debugEditorDisposable?.dispose();
     debugEditorDisposable = undefined;
     variableChangeDisposable?.dispose();
@@ -1206,7 +1207,7 @@ function openProgramFile(path: string): void {
  */
 function installWorkspaceEditor(editor: monaco.editor.IStandaloneCodeEditor): () => void {
     const original = editor.getModel()!;
-    projectModels.set(webWorkspace.activeFile, original);
+    if (webWorkspace.activeFile) projectModels.set(webWorkspace.activeFile, original);
     let displayed = webWorkspace.activeFile;
     const ensureModels = () => {
         for (const [path, source] of Object.entries(webWorkspace.files)) {
@@ -1242,12 +1243,15 @@ function installWorkspaceEditor(editor: monaco.editor.IStandaloneCodeEditor): ()
             updateDebugControls();
         }
     });
-    const unsubscribe = webWorkspace.subscribe((kind, move) => {
+    const unsubscribe = webWorkspace.subscribe((kind, change) => {
         if (kind === 'content') return;
+        const move = change?.type === 'move' ? change : undefined;
         switchingProjectFile = true;
         try {
-            projectViews.set(displayed, editor.saveViewState());
-            projectBreakpoints.set(displayed, getBreakpointRows(editor));
+            if (displayed) {
+                projectViews.set(displayed, editor.saveViewState());
+                projectBreakpoints.set(displayed, getBreakpointRows(editor));
+            }
             editor.deltaDecorations([...breakpointDecorations.keys(), ...activeDebugLineDecorationIds], []);
             breakpointDecorations.clear(); activeDebugLineDecorationIds = [];
             if (move) {
@@ -1258,10 +1262,16 @@ function installWorkspaceEditor(editor: monaco.editor.IStandaloneCodeEditor): ()
                 projectBreakpoints.delete(move.from);
                 saveBreakpointDraft(`${breakpointDraftKey()}:${move.to}`, webWorkspace.files[move.to], points ?? []);
                 saveBreakpointDraft(`${breakpointDraftKey()}:${move.from}`, '', []);
+                saveBreakpointDraft(breakpointDraftKey(), '', []);
+            }
+            if (change?.type === 'delete') {
+                projectViews.delete(change.path); projectBreakpoints.delete(change.path);
+                saveBreakpointDraft(`${breakpointDraftKey()}:${change.path}`, '', []);
+                saveBreakpointDraft(breakpointDraftKey(), '', []);
             }
             ensureModels();
             displayed = webWorkspace.activeFile;
-            editor.setModel(projectModels.get(displayed)!);
+            editor.setModel(projectModels.get(displayed) ?? null);
             editor.restoreViewState(projectViews.get(displayed) ?? null);
             const points = projectBreakpoints.get(displayed) ?? [];
             const ids = editor.deltaDecorations([], points.map(point => breakpointDecoration(point.line, point)));
@@ -1274,11 +1284,11 @@ function installWorkspaceEditor(editor: monaco.editor.IStandaloneCodeEditor): ()
                 }
             }
         } finally { switchingProjectFile = false; }
-        if (kind === 'structure' && !move) {
+        if (kind === 'structure' && !change) {
             cancelDebugSession();
             programSource = webWorkspace.compile();
             scheduleVariableDefinitions();
-        } else if (move || (!navigatingProgramSource && !debugSession)) {
+        } else if (change || (!navigatingProgramSource && !debugSession)) {
             cancelDebugSession();
             programSource = webWorkspace.compile();
             renderVariables([]);
@@ -1309,13 +1319,16 @@ function installWorkspaceEditor(editor: monaco.editor.IStandaloneCodeEditor): ()
             if (!path) return { suggestions: [] };
             const snapshot = webWorkspace.compile();
             const version = model.getVersionId();
+            const stale = () => token.isCancellationRequested || model.isDisposed()
+                || editor.getModel() !== model || model.getVersionId() !== version || snapshot !== webWorkspace.compile();
             const uri = URI.parse(`memory:/web-completion-${executionDocCounter++}.pseudo2`);
             const { document } = await analyzeWorkspace(getExecutionServices(), snapshot, uri, false);
+            if (stale()) return { suggestions: [] };
             const result = await getExecutionServices().Pseudo2.lsp.CompletionProvider?.getCompletion(document, {
                 textDocument: { uri: uri.toString() },
                 position: { line: snapshot.programLine(path, position.lineNumber) - 1, character: position.column - 1 }
             });
-            if (token.isCancellationRequested || model.getVersionId() !== version || snapshot.text !== getCurrentCode()) return { suggestions: [] };
+            if (stale()) return { suggestions: [] };
             const word = model.getWordUntilPosition(position);
             return { suggestions: (result?.items ?? []).map(item => {
                 const edit = item.textEdit;
@@ -1346,6 +1359,7 @@ function scheduleVariableDefinitions(): void {
     const source = getCurrentCode();
     const revision = ++variableRevision;
     if (variableAnalysisTimer) clearTimeout(variableAnalysisTimer);
+    if (!editorTabOpen) return;
     variableAnalysisTimer = setTimeout(async () => {
         variableAnalysisTimer = undefined;
         if (revision !== variableRevision || source !== getCurrentCode()) return;

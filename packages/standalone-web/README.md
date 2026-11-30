@@ -31,6 +31,8 @@ zum Vite-/Node-Server.
   Kontextmenue oder `Strg/Cmd+Alt+W`); Schliessen loescht keine Projektdatei
 - Dateien per Drag-and-drop auf Ordner oder den Workspace-Hauptknoten verschieben;
   alternativ **Verschieben...** im Datei-/Reiter-Kontextmenue, ohne Ueberschreiben
+- Dateien ueber das Kontextmenue umbenennen (auch F2) oder nach Bestaetigung
+  loeschen (auch Entf im Explorer); ein leerer Workspace kann neu befuellt werden
 - gemeinsame Menueleiste mit Datei-/Bearbeitungsaktionen, Zeilensprung sowie
   **Hilfe > Ueber Editor und Pseudo2** und **Hilfe > Tastenkuerzel**
 - platzsparende Kopfzeile mit P2-Symbol, Tooltip, sichtbarer Sprachversion und

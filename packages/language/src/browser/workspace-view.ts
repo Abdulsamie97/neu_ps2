@@ -23,7 +23,7 @@ export interface WorkspaceViewOptions {
 /** Vorhandene VS-Code-Codicons; die Offline-Version bettet denselben Font ein. */
 const ICONS = { files: 0xeaf0, file: 0xea7b, newFile: 0xea7f, newFolder: 0xea80,
   folder: 0xea83, more: 0xea7c, chevron: 0xeab6, collapse: 0xeac5, close: 0xea76,
-  open: 0xeaf7, save: 0xeb4b, play: 0xeb2c, sidebar: 0xebf3 } as const;
+  open: 0xeaf7, save: 0xeb4b, play: 0xeb2c, sidebar: 0xebf3, edit: 0xea73, trash: 0xea81 } as const;
 type IconName = keyof typeof ICONS;
 
 /** Erzeugt ein dekoratives Icon; der zugehoerige Button traegt den zugaenglichen Namen. */
@@ -65,7 +65,7 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
   let dropTarget: HTMLElement | undefined;
   const dialogs = new Set<HTMLDialogElement>();
   const inputs: HTMLInputElement[] = [];
-  const openFiles = new Set([workspace.activeFile]);
+  const openFiles = new Set(workspace.activeFile ? [workspace.activeFile] : []);
   try {
     const saved: unknown = JSON.parse(preference(`${storageKey}.tabs`) ?? 'null');
     if (Array.isArray(saved)) {
@@ -221,6 +221,54 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
     });
   }
 
+  /** Fragt einen neuen Dateinamen ab; Ordnerwechsel und Ueberschreiben bleiben ausgeschlossen. */
+  function renameFileDialog(path: string): void {
+    closeMenu();
+    const snapshot = workspace.compile();
+    menus.dialog('Datei umbenennen', (body, close) => {
+      const form = document.createElement('form');
+      const label = document.createElement('label'); label.textContent = 'Neuer Dateiname';
+      const input = document.createElement('input'); input.required = true; input.value = path.split('/').pop()!;
+      label.append(input);
+      const error = document.createElement('p'); error.setAttribute('role', 'alert');
+      const submit = document.createElement('button'); submit.type = 'submit'; submit.textContent = 'Umbenennen';
+      form.append(label, error, submit); body.append(form);
+      form.onsubmit = event => {
+        event.preventDefault(); if (disposed) return;
+        try {
+          if (snapshot !== workspace.compile()) throw new Error('Der Workspace wurde inzwischen geaendert. Bitte den Dialog erneut oeffnen.');
+          const name = input.value.trim();
+          if (!name) throw new Error('Bitte einen Dateinamen eingeben.');
+          workspace.renameFile(path, name.endsWith('.pseudo2') ? name : `${name}.pseudo2`);
+          status.textContent = ''; close();
+        } catch (cause) { error.textContent = cause instanceof Error ? cause.message : String(cause); }
+      };
+    }, 'Abbrechen');
+  }
+
+  /** Loescht erst nach expliziter Bestaetigung; der Nachbarreiter bleibt nach Moeglichkeit aktiv. */
+  function deleteFileDialog(path: string): void {
+    closeMenu();
+    const snapshot = workspace.compile();
+    menus.dialog('Datei loeschen', (body, close) => {
+      const message = document.createElement('p');
+      message.textContent = `Datei ${path} aus dem Workspace loeschen? Ihr Inhalt wird entfernt. Lokale Originaldateien bleiben unveraendert.`;
+      const form = document.createElement('form');
+      const error = document.createElement('p'); error.setAttribute('role', 'alert');
+      const submit = document.createElement('button'); submit.type = 'submit'; submit.textContent = 'Loeschen'; submit.className = 'project-danger';
+      form.append(error, submit); body.append(message, form);
+      form.onsubmit = event => {
+        event.preventDefault(); if (disposed) return;
+        try {
+          if (snapshot !== workspace.compile()) throw new Error('Der Workspace wurde inzwischen geaendert. Bitte den Dialog erneut oeffnen.');
+          const paths = [...openFiles], index = paths.indexOf(path);
+          const next = path === workspace.activeFile && index !== -1 ? paths[index + 1] ?? paths[index - 1] : undefined;
+          workspace.deleteFile(path, next); status.textContent = ''; close();
+        } catch (cause) { error.textContent = cause instanceof Error ? cause.message : String(cause); }
+      };
+    }, 'Abbrechen');
+  }
+
   /** Entfernt die Zielmarkierung auch nach abgebrochenen oder ungueltigen Ziehvorgaengen. */
   function clearDropTarget(): void { dropTarget?.classList.remove('project-drop-target'); dropTarget = undefined; }
 
@@ -270,7 +318,7 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
           const next = parseWorkspace(value);
           if (!window.confirm('Aktuellen Workspace ersetzen? Ungespeicherte Aenderungen vorher als Workspace speichern.')) return;
           workspace.replace(next);
-          openFile(next.activeFile);
+          if (next.activeFile) openFile(next.activeFile);
         } else {
           if (selected.length > WORKSPACE_LIMITS.files || selected.some(file => file.size > WORKSPACE_LIMITS.fileBytes)
             || selected.reduce((sum, file) => sum + file.size, 0) > WORKSPACE_LIMITS.totalBytes) throw new Error('Import zu gross (max. 200 Dateien, 2 MB je Datei, 10 MB insgesamt).');
@@ -316,11 +364,16 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
       button.append(icon(name), document.createTextNode(label)); button.onclick = () => { closeMenu(); callback(); }; popup.append(button);
     };
     const separator = () => popup.append(document.createElement('hr'));
+    const fileActions = (file: string) => {
+      command('Verschieben...', 'folder', () => moveFileDialog(file));
+      command('Umbenennen...', 'edit', () => renameFileDialog(file));
+      command('Loeschen...', 'trash', () => deleteFileDialog(file));
+    };
     if (tab && path) {
       command('Editor schliessen', 'close', () => closeFile(path));
       command('Andere Editoren schliessen', 'close', () => closeFiles(path));
       command('Alle Editoren schliessen', 'close', () => closeFiles());
-      separator(); command('Verschieben...', 'folder', () => moveFileDialog(path));
+      separator(); fileActions(path);
     } else {
     command('Neue Datei...', 'newFile', () => create(false, folder));
     command('Neuer Ordner...', 'newFolder', () => create(true, folder));
@@ -328,7 +381,7 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
       separator();
       command('Datei oeffnen', 'file', () => openFile(path));
       if (openFiles.has(path)) command('Editor schliessen', 'close', () => closeFile(path));
-      command('Verschieben...', 'folder', () => moveFileDialog(path));
+      fileActions(path);
     }
     separator();
     command('Dateien oeffnen...', 'file', () => fileInput.click());
@@ -412,6 +465,7 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
         const sections = [
           ['Dateien und Workspace', menus.shortcuts()], ['Editor', EDITOR_SHORTCUT_HELP], ['Debugger', DEBUG_SHORTCUT_HELP],
           ['Navigation', [{ label: 'Menues bedienen', keys: 'Pfeiltasten, Enter, Escape' }, { label: 'Kontextmenue', keys: 'Rechtsklick / Umschalt+F10' },
+            { label: 'Datei umbenennen (Explorer/Reiter)', keys: 'F2' }, { label: 'Datei loeschen (Explorer)', keys: 'Entf' },
             { label: 'Bereichsgroesse aendern (Splitter fokussiert)', keys: 'Pfeiltasten / Umschalt+Pfeiltasten / Pos1 / Ende' }]]
         ] as const;
         for (const [label, entries] of sections) {
@@ -507,6 +561,14 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
   });
   const dismiss = (event: PointerEvent) => { if (menu && !menu.contains(event.target as Node)) closeMenu(); };
   const key = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return;
+    const target = document.activeElement instanceof Element ? document.activeElement.closest<HTMLElement>('[data-file-path],[data-tab-path]') : null;
+    const path = target?.dataset.filePath ?? target?.dataset.tabPath;
+    if (path && (event.key === 'F2' || (event.key === 'Delete' && explorer.contains(target)))) {
+      event.preventDefault();
+      if (event.key === 'F2') renameFileDialog(path); else deleteFileDialog(path);
+      return;
+    }
     if (menu) {
       const items = [...menu.querySelectorAll<HTMLButtonElement>('button')];
       const index = items.indexOf(document.activeElement as HTMLButtonElement);
@@ -533,8 +595,10 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
   render();
   let previousActive = workspace.activeFile;
   let previousSource = workspace.source;
-  const unsubscribe = workspace.subscribe((kind, move) => {
+  const unsubscribe = workspace.subscribe((kind, change) => {
     if (kind === 'content') { previousSource = workspace.source; return; }
+    const move = change?.type === 'move' ? change : undefined;
+    if (change?.type === 'delete') openFiles.delete(change.path);
     if (move) {
       const paths = [...openFiles].map(path => path === move.from ? move.to : path);
       openFiles.clear(); paths.forEach(path => openFiles.add(path));
@@ -544,7 +608,7 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
       const parts = selectedFolder.split('/');
       for (let index = 1; index <= parts.length; index++) collapsed.delete(parts.slice(0, index).join('/'));
     }
-    if (!move && (kind === 'active' || openFiles.size || previousActive !== workspace.activeFile || previousSource !== workspace.source)) openFiles.add(workspace.activeFile);
+    if (workspace.activeFile && !change && (kind === 'active' || openFiles.size || previousActive !== workspace.activeFile || previousSource !== workspace.source)) openFiles.add(workspace.activeFile);
     previousActive = workspace.activeFile; previousSource = workspace.source;
     const activeParts = workspace.activeFile.split('/');
     for (let index = 1; index < activeParts.length; index++) collapsed.delete(activeParts.slice(0, index).join('/'));

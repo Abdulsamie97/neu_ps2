@@ -53,19 +53,19 @@ export function mountEditorMenuBar(shell: HTMLElement, menus: EditorMenu[]) {
   }
 
   /** Baut einen fokussierten Dialog ohne HTML-Interpolation von Benutzertexten. */
-  function dialog(title: string, build: (body: HTMLElement, close: () => void) => void): void {
+  function dialog(title: string, build: (body: HTMLElement, close: () => void) => void, dismissLabel = 'Schliessen'): void {
     close();
     const element = document.createElement('dialog'); element.className = 'project-dialog editor-info-dialog';
     const heading = document.createElement('h2'); heading.textContent = title;
     const body = document.createElement('section');
-    const dismiss = document.createElement('button'); dismiss.textContent = 'Schliessen'; dismiss.type = 'button';
+    const dismiss = document.createElement('button'); dismiss.textContent = dismissLabel; dismiss.type = 'button';
     dismiss.onclick = () => element.close();
     element.setAttribute('aria-label', title); element.append(heading, body, dismiss);
     build(body, () => element.close());
     const previous = document.activeElement;
     element.onclose = () => { dialogs.delete(element); element.remove(); if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); };
     dialogs.add(element); document.body.append(element); element.showModal();
-    (body.querySelector<HTMLElement>('input,select,textarea,button') ?? dismiss).focus();
+    (body.querySelector<HTMLElement>('input,select,textarea,button:not(.project-danger)') ?? dismiss).focus();
   }
 
   /** Fuehrt nur freigegebene Aktionen aus und meldet Browser-/Clipboardfehler im Dialog. */

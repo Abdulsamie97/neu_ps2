@@ -34,7 +34,14 @@ try {
     page.setDefaultTimeout(15_000);
     page.setDefaultNavigationTimeout(30_000);
     const errors = [];
-    page.on('pageerror', error => errors.push(error.message));
+    let phase = 'start';
+    page.on('pageerror', error => { errors.push(error.message); console.error(`${variant} [${phase}]: ${error.stack ?? error.message}`); });
+    let reloadCount = 0;
+    const reload = async () => {
+      phase = `reload ${++reloadCount}`;
+      await page.reload();
+      phase = `after ${phase}`;
+    };
     page.on('dialog', dialog => dialog.accept());
     await page.goto(variant === 'standalone' ? pathToFileURL(resolve(root, 'packages/standalone-web/dist/pseudo2-js-runner.html')).href : `https://pseudo2.test/${variant === 'workbench' ? 'pseudo2-workbench' : ''}`);
     if (variant === 'workbench') {
@@ -127,6 +134,11 @@ try {
     const output = page.locator(variant === 'standalone' ? '#result-content' : '#exespan');
     const currentSource = async () => variant === 'standalone' ? page.locator('#source-editor').inputValue()
       : page.evaluate(() => globalThis.monaco.editor.getEditors().find(editor => editor.getModel()?.getLanguageId() === 'pseudo2').getValue());
+    const fileAction = async (path, action, tab = false) => {
+      phase = `${action} ${path}`;
+      await page.locator(tab ? `.project-tab[data-tab-path="${path}"]` : `.project-tree [data-file-path="${path}"]`).click({ button: 'right' });
+      await page.getByRole('menuitem', { name: action, exact: true }).click();
+    };
     const toggleBreakpoint = async line => {
       if (variant === 'standalone') await page.locator(`[data-breakpoint-line="${line}"]`).click();
       else {
@@ -172,7 +184,7 @@ try {
     await run.click();
     await page.waitForFunction(selector => document.querySelector(selector)?.textContent.trim() === '49', variant === 'standalone' ? '#result-content' : '#exespan');
     if (process.env.PSEUDO2_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PSEUDO2_SCREENSHOT_DIR, `${variant}-moved-file.png`) });
-    await page.reload();
+    await reload();
     if (variant === 'workbench') {
       await page.waitForFunction(version => document.querySelector('#language-version')?.textContent.includes(version), PSEUDO2_VERSION);
       await page.locator('#button-start').click();
@@ -199,6 +211,52 @@ try {
     await page.getByRole('menuitem', { name: 'Verschieben...', exact: true }).click();
     await page.getByRole('combobox', { name: 'Zielordner' }).selectOption('lib');
     await page.getByRole('button', { name: 'Verschieben', exact: true }).click();
+    // Umbenennen folgt demselben Pfadwechsel wie Verschieben; F2 und Reitermenue bleiben gleichwertig.
+    await toggleBreakpoint(1);
+    await page.locator('.project-tree [data-file-path="main.pseudo2"]').press('F2');
+    await page.getByRole('textbox', { name: 'Neuer Dateiname' }).fill('renamed-main');
+    if (process.env.PSEUDO2_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PSEUDO2_SCREENSHOT_DIR, `${variant}-rename-dialog.png`) });
+    await page.getByRole('button', { name: 'Umbenennen', exact: true }).click();
+    assert.equal(await page.getByRole('tab', { name: 'renamed-main.pseudo2', exact: true }).getAttribute('aria-selected'), 'true');
+    assert.equal(await currentSource(), project.files['main.pseudo2']);
+    assert.equal(await page.locator('.debug-breakpoint-row').count(), 1);
+    await run.click();
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.trim() === '49', variant === 'standalone' ? '#result-content' : '#exespan');
+    await fileAction('lib/math.pseudo2', 'Umbenennen...');
+    await page.getByRole('textbox', { name: 'Neuer Dateiname' }).fill('edge.pseudo2');
+    await page.getByRole('button', { name: 'Umbenennen', exact: true }).click();
+    assert.match(await page.getByRole('dialog').getByRole('alert').textContent(), /existiert bereits/);
+    await page.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+    assert.equal(await page.locator('.project-tree [data-file-path="lib/math.pseudo2"]').count(), 1);
+    await fileAction('renamed-main.pseudo2', 'Umbenennen...', true);
+    await page.getByRole('textbox', { name: 'Neuer Dateiname' }).fill('main.pseudo2');
+    await page.getByRole('button', { name: 'Umbenennen', exact: true }).click();
+    await toggleBreakpoint(1);
+    await page.locator('.project-tree [data-file-path="main.pseudo2"]').press('Delete');
+    assert.equal(await page.getByRole('button', { name: 'Abbrechen', exact: true }).evaluate(button => button === document.activeElement), true);
+    if (process.env.PSEUDO2_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PSEUDO2_SCREENSHOT_DIR, `${variant}-delete-dialog.png`) });
+    await page.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+    assert.equal(await page.locator('.project-tree [data-file-path="main.pseudo2"]').count(), 1);
+    await page.locator('[data-workspace-picker=files]').setInputFiles({ name: 'temporary.pseudo2', mimeType: 'text/plain', buffer: Buffer.from('print 12') });
+    await page.getByRole('tab', { name: 'temporary.pseudo2', exact: true }).waitFor();
+    await toggleBreakpoint(1);
+    await fileAction('temporary.pseudo2', 'Loeschen...', true);
+    await page.getByRole('button', { name: 'Loeschen', exact: true }).click();
+    assert.equal(await page.locator('.project-tree [data-file-path="temporary.pseudo2"]').count(), 0);
+    assert.equal(await page.getByRole('tab', { name: 'temporary.pseudo2', exact: true }).count(), 0);
+    assert.equal(await page.getByRole('tab', { name: 'lib/math.pseudo2', exact: true }).getAttribute('aria-selected'), 'true');
+    await page.locator('[data-workspace-picker=files]').setInputFiles({ name: 'temporary.pseudo2', mimeType: 'text/plain', buffer: Buffer.from('print 12') });
+    await page.getByRole('tab', { name: 'temporary.pseudo2', exact: true }).waitFor();
+    await reload();
+    if (variant === 'workbench') {
+      await page.waitForFunction(version => document.querySelector('#language-version')?.textContent.includes(version), PSEUDO2_VERSION);
+      await page.locator('#button-start').click();
+    }
+    await page.getByRole('tab', { name: 'temporary.pseudo2', exact: true }).waitFor();
+    assert.equal(await page.locator('.debug-breakpoint-row').count(), 0, 'deleted breakpoints must not reappear for a new file');
+    await fileAction('temporary.pseudo2', 'Loeschen...');
+    await page.getByRole('button', { name: 'Loeschen', exact: true }).click();
+    await page.locator('.project-tree [data-file-path="main.pseudo2"]').click();
     await run.click();
     await page.waitForFunction(selector => document.querySelector(selector)?.textContent.trim() === '49', variant === 'standalone' ? '#result-content' : '#exespan');
     const menuBar = page.getByRole('menubar', { name: 'Hauptmenue' });
@@ -287,7 +345,7 @@ try {
     await page.getByRole('button', { name: 'lib/math.pseudo2 schliessen', exact: true }).click();
     await page.locator('.project-empty:not([hidden])').waitFor();
     assert.equal(await run.isDisabled(), true);
-    await page.reload();
+    await reload();
     if (variant === 'workbench') {
       await page.waitForFunction(version => document.querySelector('#language-version')?.textContent.includes(version), PSEUDO2_VERSION);
       await page.locator('#button-start').click();
@@ -458,7 +516,7 @@ try {
     await page.locator('.pane-layout > [data-pane-boundary="0"]').press('ArrowDown');
     assert.ok((await editorPane.boundingBox()).height > editorHeight + 10);
     assert.deepEqual(errors, [], `${variant}: browser errors`);
-    await page.reload();
+    await reload();
     if (variant === 'workbench') {
       await page.waitForFunction(version => document.querySelector('#language-version')?.textContent.includes(version), PSEUDO2_VERSION);
       await page.locator('#button-start').click();
@@ -475,6 +533,7 @@ try {
       });
       await page.locator('[data-workspace-picker=files]').setInputFiles({ name: 'cancelled.pseudo2', mimeType: 'text/plain', buffer: Buffer.from('') });
       await page.locator('#button-dispose').click();
+      phase = 'editor stopped';
       await page.locator('#button-start:enabled').waitFor();
       assert.equal(await page.locator('.editor-titlebar .editor-logo').count(), 1);
       assert.match(await page.locator('.editor-titlebar #language-version').textContent(), new RegExp(PSEUDO2_VERSION.replaceAll('.', '\\.')));
@@ -486,7 +545,55 @@ try {
     }
     await run.click();
     await page.waitForFunction(selector => document.querySelector(selector)?.textContent.trim() === '9', variant === 'standalone' ? '#result-content' : '#exespan');
-    console.log(`${variant}: explorer toggle, context creation, pane resizing, execution, diagnostics, completion, debug and persistence passed`);
+    // Letzte Datei entfernen, denselben Pfad neu anlegen und einen leeren Workspace wiederherstellen.
+    await page.setViewportSize({ width: 731, height: 828 });
+    const singleFile = { ...project, files: { 'last.pseudo2': 'print 55' }, folders: [], activeFile: 'last.pseudo2', entryFile: 'last.pseudo2' };
+    await page.locator('[data-workspace-picker=project]').setInputFiles({ name: 'single.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(singleFile)) });
+    await page.getByRole('tab', { name: 'last.pseudo2', exact: true }).waitFor();
+    await reload();
+    if (variant === 'workbench') {
+      await page.waitForFunction(version => document.querySelector('#language-version')?.textContent.includes(version), PSEUDO2_VERSION);
+      await page.locator('#button-start').click();
+    }
+    await page.locator('.project-tree [data-file-path="last.pseudo2"]').waitFor();
+    for (const recreate of [true, false]) {
+      await fileAction('last.pseudo2', 'Loeschen...');
+      await page.getByRole('button', { name: 'Loeschen', exact: true }).click();
+      await page.locator('.project-empty:not([hidden])').waitFor();
+      assert.equal(await page.locator('.project-tree [data-file-path]').count(), 0);
+      assert.equal(await page.locator('.project-tabs [role=tab]').count(), 0);
+      assert.equal(await run.isDisabled(), true);
+      if (recreate) {
+        await page.locator('.project-empty').getByRole('button', { name: 'Neue Datei...', exact: true }).click();
+        await page.locator('.project-dialog input').fill('last.pseudo2');
+        await page.locator('.project-dialog button[type=submit]').click();
+        assert.equal(await currentSource(), '');
+        assert.equal(await page.locator('.debug-breakpoint-row').count(), 0);
+        await edit('print 77'); await run.click();
+        await page.waitForFunction(selector => document.querySelector(selector)?.textContent.trim() === '77', variant === 'standalone' ? '#result-content' : '#exespan');
+      }
+    }
+    const emptyDownload = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Weitere Explorer-Aktionen', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Workspace speichern', exact: true }).click();
+    const emptyData = JSON.parse(await readFile(await (await emptyDownload).path(), 'utf8'));
+    assert.deepEqual(emptyData.files, {}); assert.equal(emptyData.activeFile, ''); assert.equal(emptyData.entryFile, '');
+    await reload();
+    if (variant === 'workbench') {
+      await page.waitForFunction(version => document.querySelector('#language-version')?.textContent.includes(version), PSEUDO2_VERSION);
+      await page.locator('#button-start').click();
+    }
+    await page.locator('.project-empty:not([hidden])').waitFor();
+    assert.equal(await page.locator('.project-tree [data-file-path]').count(), 0);
+    assert.equal(await run.isDisabled(), true);
+    if (process.env.PSEUDO2_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PSEUDO2_SCREENSHOT_DIR, `${variant}-empty-workspace.png`) });
+    await page.locator('.project-empty').getByRole('button', { name: 'Neue Datei...', exact: true }).click();
+    await page.locator('.project-dialog input').fill('recovered.pseudo2');
+    await page.locator('.project-dialog button[type=submit]').click();
+    await edit('print 88'); await run.click();
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.trim() === '88', variant === 'standalone' ? '#result-content' : '#exespan');
+    assert.deepEqual(errors, [], `${variant}: browser errors after rename/delete/empty recovery`);
+    console.log(`${variant}: workspace, move, rename, delete, empty recovery, execution, diagnostics, completion and debug passed`);
     await context.close();
   }
 } finally { await browser.close(); }

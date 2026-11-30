@@ -363,6 +363,7 @@ function presentAnalysis(analysis: AnalysisResult, revealErrors: boolean): void 
  */
 function scheduleLiveValidation(): void {
   cancelLiveValidation();
+  if (!editorTabOpen) return;
   const revision = sourceRevision;
   const source = sourceEditor.value;
   liveValidationTimer = window.setTimeout(() => {
@@ -902,6 +903,7 @@ function showVariables(
 /** Plant kontextbezogene Pseudo2-Vorschlaege fuer die aktuelle Cursorposition. */
 function scheduleCompletion(force = false): void {
   hideCompletion();
+  if (!editorTabOpen) return;
   const caret = sourceEditor.selectionStart;
   if (caret !== sourceEditor.selectionEnd) {
     return;
@@ -1789,9 +1791,10 @@ for (const path of Object.keys(workspace.files)) {
   const draft = loadBreakpointDraft(`${BREAKPOINT_DRAFT_KEY}:${path}`, () => services.Pseudo2.parser.LangiumParser);
   if (draft && draft.source === workspace.files[path]) fileBreakpoints.set(path, draft.breakpoints);
 }
-const restoredPoints = fileBreakpoints.get(workspace.activeFile)
-  ?? (breakpointDraft && breakpointDraft.source === workspace.source ? breakpointDraft.breakpoints : []);
+const restoredPoints = workspace.activeFile ? fileBreakpoints.get(workspace.activeFile)
+  ?? (breakpointDraft && breakpointDraft.source === workspace.source ? breakpointDraft.breakpoints : []) : [];
 for (const { line, ...point } of restoredPoints) breakpoints.set(line, point);
+if (workspace.activeFile) saveBreakpointDraft(`${BREAKPOINT_DRAFT_KEY}:${workspace.activeFile}`, workspace.source, restoredPoints);
 installCompactEditorHeader(requireElement<HTMLElement>('.app-shell'));
 mountWorkspaceView(requireElement<HTMLElement>('.editor-pane'), workspace, {
   editorName: 'Pseudo2 Standalone (Offline-Editor)',
@@ -1824,8 +1827,14 @@ installPaneLayout(requireElement<HTMLElement>('.workspace'), [
   requireElement<HTMLElement>('.editor-pane'), requireElement<HTMLElement>('.result-pane'), requireElement<HTMLElement>('.variables-pane')
 ], { storageKey: 'pseudo2.panes.standalone.v1', ratios: [.55, .29, .16], minSizes: [300, 220, 150], stackAt: 850 });
 for (const [path, source] of Object.entries(workspace.files)) fileSources.set(path, source);
-workspace.subscribe((kind, move) => {
+workspace.subscribe((kind, change) => {
   if (kind === 'content') { fileSources.set(workspace.activeFile, workspace.source); return; }
+  const move = change?.type === 'move' ? change : undefined;
+  if (change?.type === 'delete') {
+    fileBreakpoints.delete(change.path); fileViews.delete(change.path); fileSources.delete(change.path);
+    saveBreakpointDraft(`${BREAKPOINT_DRAFT_KEY}:${change.path}`, '', []);
+    saveBreakpointDraft(BREAKPOINT_DRAFT_KEY, '', []);
+  }
   if (move) {
     const points = displayedFile === move.from ? getBreakpointRows() : fileBreakpoints.get(move.from);
     if (points) fileBreakpoints.set(move.to, points);
@@ -1835,9 +1844,9 @@ workspace.subscribe((kind, move) => {
     if (displayedFile === move.from) displayedFile = move.to;
     saveBreakpointDraft(`${BREAKPOINT_DRAFT_KEY}:${move.to}`, workspace.files[move.to], points ?? []);
     saveBreakpointDraft(`${BREAKPOINT_DRAFT_KEY}:${move.from}`, '', []);
-    projectDiagnostics = [];
-    setEditorDiagnostics([]);
+      saveBreakpointDraft(BREAKPOINT_DRAFT_KEY, '', []);
   }
+  if (change) { projectDiagnostics = []; setEditorDiagnostics([]); }
   for (const [path, source] of fileSources) {
     if (workspace.files[path] !== source) { fileBreakpoints.delete(path); fileViews.delete(path); }
   }
@@ -1864,6 +1873,10 @@ workspace.subscribe((kind, move) => {
   if (kind === 'structure') {
     sourceEditor.dispatchEvent(new Event('input'));
     programSource = workspace.compile();
+    if (change) {
+      resultValues.output = 'Noch nicht ausgefuehrt.'; resultValues.javascript = 'Noch nicht generiert.';
+      resultValues.pretty = 'Noch nicht generiert.'; showResultTab('output');
+    }
   } else if (!navigatingProgramSource && !debugSession) {
     sourceRevision++;
     executedRevision = -1;

@@ -10,7 +10,9 @@ export interface Pseudo2WorkspaceData {
   version: 1;
   files: Record<string, string>;
   folders: string[];
+  /** Aktives Dokument; im vollstaendig leeren Workspace ein leerer String. */
   activeFile: string;
+  /** Datei fuer die stabile Quellreihenfolge; ohne Dateien ebenfalls leer. */
   entryFile: string;
 }
 
@@ -18,7 +20,10 @@ export interface Pseudo2WorkspaceData {
 export interface WorkspaceLocation { path: string; line: number }
 
 /** Pfadwechsel einer Datei; Editoradapter fuehren Reiter und Haltepunkte damit nach. */
-export interface WorkspaceFileMove { from: string; to: string }
+export interface WorkspaceFileMove { type: 'move'; from: string; to: string }
+
+/** Dateioperation fuer die gemeinsame Nachfuehrung von Editor- und Explorerzustand. */
+export type WorkspaceFileChange = WorkspaceFileMove | { type: 'delete'; path: string };
 
 /** Abschnitt einer Datei in der gemeinsamen Uebersetzungseinheit. */
 export interface WorkspaceSourceFile {
@@ -55,7 +60,7 @@ export class WorkspaceSource {
     let text = '';
     let line = 1;
     const paths = Object.keys(data.files).sort().filter(path => path !== data.entryFile);
-    paths.push(data.entryFile);
+    if (data.entryFile) paths.push(data.entryFile);
     for (const path of paths) {
       const source = data.files[path].replace(/\r\n?/g, '\n');
       this.files.push({ path, source, offset: text.length, startLine: line, lineCount: source.split('\n').length });
@@ -68,6 +73,7 @@ export class WorkspaceSource {
   /** Uebersetzt eine Compiler-/Debuggerzeile in den urspruenglichen Dateipfad. */
   location(line: number): WorkspaceLocation {
     const file = [...this.files].reverse().find(candidate => candidate.startLine <= line) ?? this.files[0];
+    if (!file) return { path: '', line: 1 };
     return { path: file.path, line: Math.max(1, Math.min(file.lineCount, line - file.startLine + 1)) };
   }
 
@@ -105,7 +111,7 @@ export function parseWorkspace(value: unknown): Pseudo2WorkspaceData {
     throw new Error('Workspace erwartet format, version 1, files, folders, activeFile und entryFile.');
   }
   const entries = Object.entries(data.files);
-  if (!entries.length || entries.length > WORKSPACE_LIMITS.files) throw new Error('Ein Workspace muss 1 bis 200 Dateien enthalten.');
+  if (entries.length > WORKSPACE_LIMITS.files) throw new Error('Ein Workspace darf hoechstens 200 Dateien enthalten.');
   const files: Record<string, string> = Object.create(null);
   const folders = new Set<string>();
   let total = 0;
@@ -127,7 +133,8 @@ export function parseWorkspace(value: unknown): Pseudo2WorkspaceData {
     for (let index = 1; index <= parts.length; index++) folders.add(parts.slice(0, index).join('/'));
   }
   if (folders.size > 400 || [...folders].some(path => Object.hasOwn(files, path))) throw new Error('Ein Pfad darf nicht zugleich Datei und Ordner sein.');
-  if (!Object.hasOwn(files, data.activeFile) || !Object.hasOwn(files, data.entryFile)) throw new Error('Aktive Datei und Startdatei muessen im Workspace existieren.');
+  if (entries.length ? !Object.hasOwn(files, data.activeFile) || !Object.hasOwn(files, data.entryFile)
+    : data.activeFile !== '' || data.entryFile !== '') throw new Error('Aktive Datei und Startdatei muessen im Workspace existieren; in leeren Workspaces bleiben beide Pfade leer.');
   return { format: 'pseudo2-workspace', version: 1, files, folders: [...folders].sort(), activeFile: data.activeFile, entryFile: data.entryFile };
 }
 
@@ -135,7 +142,7 @@ export function parseWorkspace(value: unknown): Pseudo2WorkspaceData {
 export class Pseudo2Workspace {
   private data: Pseudo2WorkspaceData;
   private compilation?: WorkspaceSource;
-  private readonly listeners = new Set<(kind: 'content' | 'active' | 'structure', move?: WorkspaceFileMove) => void>();
+  private readonly listeners = new Set<(kind: 'content' | 'active' | 'structure', change?: WorkspaceFileChange) => void>();
 
   constructor(source: string, private readonly storageKey?: string) {
     this.data = parseWorkspace({ format: 'pseudo2-workspace', version: 1, files: { 'main.pseudo2': source }, folders: [], activeFile: 'main.pseudo2', entryFile: 'main.pseudo2' });
@@ -149,14 +156,14 @@ export class Pseudo2Workspace {
   get entryFile(): string { return this.data.entryFile; }
   get files(): Readonly<Record<string, string>> { return this.data.files; }
   get folders(): readonly string[] { return this.data.folders; }
-  get source(): string { return this.data.files[this.data.activeFile]; }
+  get source(): string { return this.data.files[this.data.activeFile] ?? ''; }
 
   /** Gibt eine unabhaengige Kopie zum Speichern oder fuer einen Analyse-Snapshot zurueck. */
   snapshot(): Pseudo2WorkspaceData { return parseWorkspace(this.data); }
   compile(): WorkspaceSource { return this.compilation ??= new WorkspaceSource(this.snapshot()); }
 
   /** Registriert eine abmeldbare Benachrichtigung fuer Editoradapter und Explorer. */
-  subscribe(listener: (kind: 'content' | 'active' | 'structure', move?: WorkspaceFileMove) => void): () => void {
+  subscribe(listener: (kind: 'content' | 'active' | 'structure', change?: WorkspaceFileChange) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
@@ -164,6 +171,7 @@ export class Pseudo2Workspace {
   /** Aktualisiert nur tatsaechlich geaenderten Inhalt; Reiterwechsel ist keine Quelltextaenderung. */
   update(source: string): void {
     if (source === this.source) return;
+    if (!this.activeFile) throw new Error('Keine Datei geoeffnet.');
     this.data.files[this.activeFile] = source;
     this.emit('content');
   }
@@ -190,7 +198,7 @@ export class Pseudo2Workspace {
     if (Object.hasOwn(this.data.files, path) || this.data.folders.includes(path)) throw new Error(`Pfad existiert bereits: ${path}`);
     const next = this.snapshot();
     if (folder) next.folders.push(path);
-    else { next.files[path] = ''; next.activeFile = path; }
+    else { next.files[path] = ''; next.activeFile = path; if (!next.entryFile) next.entryFile = path; }
     this.replace(next);
   }
 
@@ -209,6 +217,27 @@ export class Pseudo2Workspace {
       if (!this.data.folders.includes(folder)) throw new Error(`Ordner nicht gefunden: ${folder}`);
     }
     const to = [folder, path.split('/').pop()!].filter(Boolean).join('/');
+    this.relocateFile(path, to);
+  }
+
+  /**
+   * Aendert nur den Dateinamen innerhalb desselben Ordners. Der bestehende
+   * Pfadwechselmechanismus erhaelt Inhalt, Startdatei und aktive Datei atomar.
+   * @param path Existierende Projektdatei.
+   * @param name Neuer vollstaendiger Dateiname mit Endung .pseudo2, ohne Ordnerpfad.
+   */
+  renameFile(path: string, name: string): void {
+    path = workspacePath(path);
+    name = workspacePath(name.trim());
+    if (name.includes('/')) throw new Error('Bitte nur einen Dateinamen ohne Ordnerpfad angeben.');
+    if (!name.endsWith('.pseudo2')) throw new Error('Der Dateiname muss mit .pseudo2 enden.');
+    const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+    this.relocateFile(path, [parent, name].filter(Boolean).join('/'));
+  }
+
+  /** Validiert Verschieben und Umbenennen vor jeder Aenderung am Projektzustand. */
+  private relocateFile(path: string, to: string): void {
+    if (!Object.hasOwn(this.data.files, path)) throw new Error(`Datei nicht gefunden: ${path}`);
     if (to === path) return;
     if (Object.hasOwn(this.data.files, to) || this.data.folders.includes(to)) throw new Error(`Pfad existiert bereits: ${to}`);
     const next = this.snapshot();
@@ -216,7 +245,26 @@ export class Pseudo2Workspace {
     if (next.activeFile === path) next.activeFile = to;
     if (next.entryFile === path) next.entryFile = to;
     this.data = parseWorkspace(next);
-    this.emit('structure', { from: path, to });
+    this.emit('structure', { type: 'move', from: path, to });
+  }
+
+  /**
+   * Entfernt ausschliesslich eine virtuelle Projektdatei. Nach dem Entfernen
+   * der letzten Datei bleibt ein exportierbarer leerer Workspace erhalten.
+   * @param path Existierender Dateipfad, der nach UI-Bestaetigung geloescht wird.
+   * @param nextActiveFile Optionaler Nachbarreiter, falls die aktive Datei entfernt wird.
+   */
+  deleteFile(path: string, nextActiveFile?: string): void {
+    path = workspacePath(path);
+    if (!Object.hasOwn(this.data.files, path)) throw new Error(`Datei nicht gefunden: ${path}`);
+    if (nextActiveFile !== undefined && (nextActiveFile === path || !Object.hasOwn(this.data.files, nextActiveFile))) {
+      throw new Error('Die Ersatzdatei muss eine andere existierende Projektdatei sein.');
+    }
+    const next = this.snapshot(); delete next.files[path];
+    if (next.activeFile === path) next.activeFile = nextActiveFile ?? Object.keys(next.files).sort()[0] ?? '';
+    if (next.entryFile === path) next.entryFile = next.activeFile;
+    this.data = parseWorkspace(next);
+    this.emit('structure', { type: 'delete', path });
   }
 
   /** Importiert nur nach vollstaendiger Validierung; bestehende Dateikollisionen sind Fehler. */
@@ -227,19 +275,19 @@ export class Pseudo2Workspace {
       next.files[path] = source;
     }
     const first = Object.keys(files)[0];
-    if (first) next.activeFile = first;
+    if (first) { next.activeFile = first; if (!next.entryFile) next.entryFile = first; }
     this.replace(next);
   }
 
   /** Ersetzt das Projekt erst, nachdem Format, Pfade und Startdatei geprueft wurden. */
   replace(value: unknown): void { this.data = parseWorkspace(value); this.emit('structure'); }
 
-  private emit(kind: 'content' | 'active' | 'structure', move?: WorkspaceFileMove): void {
+  private emit(kind: 'content' | 'active' | 'structure', change?: WorkspaceFileChange): void {
     if (kind !== 'active') this.compilation = undefined;
     if (this.storageKey) {
       try { localStorage.setItem(this.storageKey, JSON.stringify(this.data)); }
       catch { /* Export bleibt auch bei vollem Browser-Speicher moeglich. */ }
     }
-    for (const listener of this.listeners) listener(kind, move);
+    for (const listener of this.listeners) listener(kind, change);
   }
 }

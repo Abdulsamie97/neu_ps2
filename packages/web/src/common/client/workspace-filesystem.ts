@@ -7,6 +7,9 @@ import { RegisteredFileSystemProvider, RegisteredMemoryFile, registerFileSystemO
 import { Uri, type IDisposable } from '@codingame/monaco-vscode-editor-api';
 import type { Pseudo2Workspace } from 'pseudo2-language';
 
+/** Interne leere Editorressource; sie gehoert nie zu den exportierten Projektdateien. */
+export const EMPTY_WORKSPACE_EDITOR_URI = Uri.parse('file:///pseudo2-internal/empty.pseudo2');
+
 /**
  * Registriert ausschliesslich In-Memory-Dateien, keine Zugriffe auf lokale Pfade.
  * Der Provider bleibt auch bei geschlossenen Reitern und gestopptem Editor aktiv,
@@ -17,6 +20,7 @@ import type { Pseudo2Workspace } from 'pseudo2-language';
 export function registerWorkspaceFileSystem(workspace: Pseudo2Workspace): () => void {
     const provider = new RegisteredFileSystemProvider(false);
     const overlay = registerFileSystemOverlay(1, provider);
+    const empty = provider.registerFile(new RegisteredMemoryFile(EMPTY_WORKSPACE_EDITOR_URI, ''));
     const files = new Map<string, { file: RegisteredMemoryFile; source: string; registration: IDisposable }>();
     const encoder = new TextEncoder();
     const sync = () => {
@@ -33,5 +37,5 @@ export function registerWorkspaceFileSystem(workspace: Pseudo2Workspace): () => 
     };
     sync();
     const unsubscribe = workspace.subscribe(sync);
-    return () => { unsubscribe(); overlay.dispose(); files.forEach(file => file.registration.dispose()); provider.dispose(); };
+    return () => { unsubscribe(); overlay.dispose(); empty.dispose(); files.forEach(file => file.registration.dispose()); provider.dispose(); };
 }

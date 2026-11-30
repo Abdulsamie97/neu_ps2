@@ -78,5 +78,6 @@ export const WORKSPACE_VIEW_STYLE = `
 .project-dialog{background:#252526;color:white;border:1px solid #666;border-radius:6px;padding:20px;width:min(420px,calc(100vw - 24px));font:13px 'Segoe UI',Arial,sans-serif}
 .project-dialog::backdrop{background:#0008}.project-dialog form{display:grid;gap:12px}.project-dialog label{display:grid;gap:8px}.project-dialog input,.project-dialog select{width:100%;min-width:0;padding:7px;box-sizing:border-box;background:#3c3c3c;color:#eee;border:1px solid #777;font:inherit}
 .project-dialog div{display:flex;gap:8px;justify-content:flex-end}.project-dialog p{margin:0;color:#ffb4b4;font-size:12px}.project-dialog .project-target{color:#bbb;font-size:12px}
+.project-dialog button.project-danger{background:#9e2424;color:#fff;border:1px solid #cf4d4d}
 @media(max-width:700px){.project-activity{width:36px}.project-activity>.project-icon-button{width:35px}.project-explorer{max-width:calc(100% - 150px)}}
 `;

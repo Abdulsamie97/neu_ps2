@@ -40,6 +40,13 @@ weiterhin weder Monaco noch einen Server.
   vorhandene Dateien werden nie ueberschrieben. Ein laufender Debug-Lauf wird bei
   Pfadaenderungen beendet und kann anschliessend neu gestartet werden. Die Aktion
   betrifft den virtuellen Workspace, nicht die urspruenglichen lokalen Dateien.
+- **Dateien umbenennen und loeschen ab 0.5.8:** im Datei-/Reiter-Kontextmenue
+  **Umbenennen...** oder **Loeschen...** waehlen. F2 benennt die fokussierte Datei
+  im Explorer oder Dateireiter um; Entf oeffnet im Explorer den Loeschdialog.
+  Die Endung `.pseudo2` wird beim Umbenennen ergaenzt. Namenskollisionen werden
+  abgelehnt. Loeschen erfordert eine Bestaetigung, ist nicht rueckgaengig und
+  entfernt keine lokale Originaldatei. Nach dem Loeschen der letzten Datei bleibt
+  ein leerer, speicherbarer Workspace; neue Dateien und Importe sind weiter moeglich.
 - **Dateien oeffnen:** im Explorer-Menue mehrere `.pseudo2`-Dateien hinzufuegen.
 - **Ordner oeffnen:** einen lokalen Ordner samt Unterordnern als Workspace oeffnen.
   Nur `.pseudo2`-Dateien werden uebernommen; die bisherige Arbeitsumgebung wird

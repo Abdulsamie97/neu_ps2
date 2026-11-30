@@ -59,7 +59,7 @@ describe('Pseudo2 workspace', () => {
     expect(Object.keys(workspace.files)).toEqual(['lib/nested/main.pseudo2']);
     expect(workspace.compile()).not.toBe(source);
     expect(workspace.compile().location(1)).toEqual({ path: workspace.activeFile, line: 1 });
-    expect(changes).toEqual([{ kind: 'structure', move: { from: 'main.pseudo2', to: 'lib/nested/main.pseudo2' } }]);
+    expect(changes).toEqual([{ kind: 'structure', move: { type: 'move', from: 'main.pseudo2', to: 'lib/nested/main.pseudo2' } }]);
     const unchanged = workspace.compile();
     workspace.moveFile(workspace.activeFile, 'lib/nested');
     expect(workspace.compile()).toBe(unchanged);
@@ -99,6 +99,74 @@ describe('Pseudo2 workspace', () => {
     const workspace = new Pseudo2Workspace('print 1'); const before = workspace.snapshot();
     expect(() => workspace.moveFile(path, folder)).toThrow();
     expect(workspace.snapshot()).toEqual(before);
+  });
+  test('renames active and inactive files in place without losing source or entry selection', () => {
+    const workspace = new Pseudo2Workspace('print 1');
+    workspace.create('lib', true); workspace.moveFile('main.pseudo2', 'lib');
+    workspace.update('print 42'); workspace.renameFile('lib/main.pseudo2', 'renamed.pseudo2');
+    expect(workspace.activeFile).toBe('lib/renamed.pseudo2');
+    expect(workspace.entryFile).toBe(workspace.activeFile);
+    expect(workspace.source).toBe('print 42');
+    workspace.importFiles({ 'task.pseudo2': 'print 7' });
+    workspace.renameFile('lib/renamed.pseudo2', 'main.pseudo2');
+    expect(workspace.activeFile).toBe('task.pseudo2');
+    expect(workspace.entryFile).toBe('lib/main.pseudo2');
+    expect(workspace.files['lib/main.pseudo2']).toBe('print 42');
+    const unchanged = workspace.compile(); workspace.renameFile('task.pseudo2', 'task.pseudo2');
+    expect(workspace.compile()).toBe(unchanged);
+  });
+  test.each(['', '../bad.pseudo2', 'sub/bad.pseudo2', 'sub\\bad.pseudo2', 'wrong.txt', '/absolute.pseudo2'])('rejects invalid rename %s transactionally', name => {
+    const workspace = new Pseudo2Workspace('print 1'), before = workspace.snapshot();
+    expect(() => workspace.renameFile('main.pseudo2', name)).toThrow();
+    expect(workspace.snapshot()).toEqual(before);
+  });
+  test('never overwrites another file or folder when renaming', () => {
+    const workspace = new Pseudo2Workspace('print 1');
+    workspace.importFiles({ 'existing.pseudo2': 'print 2' }); workspace.create('folder.pseudo2', true);
+    const before = workspace.snapshot();
+    for (const name of ['existing.pseudo2', 'folder.pseudo2']) {
+      expect(() => workspace.renameFile('main.pseudo2', name)).toThrow(/existiert bereits/);
+      expect(workspace.snapshot()).toEqual(before);
+    }
+  });
+  test('deletes files with a preferred adjacent tab and reassigns the entry file', () => {
+    const workspace = new Pseudo2Workspace('print 1');
+    workspace.importFiles({ 'a.pseudo2': 'print 2', 'z.pseudo2': 'print 3' }); workspace.open('main.pseudo2');
+    workspace.deleteFile('a.pseudo2');
+    expect(workspace.activeFile).toBe('main.pseudo2');
+    workspace.deleteFile('main.pseudo2', 'z.pseudo2');
+    expect(workspace.activeFile).toBe('z.pseudo2');
+    expect(workspace.entryFile).toBe('z.pseudo2');
+    expect(workspace.source).toBe('print 3');
+    expect(Object.keys(workspace.files)).toEqual(['z.pseudo2']);
+  });
+  test('preserves active selection when only the entry file is deleted', () => {
+    const workspace = new Pseudo2Workspace('print 1'); workspace.importFiles({ 'task.pseudo2': 'print 2' });
+    workspace.deleteFile('main.pseudo2');
+    expect(workspace.activeFile).toBe('task.pseudo2'); expect(workspace.entryFile).toBe('task.pseudo2');
+  });
+  test('keeps deleting the last file exportable and supports creation and imports afterwards', () => {
+    const workspace = new Pseudo2Workspace('print 1');
+    const events: unknown[] = []; workspace.subscribe((kind, change) => events.push({ kind, change }));
+    workspace.deleteFile('main.pseudo2');
+    expect(events).toEqual([{ kind: 'structure', change: { type: 'delete', path: 'main.pseudo2' } }]);
+    expect(workspace.activeFile).toBe(''); expect(workspace.entryFile).toBe(''); expect(workspace.source).toBe('');
+    expect(workspace.compile().text).toBe(''); expect(workspace.compile().location(1)).toEqual({ path: '', line: 1 });
+    expect(() => workspace.update('print 9')).toThrow(/Keine Datei/);
+    const restored = new Pseudo2Workspace('print 99'); restored.replace(JSON.parse(JSON.stringify(workspace.snapshot())));
+    expect(restored.snapshot()).toEqual(workspace.snapshot());
+    restored.create('folder', true); restored.create('folder/new.pseudo2');
+    expect(restored.entryFile).toBe('folder/new.pseudo2'); expect(restored.activeFile).toBe(restored.entryFile);
+    restored.deleteFile('folder/new.pseudo2'); restored.importFiles({ 'imported.pseudo2': 'print 7' });
+    expect(restored.entryFile).toBe('imported.pseudo2'); expect(restored.source).toBe('print 7');
+  });
+  test('rejects invalid deletions and inconsistent empty workspace metadata without partial changes', () => {
+    const workspace = new Pseudo2Workspace('print 1'), before = workspace.snapshot();
+    for (const [path, next] of [['missing.pseudo2', undefined], ['../main.pseudo2', undefined], ['main.pseudo2', 'main.pseudo2'], ['main.pseudo2', 'missing.pseudo2']] as const) {
+      expect(() => workspace.deleteFile(path, next)).toThrow(); expect(workspace.snapshot()).toEqual(before);
+    }
+    expect(() => parseWorkspace({ ...before, files: {} })).toThrow(/leeren Workspaces/);
+    expect(() => parseWorkspace({ ...before, activeFile: '', entryFile: '' })).toThrow();
   });
   test.each(['../secret.pseudo2', '/absolute.pseudo2', 'C:/file.pseudo2', 'a//x', './x', 'a/../x'])('rejects unsafe path %s', path => {
     expect(() => workspacePath(path)).toThrow();

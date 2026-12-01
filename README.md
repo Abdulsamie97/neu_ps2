@@ -47,7 +47,23 @@ weiterhin weder Monaco noch einen Server.
   abgelehnt. Loeschen erfordert eine Bestaetigung, ist nicht rueckgaengig und
   entfernt keine lokale Originaldatei. Nach dem Loeschen der letzten Datei bleibt
   ein leerer, speicherbarer Workspace; neue Dateien und Importe sind weiter moeglich.
+- **Bereiche zuklappen und Editor-Vollbild ab 0.5.9:** Ergebnis und Variablen
+  lassen sich ueber die Bereichsbuttons oder **Ansicht** ausblenden und wieder
+  oeffnen. Im Offline-Editor bleiben schmale Rueckkehrleisten sichtbar; die
+  Sichtbarkeit und Bereichsgroessen werden lokal gespeichert. Das Vollbildsymbol
+  am Editor maximiert die Quelltextansicht, ohne Inhalte oder Layoutpraeferenzen
+  zu aendern. Rueckkehr ueber dasselbe Symbol oder Escape. Verweigert der Browser
+  echtes Vollbild, wird stattdessen innerhalb des Browserfensters maximiert.
 - **Dateien oeffnen:** im Explorer-Menue mehrere `.pseudo2`-Dateien hinzufuegen.
+- **Symbolaktionen ab 0.5.10:** die gemeinsamen oberen Programmaktionen nutzen
+  Icons mit Tooltips und Screenreader-Beschriftungen. Dokument/Haken validiert,
+  Code-Datei/Pfeil generiert, Zauberstab erzeugt Pretty Print, die Schrittfolge
+  mit rotem Punkt zeichnet einen Trace auf. Ausfuehren und Debuggen sind gruen,
+  Speichern verwendet die Diskette. Zusaetzliche C- und Editoraktionen behalten
+  zur Unterscheidung ihre Textbeschriftungen. Menues und Tastenkombinationen bleiben unveraendert.
+  Die Symbolbuttons sind wieder kompakte 32 x 30 Pixel mit 20-Pixel-Icons.
+  Ab 0.5.12 oeffnen Programmaktionen einen zugeklappten Ergebnisbereich wieder,
+  damit ihre Rueckmeldung unmittelbar sichtbar ist.
 - **Ordner oeffnen:** einen lokalen Ordner samt Unterordnern als Workspace oeffnen.
   Nur `.pseudo2`-Dateien werden uebernommen; die bisherige Arbeitsumgebung wird
   erst nach Bestaetigung ersetzt. Leere importierte Ordner sind im Datei-Dialog

@@ -437,7 +437,25 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
     { label: 'Auswahl', commands: [edit('Alles auswaehlen', 'selectAll', 'Strg/Cmd+A'), edit('Aktuelle Zeile auswaehlen', 'selectLine')] },
     { label: 'Ansicht', commands: [
       { label: 'Explorer', checked: () => visible, run: () => setVisible(!visible) },
-      { label: 'Variablen', run: () => { const list = document.querySelector<HTMLElement>('#variable-list'); if (list) { list.tabIndex = -1; list.focus(); } } },
+      { label: 'Ergebnis', checked: () => document.querySelector('[data-pane-toggle="result"]')?.getAttribute('aria-expanded') === 'true',
+        run: () => document.querySelector<HTMLButtonElement>('[data-pane-toggle="result"]')?.click() },
+      { label: 'Variablen', checked: () => {
+        const button = document.querySelector('[data-pane-toggle="variables"]');
+        return button ? button.getAttribute('aria-expanded') === 'true'
+          : document.querySelector('[data-pane-toggle="result"]')?.getAttribute('aria-expanded') === 'true' && !!document.querySelector('#variable-list')?.closest('details')?.open;
+      }, run: () => {
+        const button = document.querySelector<HTMLButtonElement>('[data-pane-toggle="variables"]');
+        if (button) { button.click(); return; }
+        const result = document.querySelector<HTMLButtonElement>('[data-pane-toggle="result"]');
+        const details = document.querySelector('#variable-list')?.closest('details');
+        if (details) {
+          details.open = !details.open || result?.getAttribute('aria-expanded') === 'false';
+          if (details.open && result?.getAttribute('aria-expanded') === 'false') result.click();
+        }
+      } },
+      { label: 'Editor-Vollbild', enabled: () => !!editorVisible,
+        checked: () => document.querySelector('[data-editor-fullscreen]')?.getAttribute('aria-pressed') === 'true',
+        run: () => document.querySelector<HTMLButtonElement>('[data-editor-fullscreen]')?.click() },
       ...buttonCommands([['button-code', 'Quelltext anzeigen'], ['button-summary', 'Zusammenfassung']])
     ] },
     { label: 'Gehe zu', commands: [{ label: 'Zeile...', enabled: () => !!editorVisible, run: () => menus.dialog('Gehe zu Zeile', (body, close) => {

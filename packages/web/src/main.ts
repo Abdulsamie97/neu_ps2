@@ -733,6 +733,7 @@ const changeCGeneratorMode = async () => {
  * @param view Kennung der anzuzeigenden Ergebnisansicht.
  */
 const showResultView = async (view: 'javascript' | 'c' | 'graphs') => {
+    document.querySelector<HTMLButtonElement>('[data-pane-restore="result"]:not([hidden])')?.click();
     const javascriptView = document.querySelector<HTMLElement>('#javascript-view');
     const cView = document.querySelector<HTMLElement>('#c-view');
     const graphView = document.querySelector<HTMLElement>('#graph-view');
@@ -2421,6 +2422,7 @@ function installWorkspaceSplitter(): void {
     installPaneLayout(layout, [editor, result], {
         storageKey: `pseudo2.panes.web.${location.pathname}.v1`, ratios: [1 - ratio, ratio],
         minSizes: [MIN_WORKSPACE_PANE_WIDTH, MIN_WORKSPACE_PANE_WIDTH], stackAt: 900,
+        collapsible: [{ index: 1, id: 'result', label: 'Ergebnis' }], fullscreenEditor: editor,
         onResize: () => requestAnimationFrame(layoutEditorToPane)
     });
     document.querySelectorAll<HTMLElement>('.output-pane').forEach((pane, index) => {

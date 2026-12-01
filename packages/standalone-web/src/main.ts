@@ -1230,11 +1230,13 @@ function setStatus(message: string, kind?: 'success' | 'error'): void {
 /**
  * Verhindert ueberlappende Hauptaktionen waehrend eines asynchronen Arbeitsschritts,
  * laesst aber das Beenden eines Debug-Laufs zu. Geworfene Fehler erscheinen als Diagnose.
+ * Oeffnet den Ergebnisbereich vor der Aktion, damit auch Fehler sichtbar bleiben.
  *
  * @param action Auszufuehrender Validierungs-, Generator- oder Laufzeitschritt.
  */
 async function runBusyAction(action: () => Promise<void>): Promise<void> {
   if (actionInProgress) return;
+  document.querySelector<HTMLButtonElement>('[data-pane-restore="result"]:not([hidden])')?.click();
   actionInProgress = true;
   actionButtons.forEach(button => { button.disabled = true; });
   updateDebugControls();
@@ -1638,6 +1640,7 @@ runButton.addEventListener('click', () => {
   void runBusyAction(runCurrentSource);
 });
 document.querySelector('#debug-button')?.addEventListener('click', () => {
+  document.querySelector<HTMLButtonElement>('[data-pane-restore="result"]:not([hidden])')?.click();
   showResultTab('debug');
   (debugStart.disabled ? debugControls : debugStart).focus();
 });
@@ -1825,7 +1828,11 @@ mountWorkspaceView(requireElement<HTMLElement>('.editor-pane'), workspace, {
 });
 installPaneLayout(requireElement<HTMLElement>('.workspace'), [
   requireElement<HTMLElement>('.editor-pane'), requireElement<HTMLElement>('.result-pane'), requireElement<HTMLElement>('.variables-pane')
-], { storageKey: 'pseudo2.panes.standalone.v1', ratios: [.55, .29, .16], minSizes: [300, 220, 150], stackAt: 850 });
+], {
+  storageKey: 'pseudo2.panes.standalone.v1', ratios: [.55, .29, .16], minSizes: [300, 220, 150], stackAt: 850,
+  collapsible: [{ index: 1, id: 'result', label: 'Ergebnis' }, { index: 2, id: 'variables', label: 'Variablen' }],
+  fullscreenEditor: requireElement<HTMLElement>('.editor-pane')
+});
 for (const [path, source] of Object.entries(workspace.files)) fileSources.set(path, source);
 workspace.subscribe((kind, change) => {
   if (kind === 'content') { fileSources.set(workspace.activeFile, workspace.source); return; }

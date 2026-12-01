@@ -27,12 +27,31 @@ const STYLE = `
 .pane-resizing,.pane-resizing *{user-select:none!important;cursor:inherit!important}
 .pane-layout{display:grid!important;min-width:0;min-height:0;overflow:hidden!important;gap:0!important}
 .pane-layout>.pane-separator{width:auto;height:auto;align-self:stretch}
+.pane-layout>[hidden]{display:none!important}
 .pane-layout>.editor-pane,.pane-layout>.result-pane,.pane-layout>.output-pane,.pane-layout>.variables-pane{min-width:0;min-height:0;max-height:none}
 .pane-layout[data-pane-axis=horizontal]{height:max(850px,130dvh);min-height:850px;flex:none}
 .pane-layout[data-pane-axis=horizontal] #monaco-editor-root{height:auto;min-height:0}
 .pane-section-resizable{flex-shrink:0;min-height:32px;overflow:auto;box-sizing:border-box}
 .pane-section-resizable[data-pane-sized]>pre,.pane-section-resizable[data-pane-sized]>details>pre{max-height:none}
 .pane-section-handle{margin:-6px 0;min-height:5px}
+.pane-icon{font:normal normal normal 16px/1 codicon!important;text-transform:none}
+.pane-toggle-host,.pane-fullscreen-host{position:relative;padding-inline-end:36px!important}
+.pane-fullscreen-host{min-height:30px;flex-shrink:0;box-sizing:border-box}
+.pane-control{display:inline-flex!important;align-items:center;justify-content:center;position:absolute;inset-block-start:4px;inset-inline-end:4px;width:26px;height:26px;min-height:0!important;padding:0!important;border:0!important;border-radius:4px!important;background:transparent!important;color:inherit!important;cursor:pointer}
+.pane-control:hover,.pane-restore:hover{background:#37373d!important;color:#fff!important}
+.pane-control:focus-visible,.pane-restore:focus-visible{outline:1px solid #007fd4;outline-offset:-2px}
+.pane-heading{display:flex;align-items:center;flex:none;min-height:34px;background:#202020;color:#eee;font:600 12px 'Segoe UI',Arial,sans-serif;padding:0 10px;text-transform:uppercase}
+.pane-tab-heading{padding:0}.pane-tab-heading>.result-tabs{flex:1;min-width:0}
+.pane-restore{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:12px;min-width:0;min-height:0;padding:8px 0!important;border:0!important;border-radius:0!important;background:#202020!important;color:#ccc!important;font:12px 'Segoe UI',Arial,sans-serif!important;cursor:pointer;overflow:hidden}
+.pane-restore-label{writing-mode:vertical-rl;white-space:nowrap}
+.pane-layout[data-pane-axis=horizontal]>.pane-restore{flex-direction:row;padding:0 10px!important}
+.pane-layout[data-pane-axis=horizontal] .pane-restore-label{writing-mode:horizontal-tb}
+.pane-layout[data-pane-axis=horizontal] .pane-toggle-icon{transform:rotate(90deg)}
+.pane-restore .pane-toggle-icon{rotate:180deg}
+body.pane-editor-fullscreen-open{overflow:hidden!important}
+.pane-editor-fullscreen{position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;max-width:none!important;max-height:none!important;margin:0!important;z-index:2000;background:#fff}
+.pane-editor-fullscreen>.project-activity,.pane-editor-fullscreen>.project-explorer,.pane-editor-fullscreen>[data-explorer-splitter]{display:none!important}
+.pane-editor-fullscreen #monaco-editor-root{height:auto;min-height:0}
 `;
 
 /** Installiert den gemeinsamen Stil nur einmal je Browserdokument. */
@@ -131,10 +150,13 @@ export function createPaneSeparator(options: PaneSeparatorOptions): {
  * Teilt einen vorhandenen Arbeitsbereich in skalierbare Grid-Spalten. Unterhalb
  * von stackAt werden dieselben Trenner zu horizontalen Hoehentrennern. Gespeichert
  * werden Verhaeltnisse, damit das Layout auch auf anderen Bildschirmgroessen passt.
+ * Zuklappbare Bereiche behalten eine schmale Rueckkehrleiste; ihre gespeicherten
+ * Verhaeltnisse bleiben unveraendert. Trenner verbinden die naechsten offenen Bereiche.
  */
 export function installPaneLayout(
   container: HTMLElement, panes: HTMLElement[], options: {
-    storageKey: string; ratios: number[]; minSizes: number[]; stackAt?: number; onResize?: () => void
+    storageKey: string; ratios: number[]; minSizes: number[]; stackAt?: number; onResize?: () => void;
+    collapsible?: { index: number; id: string; label: string }[]; fullscreenEditor?: HTMLElement
   }
 ): () => void {
   installStyle();
@@ -147,30 +169,93 @@ export function installPaneLayout(
     }
   } catch { /* Ohne lokalen Speicher bleibt das Layout voll bedienbar. */ }
   const previousStyle = container.getAttribute('style');
+  const previousPanes = panes.map(pane => ({ style: pane.getAttribute('style'), hidden: pane.hidden }));
+  const collapsible = new Map(options.collapsible?.map(pane => [pane.index, pane]));
+  const collapsed = new Set<number>();
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(`${options.storageKey}.collapsed`) ?? 'null');
+    if (Array.isArray(stored)) for (const [index, pane] of collapsible) if (stored.includes(pane.id)) collapsed.add(index);
+  } catch { /* Ohne gespeicherten Zustand bleiben alle Bereiche offen. */ }
   container.classList.add('pane-layout');
   const orientation = (): Orientation => window.innerWidth <= (options.stackAt ?? 850) ? 'horizontal' : 'vertical';
-  const available = () => Math.max(1, (orientation() === 'vertical' ? container.clientWidth : container.clientHeight) - (panes.length - 1) * 5);
-  const minimum = (index: number) => Math.min(options.minSizes[index], available() / panes.length * .8);
+  const visible = () => panes.map((_, index) => index).filter(index => !collapsed.has(index));
+  const nextVisible = (index: number) => visible().find(next => next > index);
+  const weight = () => visible().reduce((sum, index) => sum + ratios[index], 0);
+  const available = () => Math.max(1, (orientation() === 'vertical' ? container.clientWidth : container.clientHeight)
+    - collapsed.size * 32 - (visible().length - 1) * 5);
+  const minimum = (index: number) => Math.min(options.minSizes[index], available() / visible().length * .8);
   const handles: ReturnType<typeof createPaneSeparator>[] = [];
+  const controls: { index: number; button: HTMLButtonElement; rail: HTMLButtonElement; dispose: () => void }[] = [];
   const persist = () => { try { localStorage.setItem(options.storageKey, JSON.stringify(ratios)); } catch { /* Optional. */ } };
   const apply = () => {
     const stacked = orientation() === 'horizontal';
     container.dataset.paneAxis = orientation();
-    const tracks = ratios.flatMap((ratio, index) => index < panes.length - 1 ? [`minmax(0,${ratio}fr)`, '5px'] : [`minmax(0,${ratio}fr)`]).join(' ');
+    const tracks = ratios.flatMap((ratio, index) => {
+      const track = collapsed.has(index) ? '32px' : `minmax(0,${ratio / weight()}fr)`;
+      return index < panes.length - 1 ? [track, !collapsed.has(index) && nextVisible(index) !== undefined ? '5px' : '0px'] : [track];
+    }).join(' ');
     container.style.gridTemplateColumns = stacked ? 'minmax(0,1fr)' : tracks;
     container.style.gridTemplateRows = stacked ? tracks : 'minmax(0,1fr)';
-    handles.forEach(handle => handle.refresh());
+    const place = (element: HTMLElement, track: number) => {
+      element.style.gridColumn = stacked ? '1' : String(track);
+      element.style.gridRow = stacked ? String(track) : '1';
+    };
+    panes.forEach((pane, index) => { pane.hidden = collapsed.has(index); place(pane, index * 2 + 1); });
+    controls.forEach(({ index, button, rail }) => {
+      const open = !collapsed.has(index);
+      button.setAttribute('aria-expanded', String(open)); rail.hidden = open; place(rail, index * 2 + 1);
+    });
+    handles.forEach((handle, index) => {
+      handle.element.hidden = collapsed.has(index) || nextVisible(index) === undefined;
+      place(handle.element, index * 2 + 2); handle.refresh();
+    });
     options.onResize?.();
   };
+  for (const [index, pane] of collapsible) {
+    const element = panes[index];
+    let header = element.querySelector<HTMLElement>(':scope > .pane-header');
+    const created = !header;
+    const tabs = element.querySelector<HTMLElement>(':scope > .result-tabs');
+    if (!header) {
+      header = document.createElement('div'); header.className = 'pane-heading';
+      element.prepend(header);
+      if (tabs) { header.classList.add('pane-tab-heading'); header.append(tabs); }
+      else header.textContent = pane.label;
+    }
+    header.classList.add('pane-toggle-host');
+    const button = paneButton(`${pane.label} zuklappen`, 0xeab6);
+    button.classList.add('pane-control'); button.dataset.paneToggle = pane.id;
+    button.firstElementChild!.classList.add('pane-toggle-icon');
+    const rail = paneButton(`${pane.label} aufklappen`, 0xeab6);
+    rail.classList.add('pane-restore'); rail.dataset.paneRestore = pane.id;
+    rail.firstElementChild!.classList.add('pane-toggle-icon');
+    const label = document.createElement('span'); label.className = 'pane-restore-label'; label.textContent = pane.label;
+    rail.append(label); rail.setAttribute('aria-expanded', 'false');
+    const toggle = () => {
+      if (collapsed.has(index)) collapsed.delete(index); else collapsed.add(index);
+      try { localStorage.setItem(`${options.storageKey}.collapsed`, JSON.stringify([...collapsed].map(index => collapsible.get(index)!.id))); } catch { /* Optional. */ }
+      apply(); (collapsed.has(index) ? rail : button).focus({ preventScroll: true });
+    };
+    button.onclick = toggle; rail.onclick = toggle; header.append(button); container.append(rail);
+    controls.push({ index, button, rail, dispose() {
+      button.remove(); rail.remove(); header!.classList.remove('pane-toggle-host');
+      if (created) { if (tabs) header!.before(tabs); header!.remove(); }
+    } });
+  }
   for (let index = 0; index < panes.length - 1; index++) {
     const handle = createPaneSeparator({
       label: `Groesse zwischen ${panes[index].getAttribute('aria-label') ?? 'Bereich ' + (index + 1)} und Bereich ${index + 2}`,
       orientation,
-      value: () => ratios[index] * available(),
-      bounds: () => [minimum(index), Math.max(minimum(index), (ratios[index] + ratios[index + 1]) * available() - minimum(index + 1))],
+      value: () => ratios[index] / weight() * available(),
+      bounds: () => {
+        const next = nextVisible(index) ?? index;
+        return [minimum(index), Math.max(minimum(index), (ratios[index] + ratios[next]) / weight() * available() - minimum(next))];
+      },
       change(value) {
-        const pair = ratios[index] + ratios[index + 1];
-        ratios[index] = value / available(); ratios[index + 1] = pair - ratios[index]; apply();
+        const next = nextVisible(index);
+        if (collapsed.has(index) || next === undefined) return;
+        const pair = ratios[index] + ratios[next];
+        ratios[index] = value / available() * weight(); ratios[next] = pair - ratios[index]; apply();
       },
       commit: persist,
       reset() { ratios = [...options.ratios]; apply(); }
@@ -182,11 +267,87 @@ export function installPaneLayout(
   const observer = new ResizeObserver(apply);
   observer.observe(container);
   window.addEventListener('resize', apply);
+  const disposeFullscreen = options.fullscreenEditor ? installEditorFullscreen(options.fullscreenEditor, apply) : undefined;
   apply();
   return () => {
     observer.disconnect(); window.removeEventListener('resize', apply); handles.forEach(handle => handle.dispose());
+    disposeFullscreen?.(); controls.forEach(control => control.dispose());
+    panes.forEach((pane, index) => {
+      pane.hidden = previousPanes[index].hidden;
+      const style = previousPanes[index].style;
+      if (style === null) pane.removeAttribute('style'); else pane.setAttribute('style', style);
+    });
     container.classList.remove('pane-layout'); delete container.dataset.paneAxis;
     if (previousStyle === null) container.removeAttribute('style'); else container.setAttribute('style', previousStyle);
+  };
+}
+
+/** Erstellt einen beschrifteten Icon-Button mit dem bereits eingebetteten Codicon-Font. */
+function paneButton(label: string, code: number): HTMLButtonElement {
+  const button = document.createElement('button'); button.type = 'button';
+  button.title = label; button.setAttribute('aria-label', label);
+  const icon = document.createElement('span'); icon.className = 'pane-icon'; icon.setAttribute('aria-hidden', 'true');
+  icon.textContent = String.fromCodePoint(code); button.append(icon);
+  return button;
+}
+
+/**
+ * Maximiert den Editor ohne Aenderung der Bereichsgroessen oder Explorerpraeferenzen.
+ * Nutzt Browser-Vollbild, wenn freigegeben, sonst denselben Modus im Browserfenster.
+ * Escape und der Rueckkehr-Button stellen Layout und Fokus wieder her.
+ * @param editor Vorhandener Editorbereich samt Dateireitern und Quelltext.
+ * @param resize Aktualisiert nach jedem Moduswechsel auch Monacos Renderflaeche.
+ */
+function installEditorFullscreen(editor: HTMLElement, resize: () => void): () => void {
+  const header = editor.querySelector<HTMLElement>('.pane-header')!;
+  // Das Dokument als Vollbildziel laesst auch Monaco-Popups und Dateidialoge sichtbar.
+  const screen = document.documentElement;
+  const button = paneButton('Editor im Vollbild', 0xeb4c);
+  button.classList.add('pane-control'); button.dataset.editorFullscreen = '';
+  header.classList.add('pane-fullscreen-host'); header.append(button);
+  let active = false, native = false, disposed = false;
+  let previousFocus: Element | null;
+  const update = (full: boolean) => {
+    active = full; editor.classList.toggle('pane-editor-fullscreen', full);
+    document.body.classList.toggle('pane-editor-fullscreen-open', full);
+    button.setAttribute('aria-pressed', String(full));
+    const label = full ? 'Editor-Vollbild beenden' : 'Editor im Vollbild';
+    button.setAttribute('aria-label', label); button.title = full ? `${label} (Escape)` : label;
+    button.firstElementChild!.textContent = String.fromCodePoint(full ? 0xeb4d : 0xeb4c);
+    if (!full && previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus({ preventScroll: true });
+    resize();
+  };
+  const toggle = async () => {
+    if (button.disabled || disposed) return;
+    button.disabled = true;
+    try {
+      if (active) {
+        if (document.fullscreenElement === screen) await document.exitFullscreen();
+        else update(false);
+      } else {
+        previousFocus = document.activeElement; update(true);
+        try { await screen.requestFullscreen?.(); } catch { /* Eingebettete Seiten duerfen im Fenster maximieren. */ }
+        if (disposed && document.fullscreenElement === screen) await document.exitFullscreen();
+      }
+    } catch { /* Bei verweigertem Verlassen bleibt Escape des Browsers verfuegbar. */ }
+    finally { button.disabled = false; }
+  };
+  const change = () => {
+    if (document.fullscreenElement === screen) { native = true; update(true); }
+    else if (native) { native = false; update(false); }
+  };
+  const key = (event: KeyboardEvent) => {
+    if (active && !document.fullscreenElement && event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) {
+      event.preventDefault(); void toggle();
+    }
+  };
+  button.onclick = () => { void toggle(); };
+  document.addEventListener('fullscreenchange', change); document.addEventListener('keydown', key);
+  update(false);
+  return () => {
+    disposed = true; document.removeEventListener('fullscreenchange', change); document.removeEventListener('keydown', key);
+    if (document.fullscreenElement === screen) void document.exitFullscreen().catch(() => {});
+    update(false); button.remove(); header.classList.remove('pane-fullscreen-host');
   };
 }
 

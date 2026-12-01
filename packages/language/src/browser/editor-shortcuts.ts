@@ -34,7 +34,8 @@ export const EDITOR_SHORTCUT_HELP = [
   { label: 'Ausschneiden / Kopieren / Einfuegen', keys: 'Strg/Cmd+X / C / V' },
   { label: 'Alles auswaehlen', keys: 'Strg/Cmd+A' },
   { label: 'Zeilenanfang / Zeilenende', keys: 'Pos1 / Ende (macOS: Cmd+Pfeil links/rechts)' },
-  { label: 'Text markieren', keys: 'Umschalt+Pfeiltasten' }
+  { label: 'Text markieren', keys: 'Umschalt+Pfeiltasten' },
+  { label: 'Editor-Vollbild beenden', keys: 'Escape' }
 ] as const;
 
 /** Standardaktionen, die Textarea und Monaco ueber dieselben Menues anbieten. */

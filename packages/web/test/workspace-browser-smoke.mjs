@@ -64,6 +64,24 @@ try {
       assert.ok(toolbar.y >= header.y + header.height - 1, `${variant}: actions below menu`);
       const version = await page.locator('#language-version').boundingBox();
       assert.ok(version.x >= 0 && version.x + version.width <= page.viewportSize().width, `${variant}: visible version`);
+      const actions = page.locator('.toolbar-actions > .editor-action');
+      assert.equal(await actions.count(), variant === 'standalone' ? 7 : 3);
+      for (const button of await actions.all()) {
+        const label = await button.getAttribute('aria-label');
+        assert.ok(label, `${variant}: accessible icon name`);
+        assert.ok((await button.getAttribute('title')).startsWith(label), `${variant}: descriptive tooltip`);
+        assert.equal(await button.locator(':scope > [aria-hidden=true]').count(), 1);
+        assert.equal(await button.evaluate(element => [...element.childNodes].some(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim())), false);
+        const rect = await button.boundingBox();
+        assert.equal(rect.width, 32); assert.equal(rect.height, 30);
+        assert.equal(await button.evaluate(element => {
+          const rect = element.getBoundingClientRect();
+          return document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.closest('button') === element;
+        }), true, `${variant}: icon receives pointer clicks`);
+        const glyph = button.locator('.editor-action-codicon:not(.editor-action-badge)');
+        if (await glyph.count()) assert.equal(await glyph.evaluate(icon => getComputedStyle(icon).fontSize), '20px');
+      }
+      for (const name of ['run', 'debug']) assert.equal(await page.locator(`[data-editor-action=${name}] > .editor-action-icon`).evaluate(icon => getComputedStyle(icon).color), 'rgb(78, 203, 70)');
     };
     await assertHeader();
     const logo = page.getByRole('img', { name: 'Pseudo2', exact: true });
@@ -152,6 +170,148 @@ try {
         await page.mouse.click(gutter.x, gutter.y);
       }
     };
+    const resultPane = page.locator('.pane-layout > .result-pane, .pane-layout > .output-pane');
+    const collapseResult = page.locator('[data-pane-toggle="result"]');
+    const restoreResult = page.getByRole('button', { name: 'Ergebnis aufklappen', exact: true });
+    const collapseOutput = async () => {
+      await collapseResult.click();
+      assert.equal(await resultPane.isVisible(), false);
+    };
+    phase = 'toolbar actions';
+    // Jede Programmaktion muss auch bei zugeklappter Ausgabe eine sichtbare Rueckmeldung geben.
+    if (variant === 'standalone') {
+      await collapseOutput();
+      await page.locator('.toolbar-actions').getByRole('button', { name: 'Validieren', exact: true }).click();
+      await resultPane.waitFor();
+      await page.waitForFunction(() => document.querySelector('[data-result-tab=diagnostics]')?.classList.contains('active'));
+      assert.equal(await output.textContent(), 'Keine Fehler oder Warnungen.');
+      await collapseOutput();
+      await page.locator('.toolbar-actions').getByRole('button', { name: 'Generieren', exact: true }).click();
+      await resultPane.waitFor();
+      await page.waitForFunction(() => document.querySelector('[data-result-tab=javascript]')?.classList.contains('active'));
+      assert.match(await output.textContent(), /console/);
+      await collapseOutput();
+      await page.locator('.toolbar-actions').getByRole('button', { name: 'Pretty Print', exact: true }).click();
+      await resultPane.waitFor();
+      await page.waitForFunction(() => document.querySelector('[data-result-tab=pretty]')?.classList.contains('active'));
+      assert.match(await output.textContent(), /print/);
+      assert.equal(await currentSource(), project.files['main.pseudo2']);
+      await collapseOutput();
+      await page.locator('.toolbar-actions').getByRole('button', { name: 'Trace aufzeichnen', exact: true }).click();
+      await resultPane.waitFor();
+      await page.locator('#trace-controls:not([hidden])').waitFor();
+      assert.ok(Number(await page.locator('#trace-position').getAttribute('max')) > 0);
+      await page.locator('#trace-next').click();
+      assert.match(await page.locator('#trace-counter').textContent(), /^2 \/ /);
+      await page.locator('.project-tree [data-file-path="main.pseudo2"]').click();
+    }
+    await collapseOutput();
+    await run.click();
+    await resultPane.waitFor();
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.trim() === '49', variant === 'standalone' ? '#result-content' : '#exespan');
+    await collapseOutput();
+    await page.locator('[data-editor-action=debug]').click();
+    await resultPane.waitFor();
+    await page.locator('#debug-start').click();
+    await page.locator('#debug-step:enabled').waitFor();
+    await page.locator('#debug-step').click();
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes('main.pseudo2:2'), variant === 'standalone' ? '#debug-position' : '#debug-status');
+    await page.locator('#debug-stop').click();
+    await page.locator('#debug-start:enabled').waitFor();
+    await run.click();
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.trim() === '49', variant === 'standalone' ? '#result-content' : '#exespan');
+    // Die Icondarstellung darf weder Klickhandler noch den exportierten Quelltext aendern.
+    await page.evaluate(() => { globalThis.originalSavePicker = window.showSaveFilePicker; window.showSaveFilePicker = undefined; });
+    const savedSource = await currentSource();
+    const saveDownload = page.waitForEvent('download');
+    await page.locator('[data-editor-action=save]').click();
+    const sourceDownload = await saveDownload;
+    assert.equal(sourceDownload.suggestedFilename(), 'main.pseudo2');
+    assert.equal(await readFile(await sourceDownload.path(), 'utf8'), savedSource);
+    await page.evaluate(() => { window.showSaveFilePicker = globalThis.originalSavePicker; delete globalThis.originalSavePicker; });
+    await assertHeader();
+    if (process.env.PSEUDO2_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PSEUDO2_SCREENSHOT_DIR, `${variant}-toolbar-icons.png`) });
+    if (process.env.PSEUDO2_TOOLBAR_ONLY) {
+      // Enger UI-Test fuer Symbolaktionen, ohne die getrennten Workspace-/Reloadfaelle.
+      for (const width of [1440, 375, 320]) {
+        await page.setViewportSize({ width, height: 960 }); await assertHeader();
+        const buttons = await page.locator('.toolbar-actions > .editor-action').all();
+        for (const button of buttons) {
+          const rect = await button.boundingBox();
+          assert.ok(rect.x >= 0 && rect.x + rect.width <= width, `${variant}: icon inside ${width}px viewport`);
+        }
+        if (variant === 'standalone') {
+          const rows = new Set(await Promise.all(buttons.map(async button => (await button.boundingBox()).y)));
+          assert.equal(rows.size, 1, `standalone: single toolbar row at ${width}px`);
+        }
+        if (process.env.PSEUDO2_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PSEUDO2_SCREENSHOT_DIR, `${variant}-toolbar-${width}.png`) });
+      }
+      assert.deepEqual(errors, [], `${variant}: toolbar browser errors`);
+      console.log(`${variant}: toolbar actions, accessible names and sizes at 1440/375/320px passed`);
+      await context.close(); continue;
+    }
+    // Eingeklappte Bereiche behalten Inhalt und Groesse; Vollbild veraendert keine Praeferenzen.
+    phase = 'collapse and fullscreen';
+    const viewOption = async label => {
+      await page.getByRole('menubar').getByRole('menuitem', { name: 'Ansicht', exact: true }).click();
+      await page.getByRole('menuitemcheckbox', { name: label, exact: true }).click();
+    };
+    await run.click();
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.trim() === '49', variant === 'standalone' ? '#result-content' : '#exespan');
+    const expandedWidth = (await editorPane.boundingBox()).width;
+    await collapseResult.click();
+    assert.equal(await resultPane.isVisible(), false);
+    const collapsedWidth = (await editorPane.boundingBox()).width;
+    assert.ok(collapsedWidth > expandedWidth + 100, JSON.stringify({ expandedWidth, collapsedWidth,
+      layout: await page.locator('.pane-layout').evaluate(element => ({ width: element.clientWidth, tracks: getComputedStyle(element).gridTemplateColumns, style: element.getAttribute('style') })) }));
+    assert.equal(await output.textContent().then(text => text.trim()), '49');
+    if (variant === 'standalone') {
+      // Bei verborgenem Mittelbereich bleibt der Trenner zur Variablenansicht bedienbar.
+      const before = (await page.locator('.variables-pane').boundingBox()).width;
+      await drag(page.locator('.pane-layout > [data-pane-boundary="0"]'), -25);
+      assert.ok((await page.locator('.variables-pane').boundingBox()).width > before + 15);
+      await page.getByRole('button', { name: 'Variablen zuklappen', exact: true }).click();
+      assert.equal(await page.locator('.variables-pane').isVisible(), false);
+    }
+    await reload();
+    if (variant === 'workbench') {
+      await page.waitForFunction(version => document.querySelector('#language-version')?.textContent.includes(version), PSEUDO2_VERSION);
+      await page.locator('#button-start').click();
+    }
+    await restoreResult.waitFor();
+    assert.equal(await resultPane.isVisible(), false);
+    await viewOption('Ergebnis');
+    assert.equal(await resultPane.isVisible(), true);
+    if (variant === 'standalone') {
+      await page.getByRole('button', { name: 'Variablen aufklappen', exact: true }).click();
+      assert.equal(await page.locator('.variables-pane').isVisible(), true);
+    } else {
+      const variables = page.locator('#variable-list').locator('..');
+      await viewOption('Variablen'); assert.equal(await variables.getAttribute('open'), null);
+      await viewOption('Variablen'); assert.notEqual(await variables.getAttribute('open'), null);
+    }
+    const checkFullscreen = async (source = project.files['main.pseudo2']) => {
+      await page.locator('.pane-editor-fullscreen').waitFor();
+      const rect = await editorPane.boundingBox();
+      const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+      assert.ok(Math.abs(rect.x) < 1 && Math.abs(rect.y) < 1);
+      assert.ok(Math.abs(rect.width - viewport.width) < 2 && Math.abs(rect.height - viewport.height) < 2);
+      assert.equal(await explorer.isVisible(), false);
+      assert.equal(await currentSource(), source);
+    };
+    const beforeFullscreen = (await editorPane.boundingBox()).width;
+    await viewOption('Editor-Vollbild'); await checkFullscreen();
+    if (process.env.PSEUDO2_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PSEUDO2_SCREENSHOT_DIR, `${variant}-fullscreen.png`) });
+    await page.getByRole('button', { name: 'Editor-Vollbild beenden', exact: true }).click();
+    await page.locator('.pane-editor-fullscreen').waitFor({ state: 'detached' });
+    assert.ok(Math.abs((await editorPane.boundingBox()).width - beforeFullscreen) < 2);
+    // Browser ohne Fullscreen-Freigabe erhalten denselben Fenstermodus mit Escape-Rueckkehr.
+    await page.evaluate(() => { globalThis.savedRequestFullscreen = document.documentElement.requestFullscreen; document.documentElement.requestFullscreen = undefined; });
+    await page.getByRole('button', { name: 'Editor im Vollbild', exact: true }).click(); await checkFullscreen();
+    await page.keyboard.press('Escape');
+    await page.locator('.pane-editor-fullscreen').waitFor({ state: 'detached' });
+    await page.evaluate(() => { document.documentElement.requestFullscreen = globalThis.savedRequestFullscreen; });
+    assert.ok(Math.abs((await editorPane.boundingBox()).width - beforeFullscreen) < 2);
     // Aktive Datei samt Entwurf und Haltepunkt verschieben, neu laden und zurueckziehen.
     await explorer.hover();
     await page.getByRole('button', { name: 'Neuer Ordner', exact: true }).click();
@@ -500,6 +660,20 @@ try {
     }
     await page.setViewportSize({ width: 375, height: 1000 });
     await page.waitForFunction(() => document.querySelector('.pane-layout')?.getAttribute('data-pane-axis') === 'horizontal');
+    const expandedHeight = (await editorPane.boundingBox()).height;
+    await collapseResult.click();
+    assert.ok((await editorPane.boundingBox()).height > expandedHeight + 50);
+    if (variant === 'standalone') await page.getByRole('button', { name: 'Variablen zuklappen', exact: true }).click();
+    if (process.env.PSEUDO2_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PSEUDO2_SCREENSHOT_DIR, `${variant}-collapsed-mobile.png`) });
+    await restoreResult.click();
+    if (variant === 'standalone') await page.getByRole('button', { name: 'Variablen aufklappen', exact: true }).click();
+    const mobileSource = await currentSource();
+    await page.evaluate(() => { globalThis.savedRequestFullscreen = document.documentElement.requestFullscreen; document.documentElement.requestFullscreen = undefined; });
+    await page.getByRole('button', { name: 'Editor im Vollbild', exact: true }).click(); await checkFullscreen(mobileSource);
+    if (process.env.PSEUDO2_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PSEUDO2_SCREENSHOT_DIR, `${variant}-fullscreen-mobile.png`) });
+    await page.keyboard.press('Escape');
+    await page.locator('.pane-editor-fullscreen').waitFor({ state: 'detached' });
+    await page.evaluate(() => { document.documentElement.requestFullscreen = globalThis.savedRequestFullscreen; });
     await assertHeader();
     if (process.env.PSEUDO2_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PSEUDO2_SCREENSHOT_DIR, `${variant}-workspace-mobile.png`) });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, `${variant}: horizontal overflow`);
@@ -593,7 +767,7 @@ try {
     await edit('print 88'); await run.click();
     await page.waitForFunction(selector => document.querySelector(selector)?.textContent.trim() === '88', variant === 'standalone' ? '#result-content' : '#exespan');
     assert.deepEqual(errors, [], `${variant}: browser errors after rename/delete/empty recovery`);
-    console.log(`${variant}: workspace, move, rename, delete, empty recovery, execution, diagnostics, completion and debug passed`);
+    console.log(`${variant}: workspace, collapse, fullscreen, move, rename, delete, empty recovery, execution, diagnostics, completion and debug passed`);
     await context.close();
   }
 } finally { await browser.close(); }

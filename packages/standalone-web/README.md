@@ -33,10 +33,14 @@ zum Vite-/Node-Server.
   alternativ **Verschieben...** im Datei-/Reiter-Kontextmenue, ohne Ueberschreiben
 - Dateien ueber das Kontextmenue umbenennen (auch F2) oder nach Bestaetigung
   loeschen (auch Entf im Explorer); ein leerer Workspace kann neu befuellt werden
+- Ergebnis und Variablen zuklappen und ueber schmale Leisten oder **Ansicht**
+  zurueckholen; Editor-Vollbild per Symbol am Editor, zurueck mit Escape
 - gemeinsame Menueleiste mit Datei-/Bearbeitungsaktionen, Zeilensprung sowie
   **Hilfe > Ueber Editor und Pseudo2** und **Hilfe > Tastenkuerzel**
 - platzsparende Kopfzeile mit P2-Symbol, Tooltip, sichtbarer Sprachversion und
   Aktionsbuttons unter dem Menue; dieselbe Darstellung wie Root und Workbench
+- obere Programmaktionen als Symbole mit Tooltips und Screenreader-Namen;
+  Ausfuehren und Debuggen gruen, weitere Aktionen weiterhin ueber das Hauptmenue
 - gemeinsame Validierung aller Projektdateien; Ausfuehrung der aktiven Datei mit
   ihren benoetigten Bibliotheksdeklarationen, ohne fremde Top-Level-Anweisungen
 - Ausgabe und Variablenansicht folgen dem aktiven Programm; manuelle Reiterwechsel

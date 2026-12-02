@@ -527,9 +527,17 @@ interface Not extends Expr { value: Expr }
 /** AST-Knoten des unären numerischen Minus. */
 interface Neg extends Expr { value: Expr }
 
-/** Einstiegspunkt fuer normale Pseudo2-Ausdruecke ohne VeriFast-Operatoren. */
+/** Waehlt nach einer booleschen Bedingung genau einen der beiden Ergebniszweige. */
+interface ConditionalExpr extends Expr { condition: Expr thenExpr: Expr elseExpr: Expr }
+
+/** Einstiegspunkt fuer normale Pseudo2-Ausdruecke ohne VeriFast-Operatoren. 
+ * Definiert wird: Or ist der Einstiegspunkt aller folgenden operatoren
+ * durchläuft alle Operatoren wie folgtor -> and -> equality -> comparison -> addition -> multiplication -> exponentiation -> unary -> primary
+ * auch wenn mann keinen || schhreibt wird geprüft, ob or steht und diese ruft die nächste rule (and) auf, bis man bei primary ist, so sichert mann, dass alle operatoren in der richtigen Reihenfolge geprüft werden und die AST-Struktur korrekt aufgebaut wird.
+ * :? beginnt mit einer Bedingung, deswegen kann nicht direkt Expression anfangen, da sonst die Bedingung nicht korrekt erkannt wird. Deswegen wird Or als Einstiegspunkt gewählt, da es die höchste Präzedenzstufe hat und somit alle Operatoren korrekt aufruft.
+ */
 Expression returns Expr:
-  Or
+  Or ({ConditionalExpr.condition=current} '?' thenExpr=Expression ':' elseExpr=Expression)?
 ;
 
 /** Waehlt fuer verschachtelte Ausdruecke die passende Sprach- oder Annotationsgrammatik, ist einen Schalter zwi. verifast und pseudo2 */

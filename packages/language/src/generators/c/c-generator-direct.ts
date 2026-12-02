@@ -18,6 +18,7 @@ import type {
 import {
   isAddition, isAnd, isArrayLiteral, isAssignment, isAttSelection, isBoolLiteral,
   isBracedBlock, isComparison, isDoWhileLoop, isEquality,
+  isConditionalExpr,
   isExponentiation, isExprStatement, isForLoop, isFunctionCall,
   isFunctionDeclaration, isGrouping, isIfStatement, isIndexSelection,
   isIndentedBlock, isIntLiteral, isMethSelection, isMultiplication, isNeg,
@@ -29,6 +30,7 @@ import {
   isVerificationStatement, isWhileLoop
 } from '../../generated/ast.js';
 import { Pseudo2TypeComputer } from '../../typing/pseudo2-type-computer.js';
+import { eagerExpressionNodes } from '../expression-evaluation.js';
 import type { Pseudo2Type } from '../../typing/pseudo2-type.js';
 import { markInlineSource, stripInlineSourceMapMarkers, type GeneratedCProgram } from './c-source-map.js';
 import { directCStringRuntime, type DirectCStringRuntimeMode } from './direct-runtime/c-direct-string-runtime.js';
@@ -146,6 +148,7 @@ class DirectCGenerator {
   private readonly fieldDefinedNames = new Map<Variable, string>();
   private readonly arrayRuntimeTypes = new Map<string, DirectArrayInfo>();
   private readonly arrayLiteralFunctions = new Map<ArrayLiteral, string>();
+  private readonly emptyArrayTypes = new Map<ArrayLiteral, CType>();
   private readonly lengthParameterOwners = new Map<Variable, ParameterDecl>();
   private readonly variableNames = new Map<Variable, string>();
   private readonly functionNames = new Map<FunctionDeclaration, string>();
@@ -252,6 +255,14 @@ class DirectCGenerator {
     }
     for (let pass = 0; pass < 4; pass++) {
       for (const node of nodes) {
+        if (isConditionalExpr(node)) {
+          this.inferExpressionType(node.condition, BOOLEAN);
+          const type = this.typeOfExpr(node);
+          if (type) {
+            this.inferExpressionType(node.thenExpr, type);
+            this.inferExpressionType(node.elseExpr, type);
+          }
+        }
         if (isFunctionCall(node) || isMethSelection(node)) {
           const fn = isFunctionCall(node) ? node.f?.ref : node.methref.f?.ref;
           const args = isFunctionCall(node) ? node.params : node.methref.params;
@@ -337,6 +348,15 @@ class DirectCGenerator {
    */
   private inferExpressionType(expression: Expr, expected: CType): void {
     const value = this.unwrap(expression);
+    if (isConditionalExpr(value)) {
+      this.inferExpressionType(value.thenExpr, expected);
+      this.inferExpressionType(value.elseExpr, expected);
+      return;
+    }
+    if (isArrayLiteral(value) && value.elems.length === 0 && expected.depth > 0) {
+      this.emptyArrayTypes.set(value, expected);
+      return;
+    }
     if (!isVarRef(value) || !value.ref?.ref || this.variableTypes.has(value.ref.ref)) return;
     this.variableTypes.set(value.ref.ref, value.index
       ? { ...expected, depth: expected.depth + 1 }
@@ -361,6 +381,10 @@ class DirectCGenerator {
   private typeOfExpr(expr: Expr): CType | undefined {
     const value = this.unwrap(expr);
     if (value !== expr) return this.typeOfExpr(value);
+    if (isConditionalExpr(expr)) {
+      return this.fromPseudoType(TYPES.typeFor(expr))
+        ?? this.typeOfExpr(expr.thenExpr) ?? this.typeOfExpr(expr.elseExpr);
+    }
     if (isEquality(expr) || isComparison(expr) || isOr(expr) || isAnd(expr) || isNot(expr)) return BOOLEAN;
     if (isMultiplication(expr) || isExponentiation(expr) || isNeg(expr) ||
         isPrefixUpdate(expr) || isPostfixUpdate(expr)) return this.numberType;
@@ -368,6 +392,8 @@ class DirectCGenerator {
       return [expr.left, ...expr.right].some(part => this.typeOfExpr(part)?.base === STRING.base) ? STRING : this.numberType;
     }
     if (isArrayLiteral(expr)) {
+      const contextual = this.emptyArrayTypes.get(expr);
+      if (contextual) return contextual;
       const element = expr.elems.length ? this.typeOfExpr(expr.elems[0]) : this.numberType;
       if (element && expr.elems.slice(1).some(item => {
         const value = this.unwrap(item);
@@ -1586,6 +1612,7 @@ class DirectCGenerator {
   /** Nutzt die nativen C-Werte direkt im Beweis statt Runtime-Modellfunktionen. */
   private specExpr(value: Expr, state: EmitState): string {
     const expr = this.unwrap(value);
+    if (isConditionalExpr(expr)) return `(${this.specExpr(expr.condition, state)} ? ${this.specExpr(expr.thenExpr, state)} : ${this.specExpr(expr.elseExpr, state)})`;
     if (isResultExpr(expr)) return 'result';
     if (isUndefinedSpecExpr(expr)) throw new DirectCGenerationError('undefined ist ohne Tagged-Value-Runtime kein C-Wert.', expr);
     if (isSpecPredicateExpr(expr)) {
@@ -2053,6 +2080,12 @@ class DirectCGenerator {
   private expr(value: Expr, state: EmitState): string {
     const materialized = state.expressionTemps?.get(value);
     if (materialized) return materialized;
+    if (isConditionalExpr(value)) {
+      const type = this.typeOfExpr(value);
+      const branch = (expression: Expr) => type?.depth
+        ? this.arrayDescriptorValue(expression, type, state) : this.expr(expression, state);
+      return `(${this.condition(value.condition, state)} ? ${branch(value.thenExpr)} : ${branch(value.elseExpr)})`;
+    }
     if (isIntLiteral(value)) {
       return !this.verifiedIntegers && Number.isInteger(value.value)
         ? `${value.value}.0`
@@ -2369,10 +2402,15 @@ class DirectCGenerator {
     const expressionTemps = new Map(state.expressionTemps ?? []);
     const prefix: string[] = [];
     const orderedState = { ...state, expressionTemps };
-    for (const node of [value, ...AstUtils.streamAllContents(value)]) {
-      if (!isPrefixUpdate(node) && !isPostfixUpdate(node)) continue;
+    for (const node of eagerExpressionNodes(value)) {
+      const conditionalUpdate = isConditionalExpr(node)
+        && AstUtils.streamAllContents(node).some(part => isPrefixUpdate(part) || isPostfixUpdate(part));
+      if (!conditionalUpdate && !isPrefixUpdate(node) && !isPostfixUpdate(node)) continue;
       const name = this.temp('update');
-      prefix.push(`${indent}${this.numberType.base} ${name} = ${this.expr(node, orderedState)};`);
+      const type = isConditionalExpr(node) ? this.typeOfExpr(node) : this.numberType;
+      if (!type) throw new DirectCGenerationError('Typ eines bedingten Updates nicht bestimmbar.', node);
+      const declaration = type.depth > 0 ? this.arrayRuntimeType(type).resultType : this.typeName(type);
+      prefix.push(`${indent}${declaration} ${name} = ${this.expr(node as Expr, orderedState)};`);
       expressionTemps.set(node, name);
     }
     return { prefix, state: orderedState };
@@ -2383,7 +2421,7 @@ class DirectCGenerator {
     const expressionTemps = new Map(state.expressionTemps ?? []);
     const prefix: string[] = [];
     const orderedState = { ...state, expressionTemps };
-    for (const node of [value, ...AstUtils.streamAllContents(value)]) {
+    for (const node of eagerExpressionNodes(value)) {
       const index = isVarRef(node) ? node.index
         : isAttSelection(node) ? node.attref.index
           : isIndexSelection(node) ? node.index : undefined;
@@ -2418,6 +2456,7 @@ class DirectCGenerator {
   /** Erkennt Ausdruecke, die bereits einen `data`/`length`-Deskriptor liefern. */
   private arrayDescriptorExpression(value: Expr, type: CType, state: EmitState): string | undefined {
     const expression = this.unwrap(value);
+    if (isConditionalExpr(expression)) return this.expr(expression, state);
     if (isArrayLiteral(expression)) return this.expr(expression, state);
     if (isFunctionCall(expression) || isMethSelection(expression)) {
       return this.typeOfExpr(expression)?.depth ? this.expr(expression, state) : undefined;

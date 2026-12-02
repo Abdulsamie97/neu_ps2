@@ -43,6 +43,7 @@ import {
   isBoolLiteral,
   isBracedBlock,
   isComparison,
+  isConditionalExpr,
   isDoWhileLoop,
   isEquality,
   isExponentiation,
@@ -889,6 +890,9 @@ function genCompoundAssignment(
  * @throws Error Für `result` und `vf_*` außerhalb von VeriFast-Annotationen.
  */
 function genExpr(expr: Expr, context: Pseudo2GeneratorContext, state = DEFAULT_STATE): string {
+  if (isConditionalExpr(expr)) {
+    return `(${genExpr(expr.condition, context, state)} ? ${genExpr(expr.thenExpr, context, state)} : ${genExpr(expr.elseExpr, context, state)})`;
+  }
   if (isIntLiteral(expr)) return String(expr.value);
   if (isSpecConstantExpr(expr)) return expr.value === 'INT_MAX' ? '2147483647' : '(-2147483648)';
   if (isBoolLiteral(expr)) return String(expr.value);

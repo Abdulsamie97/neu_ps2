@@ -43,7 +43,8 @@ test('uses the JavaScript generator semantics for pure numeric, text and boolean
   const sources = [
     '2 + 3 * 4', '(2 + 3) * 4', '2 ^ 3 ^ 2', '(2 ^ 3) ^ 2', '-2 ^ 2', '2 ^ -2',
     '7 / 2', '8 / 2 / 2', '7 - 3 - 2', '-7 mod 3', '7 % 3', '1 / 0', '0 / 0',
-    '"i=" + 3 + true', '!(1 <= 2) || 3 >= 3', 'null == null', 'false && true || true'
+    '"i=" + 3 + true', '!(1 <= 2) || 3 >= 3', 'null == null', 'false && true || true',
+    'true ? 1 : 2', 'false ? "links" : "rechts"', 'false ? 1 : true ? 2 : 3'
   ];
   const document = services.shared.workspace.LangiumDocumentFactory.fromString(
     sources.map(source => `print ${source}`).join('\n'), URI.parse('memory:/debug-expression-parity.pseudo2')
@@ -62,6 +63,9 @@ test('short-circuits missing values and rejects invalid operand types', () => {
   const read = (source: string) => evaluate(expression(source), new Map(), new Map(), {});
   expect(read('false && missing > 0')).toBe(false);
   expect(read('true || missing > 0')).toBe(true);
+  expect(read('true ? 7 : missing')).toBe(7);
+  expect(read('false ? missing : 8')).toBe(8);
+  expect(() => read('1 ? 2 : 3')).toThrow('boolescher Wert');
   expect(() => read('true + 1')).toThrow('Operator +');
   expect(() => read('"3" * 2')).toThrow('erwartet zwei Zahlen');
   expect(() => read('2 || false')).toThrow('boolescher Wert');

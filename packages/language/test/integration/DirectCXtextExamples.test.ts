@@ -67,7 +67,7 @@ type CorpusFailure = {
 describe('Direct C Xtext and regular example corpus', () => {
   test('discovers the complete ported example inventory', () => {
     expect(PORTED_XTEXT_EXAMPLES).toHaveLength(87);
-    expect(REGULAR_EXAMPLES).toHaveLength(93);
+    expect(REGULAR_EXAMPLES).toHaveLength(94);
   });
 
   test('generates executable native C for every ported example', async () => {

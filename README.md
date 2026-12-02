@@ -7,6 +7,14 @@ unterstuetzt einfache Pseudo2-Annotationen fuer VeriFast.
 
 ## Pseudo2-Sprachversion
 
+Ab Version 0.6.0 unterstuetzt Pseudo2 den ternaeren Operator
+`Bedingung ? WertBeiTrue : WertBeiFalse`, zum Beispiel
+`var maximum = a > b ? a : b`. Die Bedingung muss `bool` sein, beide Zweige
+muessen typvertraeglich sein. Nur der gewaehlte Zweig wird ausgewertet.
+`?:` bindet schwaecher als `||` und ist rechtsassoziativ:
+`a ? b : c ? d : e` bedeutet `a ? b : (c ? d : e)`.
+Ein vollstaendiges Beispiel steht in `examples/ternary-operator.pseudo2`.
+
 Die aktuelle Sprachversion wird ausschliesslich in
 `packages/language/src/version.ts` festgelegt. Der Wert wird in der VS-Code-Statusleiste
 bei aktiven Pseudo2-Dateien sowie in den Kopfzeilen des JavaScript-Runners,

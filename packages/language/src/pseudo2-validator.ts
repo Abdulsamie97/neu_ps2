@@ -20,6 +20,7 @@ import type {
   BracedBlock,
   IndentedBlock,
   IfStatement,
+  ConditionalExpr,
   WhileLoop,
   ForLoop,
   DoWhileLoop,
@@ -95,6 +96,7 @@ import {
   isAddition,
   isMultiplication,
   isGrouping,
+  isConditionalExpr,
   isExponentiation,
   isNot,//,
   isIntLiteral,
@@ -212,6 +214,7 @@ export function registerValidationChecks(services: Pseudo2Services) {
     IndentedBlock: validator.checkIndentedBlock,
 
     IfStatement: validator.checkIfStatement,
+    ConditionalExpr: validator.checkConditionalExpr,
     WhileLoop: validator.checkWhileLoop,
     ForLoop: validator.checkForLoop,
     DoWhileLoop: validator.checkDoWhileLoop,
@@ -272,6 +275,49 @@ export function registerValidationChecks(services: Pseudo2Services) {
 export class Pseudo2Validator {
   /** Berechnet Pseudo2-Typen für Ausdrücke, Referenzen und Typangaben. */
   private readonly types = new Pseudo2TypeComputer();
+
+  /**
+   * Erkennt Teilausdruecke in verschiedenen Abschnitten desselben ?:.
+   * Bedingung und gewaehlter Zweig sind sequenziert; die Alternativen schliessen
+   * sich gegenseitig aus. Ihre Variablenzugriffe sind daher keine unsequenzierten
+   * Mehrfachzugriffe eines C-Ausdrucks.
+   * @param first Erstes AST-Element.
+   * @param second Zweites AST-Element.
+   * @returns Ob ?: die beiden Auswertungen eindeutig voneinander trennt.
+   */
+  private separatedByConditional(first: AstNode, second: AstNode): boolean {
+    for (let parent = first.$container; parent; parent = parent.$container) {
+      if (!isConditionalExpr(parent)) continue;
+      const parts = [parent.condition, parent.thenExpr, parent.elseExpr];
+      const left = parts.findIndex(part => this.exprContainsNode(part, first));
+      const right = parts.findIndex(part => this.exprContainsNode(part, second));
+      if (left >= 0 && right >= 0 && left !== right) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Prueft die boolesche Bedingung und die Typvertraeglichkeit beider Alternativen.
+   * Nullreferenzen und leere Arrays duerfen ihren konkreten Typ vom anderen Zweig
+   * uebernehmen; unbekannte Typen erzeugen keine zusaetzlichen Folgediagnosen.
+   * @param node Zu pruefender bedingter Ausdruck.
+   * @param accept Empfaenger fuer die am betroffenen Teilausdruck markierten Fehler.
+   */
+  checkConditionalExpr(node: ConditionalExpr, accept: ValidationAcceptor): void {
+    const condition = this.types.typeFor(node.condition);
+    if (!condition.isUnknown() && !condition.isSameAs(TYPE_BOOL)) {
+      accept('error', `Die Bedingung von ?: muss bool sein, ist aber '${condition.asString()}'.`, {
+        node, property: 'condition', code: INCOMPATIBLE_TYPES
+      });
+    }
+    const left = this.types.typeFor(node.thenExpr);
+    const right = this.types.typeFor(node.elseExpr);
+    if (!left.isUnknown() && !right.isUnknown() && !left.isSameAsIgnoringUnknown(right)) {
+      accept('error', `Die Zweige von ?: muessen typvertraeglich sein: '${left.asString()}' und '${right.asString()}'.`, {
+        node, property: 'elseExpr', code: INCOMPATIBLE_TYPES
+      });
+    }
+  }
 
   /**
    * Meldet Anweisungen, die in einem Block nach einem direkten `return` stehen.
@@ -942,7 +988,7 @@ export class Pseudo2Validator {
     }
     const references = [root, ...AstUtils.streamAllContents(root)]
       .filter(isVarRef)
-      .filter(reference => reference.ref?.ref === target.ref?.ref);
+      .filter(reference => reference.ref?.ref === target.ref?.ref && !this.separatedByConditional(node, reference));
     if (references.length > 1) {
       accept('error', `Variable '${target.ref.ref.name}' darf im selben Ausdruck nicht zusaetzlich zu ${node.op} gelesen oder veraendert werden.`, {
         node, code: INCOMPATIBLE_TYPES
@@ -953,6 +999,7 @@ export class Pseudo2Validator {
       : [root, ...AstUtils.streamAllContents(root)].find(candidate => {
           if (!(isFunctionCall(candidate) || isMethSelection(candidate) || isNewExpr(candidate)) ||
               (candidate.$cstNode?.offset ?? Number.POSITIVE_INFINITY) >= beforeUpdate) return false;
+          if (this.separatedByConditional(node, candidate)) return false;
           for (let parent: AstNode | undefined = node.$container; parent; parent = parent.$container) {
             if (parent === candidate) return false;
           }
@@ -1597,6 +1644,13 @@ export class Pseudo2Validator {
         }
 
         return TYPE_UNKNOWN;
+      }
+
+      if (isConditionalExpr(current)) {
+        if (this.exprContainsNode(current.condition, ref)) return TYPE_BOOL;
+        const other = this.exprContainsNode(current.thenExpr, ref) ? current.elseExpr : current.thenExpr;
+        const type = this.types.typeFor(other);
+        if (!type.isUnknown()) return type;
       }
 
       // bool-Kontext

@@ -13,7 +13,7 @@ import './pseudo2'
 
 /** Einstiegspunkt fuer VeriFast-Ausdruecke innerhalb von Annotationen. */
 VerificationExpression returns Expr:
-  VerificationOr
+  VerificationOr ({ConditionalExpr.condition=current} '?' thenExpr=VerificationExpression ':' elseExpr=VerificationExpression)?
 ;
 
 /** Liest ODER-Verknuepfungen aus VeriFast-Spezifikationen. */

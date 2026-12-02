@@ -41,6 +41,7 @@ import {
   isForLoop,
   isFunctionCall,
   isGrouping,
+  isConditionalExpr,
   isIfStatement,
   isIndexSelection,
   isIndentedBlock,
@@ -77,6 +78,7 @@ import {
  * @returns Kompakte Pseudo2-Repräsentation des Ausdrucks.
  */
 export function printExpr(expr: Expr): string {
+  if (isConditionalExpr(expr)) return `(${printExpr(expr.condition)} ? ${printExpr(expr.thenExpr)} : ${printExpr(expr.elseExpr)})`;
   if (isIntLiteral(expr)) return String(expr.value);
   if (isBoolLiteral(expr)) return String(expr.value);
   if (isStringLiteral(expr)) return JSON.stringify(expr.value);

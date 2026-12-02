@@ -1,0 +1,21 @@
+// ?: wertet nur den durch die boolesche Bedingung ausgewaehlten Zweig aus.
+var a = 5
+var b = 7
+var maximum = a > b ? a : b
+print maximum
+print maximum == 7 ? "richtig" : "falsch"
+
+var values = true ? [1, 2] : [3, 4, 5]
+print values[2]
+
+struct Edge
+    num v
+    Edge next
+var first = true ? new Edge : null as Edge
+first.v = 9
+print first.v
+
+var count = 0
+var chosen = false ? count++ : 42
+print chosen
+print count

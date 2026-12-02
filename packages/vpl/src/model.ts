@@ -34,7 +34,7 @@ export type StructuralOperation = typeof STRUCTURAL_OPERATIONS[number];
 /** Im Pseudo2-Programm erlaubte Operatoren, ohne Spezifikationssyntax. */
 export const STRUCTURAL_OPERATORS = [
   '=', '+=', '-=', '*=', '/=', '++', '--', '||', '&&', '==', '!=',
-  '<', '<=', '>', '>=', '+', '-', '*', '/', '%', 'mod', '^', '!'
+  '<', '<=', '>', '>=', '+', '-', '*', '/', '%', 'mod', '^', '!', '?:'
 ] as const;
 export type StructuralOperator = typeof STRUCTURAL_OPERATORS[number];
 

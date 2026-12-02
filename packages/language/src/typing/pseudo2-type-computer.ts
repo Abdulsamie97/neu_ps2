@@ -35,6 +35,7 @@ import { canonicalSpecPredicateKind } from '../spec-predicates.js';
 
 import {
   isOr,
+  isConditionalExpr,
   isAnd,
   isEquality,
   isComparison,
@@ -197,6 +198,15 @@ export class Pseudo2TypeComputer {
 
     if (ctx.hasExp(e)) return TYPE_UNKNOWN; // cycle protection
     ctx.addExp(e);
+
+    if (isConditionalExpr(e)) {
+      const left = this.typeFor(e.thenExpr, ctx.copy());
+      const right = this.typeFor(e.elseExpr, ctx.copy());
+      if (left.isUnknown()) return right;
+      if (right.isUnknown()) return left;
+      if (!left.isSameAsIgnoringUnknown(right)) return TYPE_UNKNOWN;
+      return left.name ? left : right;
+    }
 
     // ---- boolean operators ----
     if (isOr(e)) return (e.right?.length ?? 0) === 0 ? this.typeFor(e.left, ctx) : TYPE_BOOL;

@@ -8,7 +8,7 @@ import { AstUtils, type AstNode } from 'langium';
 import {
   isAddition, isAnd, isArrayLiteral, isArrayType, isAssignment, isAttSelection, isBlock,
   isBoolLiteral, isBoolType, isComparison, isDoWhileLoop, isEquality, isExponentiation,
-  isForLoop, isFunctionCall, isFunctionDeclaration, isGrouping, isIfStatement, isIndexSelection,
+  isForLoop, isFunctionCall, isFunctionDeclaration, isGrouping, isIfStatement, isIndexSelection, isConditionalExpr,
   isLoopAnnotation, isMethSelection, isMultiplication, isNeg, isNewExpr, isNot, isNumType, isOr,
   isPostfixUpdate, isPrefixUpdate, isPrintCommand, isReturnStmt, isStringType, isStructAttDeclaration,
   isStructDeclaration, isStructType, isThrowCommand, isVarDecl, isVarRef, isVerificationAnnotation,
@@ -266,6 +266,7 @@ function recordOccurrences(node: AstNode, body: Occurrences): void {
   }
 
   if (isAssignment(node)) recordFirst(body.operators, node.operator, node);
+  if (isConditionalExpr(node)) recordFirst(body.operators, '?:', node);
   if (isPrefixUpdate(node) || isPostfixUpdate(node)) recordFirst(body.operators, node.op, node);
   if (isOr(node) && node.right.length > 0) recordFirst(body.operators, '||', node);
   if (isOperatorChain(node)) {

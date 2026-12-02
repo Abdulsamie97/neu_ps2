@@ -8,7 +8,7 @@ import type { LangiumParser } from 'langium';
 import {
   isAddition, isAnd, isAttSelection, isBoolLiteral, isComparison, isEquality, isExponentiation,
   isGrouping, isIndexSelection, isIntLiteral, isMultiplication, isNeg, isNot, isNullLiteral,
-  isOr, isStringLiteral, isVarRef, type Expr
+  isOr, isStringLiteral, isVarRef, isConditionalExpr, type Expr
 } from '../generated/ast.js';
 
 export const MAX_DEBUG_EXPRESSION_LENGTH = 200;
@@ -23,10 +23,17 @@ export type DebugExpression =
   | { kind: 'field'; receiver: DebugExpression; name: string }
   | { kind: 'index'; receiver: DebugExpression; index: DebugExpression }
   | { kind: 'unary'; op: '!' | '-'; value: DebugExpression }
+  | { kind: 'conditional'; condition: DebugExpression; thenExpr: DebugExpression; elseExpr: DebugExpression }
   | { kind: 'binary'; op: BinaryOperator; left: DebugExpression; right: DebugExpression };
 
 /** Erhaelt Gruppierung und Praezedenz des Sprach-AST und laesst nur lesende Knoten zu. */
 function compile(expr: Expr): DebugExpression | undefined {
+  if (isConditionalExpr(expr)) {
+    const condition = compile(expr.condition);
+    const thenExpr = compile(expr.thenExpr);
+    const elseExpr = compile(expr.elseExpr);
+    return condition && thenExpr && elseExpr && { kind: 'conditional', condition, thenExpr, elseExpr };
+  }
   if (isGrouping(expr)) return compile(expr.value);
   if (isBoolLiteral(expr)) return { kind: 'literal', value: expr.value === 'true' };
   if (isNullLiteral(expr)) return { kind: 'literal', value: null };
@@ -98,6 +105,7 @@ export function parseDebugExpression(source: string, parser: Pick<LangiumParser,
 
 /** Erkennt Bedingungen, deren oberster Ausdruck nicht schon sicher einen anderen Typ liefert. */
 export function canBeDebugBoolean(expression: DebugExpression): boolean {
+  if (expression.kind === 'conditional') return canBeDebugBoolean(expression.thenExpr) && canBeDebugBoolean(expression.elseExpr);
   if (expression.kind === 'literal') return typeof expression.value === 'boolean';
   if (expression.kind === 'unary') return expression.op === '!';
   if (expression.kind === 'binary') return booleanOperators.some(op => op === expression.op);
@@ -114,6 +122,7 @@ export function collectDebugNames(expression: DebugExpression): Set<string> {
       case 'index': visit(node.receiver); visit(node.index); break;
       case 'unary': visit(node.value); break;
       case 'binary': visit(node.left); visit(node.right); break;
+      case 'conditional': visit(node.condition); visit(node.thenExpr); visit(node.elseExpr); break;
     }
   };
   visit(expression);
@@ -213,6 +222,7 @@ function evaluateDebugExpression(expression, locals, globals, fieldNames, bindin
       case 'field': return readField(read(node.receiver), node.name);
       case 'index': return readIndex(node);
       case 'binary': return readBinary(node);
+      case 'conditional': return requireDebugBoolean(read(node.condition)) ? read(node.thenExpr) : read(node.elseExpr);
       case 'unary':
         var value = read(node.value);
         if (node.op === '!') return !requireDebugBoolean(value);

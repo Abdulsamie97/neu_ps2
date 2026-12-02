@@ -35,6 +35,7 @@ import {
   isFunctionCall,
   isFunctionDeclaration,
   isGrouping,
+  isConditionalExpr,
   isIfStatement,
   isIndexSelection,
   isIntLiteral,
@@ -365,6 +366,9 @@ function printType(type: TypeRef): string {
  * @returns Kanonische Ausdrucksdarstellung.
  */
 function printExpr(expr: Expr): string {
+  if (isConditionalExpr(expr)) {
+    return `(${printExpr(expr.condition)} ? ${printExpr(expr.thenExpr)} : ${printExpr(expr.elseExpr)})`;
+  }
   if (isOr(expr)) {
     return printBinaryChain(expr.left, expr.right, expr.right.map(() => '||'));
   }

@@ -38,6 +38,14 @@ function assignment(tests, structuralChecks, maxGrade = 100) {
 
 const alwaysPasses = { name: 'Ausgabe', harness: 'print 1', expectedOutput: '1', points: 70 };
 
+test('Ternaerer Operator ist konfigurierbar und wird im validierten AST erkannt', async () => {
+  const source = 'func choose(flag)\n    return flag ? 1 : 2';
+  const checks = [{ name: 'Ohne Auswahloperator', points: 30, scopes: [{ in: 'choose', forbiddenOperators: ['?:'] }] }];
+  const { stdout } = await evaluate(source, assignment([alwaysPasses], checks));
+  assert.match(stdout, /\?:/);
+  assert.match(stdout, /^Grade :=>>70$/m);
+});
+
 test('Musterloesung besteht Aufbau, Nutzung und alle DEQ-Verhaltenstests', async () => {
   const { stdout } = await evaluate(reference, example);
   assert.match(stdout, /5\/5 Tests bestanden/);

@@ -49,6 +49,7 @@ import {
   isBoolLiteral,
   isBracedBlock,
   isComparison,
+  isConditionalExpr,
   isDoWhileLoop,
   isEquality,
   isExponentiation,
@@ -87,6 +88,7 @@ import {
   isWhileLoop
 } from '../../generated/ast.js';
 import { C_RUNTIME_CONTRACTS } from './runtime/c-runtime-contracts.js';
+import { eagerExpressionNodes } from '../expression-evaluation.js';
 import { C_RUNTIME_IMPLEMENTATION } from './runtime/c-runtime-implementation.js';
 import { generateCUpdateHelpers } from './c-update-helpers.js';
 import { sourceMapped, stripSourceMapMarkers, type GeneratedCProgram } from './c-source-map.js';
@@ -2264,7 +2266,7 @@ function generateParameterPrelude(fn: FunctionDeclaration, context: Pseudo2Gener
  * @returns Vollständige C-Parameterdeklarationen.
  */
 function collectMethodCParams(fn: FunctionDeclaration, context: Pseudo2GeneratorContext): string[] {
-  return [`Ps2Value* ${METHOD_THIS_NAME}`, ...collectCParams(fn, context)];
+  return [`Ps2Value* ${METHOD_THIS_NAME}`, ...(fn.params.length ? collectCParams(fn, context) : [])];
 }
 
 /**
@@ -2362,7 +2364,7 @@ function materializeNestedHeapCreations(
   const expressionTemps = new Map(state.expressionTemps ?? []);
   const prelude: string[] = [];
   const rootHeap = unwrapSingletonSpecExpr(expr);
-  const nodes = [expr, ...AstUtils.streamAllContents(expr)]
+  const nodes = eagerExpressionNodes(expr)
     .filter((node): node is Expr => isArrayLiteral(node) || isNewExpr(node))
     .reverse();
 
@@ -2758,7 +2760,7 @@ function materializeHeapReads(
   indent: string,
   state: CGeneratorState
 ): { prelude: string[]; value: string } {
-  const reads = [expr, ...AstUtils.streamAllContents(expr)]
+  const reads = eagerExpressionNodes(expr)
     .filter((node): node is Expr => isVarRef(node) && node.index !== undefined || isAttSelection(node) || isIndexSelection(node));
   const expressionTemps = new Map<AstNode, string>(state.expressionTemps ?? []);
   const prelude: string[] = [];
@@ -2789,8 +2791,10 @@ function materializeRuntimeUpdates(
 ): { prelude: string[]; state: CGeneratorState } {
   const expressionTemps = new Map<AstNode, string>(state.expressionTemps ?? []);
   const prelude: string[] = [];
-  for (const node of [expr, ...AstUtils.streamAllContents(expr)]) {
-    if (!isPrefixUpdate(node) && !isPostfixUpdate(node)) continue;
+  for (const node of eagerExpressionNodes(expr)) {
+    const conditionalUpdate = isConditionalExpr(node)
+      && AstUtils.streamAllContents(node).some(part => isPrefixUpdate(part) || isPostfixUpdate(part));
+    if (!conditionalUpdate && !isPrefixUpdate(node) && !isPostfixUpdate(node)) continue;
     const name = context.getAnonymousVarName('__update');
     prelude.push(`${indent}Ps2Value* ${name} = ${genExpr(node, context, { ...state, expressionTemps })};`);
     expressionTemps.set(node, name);
@@ -3048,6 +3052,9 @@ function generateVerificationStatement(
 function genExpr(expr: Expr, context: Pseudo2GeneratorContext, state = DEFAULT_STATE): string {
   const materialized = state.expressionTemps?.get(expr);
   if (materialized) return materialized;
+  if (isConditionalExpr(expr)) {
+    return `(ps2_truthy(${genExpr(expr.condition, context, state)}) ? ${genExpr(expr.thenExpr, context, state)} : ${genExpr(expr.elseExpr, context, state)})`;
+  }
   if (isIntLiteral(expr)) return `ps2_int(${expr.value})`;
   if (isSpecConstantExpr(expr)) return `ps2_int(${expr.value})`;
   if (isBoolLiteral(expr)) return `ps2_bool(${expr.value === 'true' ? 1 : 0})`;
@@ -3132,6 +3139,13 @@ function genExpr(expr: Expr, context: Pseudo2GeneratorContext, state = DEFAULT_S
  * @throws Error bei einem in Annotationen nicht unterstützten Ausdruck.
  */
 function genSpecExpr(expr: Expr, context: Pseudo2GeneratorContext, state = DEFAULT_STATE): string {
+  if (isConditionalExpr(expr)) {
+    const integer = genNaturalIntegerSpec(expr, context, state);
+    if (integer) return integer.expression;
+    const condition = genSpecExpr(expr.condition, context, state);
+    const test = isSpecRuntimeValue(expr.condition) ? genSpecTruthiness(condition) : condition;
+    return `(${test} ? ${genSpecExpr(expr.thenExpr, context, state)} : ${genSpecExpr(expr.elseExpr, context, state)})`;
+  }
   if (isStringLiteral(expr)) return expr.value;
   if (isIntLiteral(expr)) return String(expr.value);
   if (isSpecConstantExpr(expr)) return expr.value;
@@ -3333,6 +3347,17 @@ function genNaturalIntegerSpec(
   state: CGeneratorState
 ): NaturalIntegerSpec | undefined {
   const unwrapped = unwrapSingletonSpecExpr(expr);
+  if (isConditionalExpr(unwrapped)) {
+    const left = genNaturalIntegerSpec(unwrapped.thenExpr, context, state);
+    const right = genNaturalIntegerSpec(unwrapped.elseExpr, context, state);
+    if (!left || !right) return undefined;
+    const condition = genSpecExpr(unwrapped.condition, context, state);
+    const test = isSpecRuntimeValue(unwrapped.condition) ? genSpecTruthiness(condition) : condition;
+    return {
+      expression: `(${test} ? ${left.expression} : ${right.expression})`,
+      guards: [`(${test} ? (${left.guards.join(' && ') || 'true'}) : (${right.guards.join(' && ') || 'true'}))`]
+    };
+  }
   if (isIntLiteral(unwrapped)) {
     return { expression: String(unwrapped.value), guards: [] };
   }

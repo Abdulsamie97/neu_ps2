@@ -177,6 +177,25 @@ try {
       await collapseResult.click();
       assert.equal(await resultPane.isVisible(), false);
     };
+    phase = 'conditional operator';
+    await edit(`var count = 0
+func next()
+    count += 1
+    return 7
+func forbidden()
+    throw "Ungewaehlter Zweig wurde ausgefuehrt"
+    return 0
+var chosen = true ? next() : forbidden()
+print chosen
+print count`);
+    await run.click();
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.trim() === '7\n1', variant === 'standalone' ? '#result-content' : '#exespan');
+    await page.locator('[data-editor-action=debug]').click();
+    await page.locator('#debug-start').click();
+    await page.locator('#debug-continue:enabled').waitFor();
+    await page.locator('#debug-continue').click();
+    await page.locator('#debug-stop:disabled').waitFor();
+    await edit(project.files['main.pseudo2']);
     phase = 'toolbar actions';
     // Jede Programmaktion muss auch bei zugeklappter Ausgabe eine sichtbare Rueckmeldung geben.
     if (variant === 'standalone') {

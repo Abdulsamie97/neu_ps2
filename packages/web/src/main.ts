@@ -311,7 +311,7 @@ const startEditor = async () => {
             const wasDebugging = debugPreparing || !!debugSession;
             cancelDebugSession();
             if (editor && breakpointDecorations.size) syncBreakpoints(editor);
-            if (wasDebugging) setTextContent('#debug-status', 'Quelltext geaendert. Debug-Lauf beendet.');
+            if (wasDebugging) setTextContent('#debug-status', 'Quelltext geändert. Debug-Lauf beendet.');
             scheduleVariableDefinitions();
         });
         scheduleVariableDefinitions();
@@ -494,7 +494,7 @@ const updateExecution = async () => {
         const definitions = collectVariableDefinitions(program, context);
         const fieldNames = collectStructFieldNames(program, context);
         const values = new Map<string, VariableValue>();
-        renderVariables(definitions, values, 'Programm wird ausgefuehrt ...');
+        renderVariables(definitions, values, 'Programm wird ausgeführt ...');
         let running = true;
         let refreshPending = false;
         const result = await executeObservedJavaScript(generateProgram(program, context), fieldNames, variable => {
@@ -505,7 +505,7 @@ const updateExecution = async () => {
                 requestAnimationFrame(() => {
                     refreshPending = false;
                     if (running && revision === variableRevision) {
-                        renderVariables(definitions, values, 'Programm wird ausgefuehrt ...');
+                        renderVariables(definitions, values, 'Programm wird ausgeführt ...');
                     }
                 });
             }
@@ -513,7 +513,7 @@ const updateExecution = async () => {
         running = false;
         if (revision !== variableRevision || currentCode !== getCurrentCode()) return;
         for (const variable of result.variables) values.set(variable.id, variable);
-        renderVariables(definitions, values, result.error ? 'Nicht erreicht.' : 'Nicht ausgefuehrt.');
+        renderVariables(definitions, values, result.error ? 'Nicht erreicht.' : 'Nicht ausgeführt.');
         const output = result.output.length > 0 ? result.output.join('') : '(no output)';
         const runtimeError = result.error
             ? `${output.endsWith('\n') ? '' : '\n'}Runtime error:\n${result.error}`
@@ -629,7 +629,7 @@ const startDebugExecution = async () => {
                     : step.reason === 'error' ? 'Laufzeitfehler'
                     : step.reason === 'entry' ? 'Start'
                     : step.reason === 'pause' ? 'Pause'
-                    : step.reason === 'over' ? 'Darueber'
+                    : step.reason === 'over' ? 'Darüber'
                     : step.reason === 'out' ? 'Heraus' : 'Hinein';
                 setTextContent('#debug-status', `${programSource.label(step.line)} (${reason})${step.conditionError ? `: ${step.conditionError}` : ''}`);
                 const programOutput = output.join('') || '(no output)';
@@ -646,7 +646,7 @@ const startDebugExecution = async () => {
         debugSession = session;
         debugWatches?.setContext(session);
         debugPreparing = false;
-        setTextContent('#debug-status', 'Programm laeuft ...');
+        setTextContent('#debug-status', 'Programm läuft ...');
         updateDebugControls();
 
         const execution = await session.completion;
@@ -658,14 +658,14 @@ const startDebugExecution = async () => {
         debugPauseRequested = false;
         debugWatches?.setContext();
         setDebugLine(undefined);
-        const stopped = !failed && execution.error === 'Ausfuehrung gestoppt.';
+        const stopped = !failed && execution.error === 'Ausführung gestoppt.';
         setTextContent('#debug-status', stopped ? 'Debug-Lauf gestoppt.'
             : execution.error ? 'Laufzeitfehler.' : 'Debug-Lauf abgeschlossen.');
         const finalOutput = execution.output.join('') || '(no output)';
         setTextContent('#exespan', stopped ? finalOutput
             : execution.error ? `${finalOutput}\nRuntime error:\n${execution.error}` : finalOutput);
         renderVariables(definitions, new Map(execution.variables.map(value => [value.id, value])),
-            execution.error ? 'Nicht erreicht.' : 'Nicht ausgefuehrt.');
+            execution.error ? 'Nicht erreicht.' : 'Nicht ausgeführt.');
     } catch (error) {
         if (epoch === debugEpoch) {
             setTextContent('#debug-status', 'Debug-Lauf fehlgeschlagen.');
@@ -685,8 +685,8 @@ function resumeDebug(mode: 'continue' | 'step' | 'over' | 'out'): void {
     debugPaused = undefined;
     debugWatches?.setContext(debugSession);
     setDebugLine(undefined);
-    setTextContent('#variable-list', 'Programm laeuft ...');
-    setTextContent('#debug-status', 'Programm laeuft ...');
+    setTextContent('#variable-list', 'Programm läuft ...');
+    setTextContent('#debug-status', 'Programm läuft ...');
     updateDebugControls();
     debugSession.resume(mode);
 }
@@ -1293,7 +1293,7 @@ function installWorkspaceEditor(editor: monaco.editor.IStandaloneCodeEditor): ()
             cancelDebugSession();
             programSource = webWorkspace.compile();
             renderVariables([]);
-            setTextContent('#exespan', 'Noch nicht ausgefuehrt.');
+            setTextContent('#exespan', 'Noch nicht ausgeführt.');
             setTextContent('#generatedspan', '');
             setTextContent('#codespan', '');
             setTextContent('#summaryspan', '');
@@ -1369,7 +1369,7 @@ function scheduleVariableDefinitions(): void {
             if (revision !== variableRevision || source !== getCurrentCode()) return;
             if (program) renderVariables(collectVariableDefinitions(program));
         } catch {
-            setTextContent('#variable-list', 'Variablen koennen erst nach gueltiger Syntax angezeigt werden.');
+            setTextContent('#variable-list', 'Variablen können erst nach gültiger Syntax angezeigt werden.');
         }
     }, 350);
 }
@@ -1378,7 +1378,7 @@ function scheduleVariableDefinitions(): void {
 function renderVariables(
     definitions: VariableDefinition[],
     values: Map<string, VariableValue> = new Map(),
-    pending = 'Noch nicht ausgefuehrt.'
+    pending = 'Noch nicht ausgeführt.'
 ): void {
     const list = document.querySelector<HTMLElement>('#variable-list');
     if (!list) return;
@@ -1410,7 +1410,7 @@ function renderVariables(
             location.className = 'variable-location';
             location.textContent = `${definition.scope}, definiert ${programSource.label(definition.line)}`
                 + (observed && observed.changedLine !== definition.line ? `, zuletzt gesetzt ${programSource.label(observed.changedLine)}` : '')
-                + (observed && !global && pending !== 'Programm wird ausgefuehrt ...' ? ' (letzter Wert)' : '');
+                + (observed && !global && pending !== 'Programm wird ausgeführt ...' ? ' (letzter Wert)' : '');
             location.title = 'Zur Deklaration springen';
             location.addEventListener('click', () => focusPseudo2SourceLine(definition.line));
             row.append(label, value, location);

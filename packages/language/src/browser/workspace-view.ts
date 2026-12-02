@@ -94,11 +94,11 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
   root.append(rootToggle, actions);
   const tree = document.createElement('ul'); tree.className = 'project-tree'; tree.setAttribute('aria-label', 'Projektdateien');
   const status = document.createElement('div'); status.className = 'project-status'; status.setAttribute('role', 'status');
-  const tabs = document.createElement('div'); tabs.className = 'project-tabs'; tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', 'Geoeffnete Dateien');
+  const tabs = document.createElement('div'); tabs.className = 'project-tabs'; tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', 'Ge\u00f6ffnete Dateien');
   const empty = document.createElement('div'); empty.className = 'project-empty'; empty.hidden = true;
-  const emptyTitle = document.createElement('p'); emptyTitle.textContent = 'Keine Datei geoeffnet';
+  const emptyTitle = document.createElement('p'); emptyTitle.textContent = 'Keine Datei ge\u00f6ffnet';
   const emptyNew = document.createElement('button'); emptyNew.textContent = 'Neue Datei...'; emptyNew.onclick = () => create(false);
-  const emptyOpen = document.createElement('button'); emptyOpen.textContent = 'Dateien oeffnen...'; emptyOpen.onclick = () => fileInput.click();
+  const emptyOpen = document.createElement('button'); emptyOpen.textContent = 'Dateien \u00f6ffnen...'; emptyOpen.onclick = () => fileInput.click();
   empty.append(emptyTitle, emptyNew, emptyOpen); content.append(empty);
   content.prepend(tabs); explorer.append(heading, root, tree, status);
   host.classList.add('project-editor-shell'); host.append(activity, explorer, content);
@@ -236,7 +236,7 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
       form.onsubmit = event => {
         event.preventDefault(); if (disposed) return;
         try {
-          if (snapshot !== workspace.compile()) throw new Error('Der Workspace wurde inzwischen geaendert. Bitte den Dialog erneut oeffnen.');
+          if (snapshot !== workspace.compile()) throw new Error('Der Workspace wurde inzwischen ge\u00e4ndert. Bitte den Dialog erneut \u00f6ffnen.');
           const name = input.value.trim();
           if (!name) throw new Error('Bitte einen Dateinamen eingeben.');
           workspace.renameFile(path, name.endsWith('.pseudo2') ? name : `${name}.pseudo2`);
@@ -250,17 +250,17 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
   function deleteFileDialog(path: string): void {
     closeMenu();
     const snapshot = workspace.compile();
-    menus.dialog('Datei loeschen', (body, close) => {
+    menus.dialog('Datei l\u00f6schen', (body, close) => {
       const message = document.createElement('p');
-      message.textContent = `Datei ${path} aus dem Workspace loeschen? Ihr Inhalt wird entfernt. Lokale Originaldateien bleiben unveraendert.`;
+      message.textContent = `Datei ${path} aus dem Workspace l\u00f6schen? Ihr Inhalt wird entfernt. Lokale Originaldateien bleiben unver\u00e4ndert.`;
       const form = document.createElement('form');
       const error = document.createElement('p'); error.setAttribute('role', 'alert');
-      const submit = document.createElement('button'); submit.type = 'submit'; submit.textContent = 'Loeschen'; submit.className = 'project-danger';
+      const submit = document.createElement('button'); submit.type = 'submit'; submit.textContent = 'L\u00f6schen'; submit.className = 'project-danger';
       form.append(error, submit); body.append(message, form);
       form.onsubmit = event => {
         event.preventDefault(); if (disposed) return;
         try {
-          if (snapshot !== workspace.compile()) throw new Error('Der Workspace wurde inzwischen geaendert. Bitte den Dialog erneut oeffnen.');
+          if (snapshot !== workspace.compile()) throw new Error('Der Workspace wurde inzwischen ge\u00e4ndert. Bitte den Dialog erneut \u00f6ffnen.');
           const paths = [...openFiles], index = paths.indexOf(path);
           const next = path === workspace.activeFile && index !== -1 ? paths[index + 1] ?? paths[index - 1] : undefined;
           workspace.deleteFile(path, next); status.textContent = ''; close();
@@ -308,20 +308,20 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
       const request = ++importRequest;
       try {
         const selected = [...input.files ?? []].filter(file => project || file.name.endsWith('.pseudo2'));
-        if (!selected.length) throw new Error('Keine Pseudo2-Dateien ausgewaehlt.');
+        if (!selected.length) throw new Error('Keine Pseudo2-Dateien ausgew\u00e4hlt.');
         if (project) {
           // JSON-Escapes vergroessern Quelldaten bis zum Sechsfachen; Pfade kommen hinzu.
           // Die eigentlichen Datei- und Projektgrenzen prueft parseWorkspace nach dem Lesen.
-          if (selected[0].size > WORKSPACE_LIMITS.totalBytes * 8) throw new Error('Workspace-JSON-Datei zu gross.');
+          if (selected[0].size > WORKSPACE_LIMITS.totalBytes * 8) throw new Error('Workspace-JSON-Datei zu gro\u00df.');
           const value: unknown = JSON.parse(await selected[0].text());
           if (disposed || request !== importRequest) return;
           const next = parseWorkspace(value);
-          if (!window.confirm('Aktuellen Workspace ersetzen? Ungespeicherte Aenderungen vorher als Workspace speichern.')) return;
+          if (!window.confirm('Aktuellen Workspace ersetzen? Ungespeicherte \u00c4nderungen vorher als Workspace speichern.')) return;
           workspace.replace(next);
           if (next.activeFile) openFile(next.activeFile);
         } else {
           if (selected.length > WORKSPACE_LIMITS.files || selected.some(file => file.size > WORKSPACE_LIMITS.fileBytes)
-            || selected.reduce((sum, file) => sum + file.size, 0) > WORKSPACE_LIMITS.totalBytes) throw new Error('Import zu gross (max. 200 Dateien, 2 MB je Datei, 10 MB insgesamt).');
+            || selected.reduce((sum, file) => sum + file.size, 0) > WORKSPACE_LIMITS.totalBytes) throw new Error('Import zu gro\u00df (max. 200 Dateien, 2 MB je Datei, 10 MB insgesamt).');
           const imported: Record<string, string> = Object.create(null);
           for (const file of selected) {
             const path = directory ? file.webkitRelativePath.split('/').slice(1).join('/') : file.name;
@@ -332,7 +332,7 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
           if (directory) {
             const entryFile = Object.hasOwn(imported, 'main.pseudo2') ? 'main.pseudo2' : Object.keys(imported).sort()[0];
             const next = parseWorkspace({ format: 'pseudo2-workspace', version: 1, files: imported, folders: [], activeFile: entryFile, entryFile });
-            if (!window.confirm('Aktuellen Workspace durch den ausgewaehlten Ordner ersetzen? Ungespeicherte Aenderungen vorher als Workspace speichern.')) return;
+            if (!window.confirm('Aktuellen Workspace durch den ausgew\u00e4hlten Ordner ersetzen? Ungespeicherte \u00c4nderungen vorher als Workspace speichern.')) return;
             workspace.replace(next);
             openFile(next.activeFile);
           } else workspace.importFiles(imported);
@@ -358,7 +358,7 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
     menuReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
     selectedFolder = folder;
     const popup = document.createElement('div'); popup.className = 'project-menu'; popup.setAttribute('role', 'menu');
-    popup.setAttribute('aria-label', path ? `Aktionen fuer ${path}` : 'Workspace-Aktionen');
+    popup.setAttribute('aria-label', path ? `Aktionen f\u00fcr ${path}` : 'Workspace-Aktionen');
     const command = (label: string, name: IconName, callback: () => void) => {
       const button = document.createElement('button'); button.type = 'button'; button.setAttribute('role', 'menuitem');
       button.append(icon(name), document.createTextNode(label)); button.onclick = () => { closeMenu(); callback(); }; popup.append(button);
@@ -367,26 +367,26 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
     const fileActions = (file: string) => {
       command('Verschieben...', 'folder', () => moveFileDialog(file));
       command('Umbenennen...', 'edit', () => renameFileDialog(file));
-      command('Loeschen...', 'trash', () => deleteFileDialog(file));
+      command('L\u00f6schen...', 'trash', () => deleteFileDialog(file));
     };
     if (tab && path) {
-      command('Editor schliessen', 'close', () => closeFile(path));
-      command('Andere Editoren schliessen', 'close', () => closeFiles(path));
-      command('Alle Editoren schliessen', 'close', () => closeFiles());
+      command('Editor schlie\u00dfen', 'close', () => closeFile(path));
+      command('Andere Editoren schlie\u00dfen', 'close', () => closeFiles(path));
+      command('Alle Editoren schlie\u00dfen', 'close', () => closeFiles());
       separator(); fileActions(path);
     } else {
     command('Neue Datei...', 'newFile', () => create(false, folder));
     command('Neuer Ordner...', 'newFolder', () => create(true, folder));
     if (path && Object.hasOwn(workspace.files, path)) {
       separator();
-      command('Datei oeffnen', 'file', () => openFile(path));
-      if (openFiles.has(path)) command('Editor schliessen', 'close', () => closeFile(path));
+      command('Datei \u00f6ffnen', 'file', () => openFile(path));
+      if (openFiles.has(path)) command('Editor schlie\u00dfen', 'close', () => closeFile(path));
       fileActions(path);
     }
     separator();
-    command('Dateien oeffnen...', 'file', () => fileInput.click());
-    command('Ordner oeffnen...', 'open', () => directoryInput.click());
-    command('Workspace oeffnen...', 'folder', () => projectInput.click());
+    command('Dateien \u00f6ffnen...', 'file', () => fileInput.click());
+    command('Ordner \u00f6ffnen...', 'open', () => directoryInput.click());
+    command('Workspace \u00f6ffnen...', 'folder', () => projectInput.click());
     command('Workspace speichern', 'save', saveWorkspace);
     separator();
     command('Alle Ordner zuklappen', 'collapse', () => { workspace.folders.forEach(path => collapsed.add(path)); render(); });
@@ -402,7 +402,7 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
     const rect = more.getBoundingClientRect(); openMenu(rect.right, rect.bottom, selectedFolder);
   });
   more.setAttribute('aria-haspopup', 'menu');
-  action(headerActions, 'close', 'Explorer schliessen', () => setVisible(false));
+  action(headerActions, 'close', 'Explorer schlie\u00dfen', () => setVisible(false));
   action(actions, 'newFile', 'Neue Datei', () => create(false));
   action(actions, 'newFolder', 'Neuer Ordner', () => create(true));
   action(actions, 'collapse', 'Alle Ordner zuklappen', () => { workspace.folders.forEach(path => collapsed.add(path)); render(); });
@@ -423,18 +423,18 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
     { label: 'Datei', commands: [
       { label: 'Neue Datei...', shortcut: WORKSPACE_SHORTCUTS.newFile, run: () => create(false) },
       { label: 'Neuer Ordner...', run: () => create(true) }, null,
-      { label: 'Dateien oeffnen...', shortcut: WORKSPACE_SHORTCUTS.openFiles, run: () => fileInput.click() },
-      { label: 'Ordner oeffnen...', run: () => directoryInput.click() },
-      { label: 'Workspace oeffnen...', run: () => projectInput.click() }, null,
+      { label: 'Dateien \u00f6ffnen...', shortcut: WORKSPACE_SHORTCUTS.openFiles, run: () => fileInput.click() },
+      { label: 'Ordner \u00f6ffnen...', run: () => directoryInput.click() },
+      { label: 'Workspace \u00f6ffnen...', run: () => projectInput.click() }, null,
       ...buttonCommands([['save-button', 'Datei speichern'], ['button-save', 'Datei speichern']]).map(command => ({ ...command, shortcut: WORKSPACE_SHORTCUTS.saveFile })),
       { label: 'Workspace speichern', shortcut: WORKSPACE_SHORTCUTS.saveWorkspace, run: saveWorkspace }, null,
-      { label: 'Editor schliessen', shortcut: WORKSPACE_SHORTCUTS.closeEditor, enabled: () => !!editorVisible, run: () => closeFile(workspace.activeFile) },
-      { label: 'Alle Editoren schliessen', enabled: () => openFiles.size > 0, run: () => closeFiles() }
+      { label: 'Editor schlie\u00dfen', shortcut: WORKSPACE_SHORTCUTS.closeEditor, enabled: () => !!editorVisible, run: () => closeFile(workspace.activeFile) },
+      { label: 'Alle Editoren schlie\u00dfen', enabled: () => openFiles.size > 0, run: () => closeFiles() }
     ] },
-    { label: 'Bearbeiten', commands: [edit('Rueckgaengig', 'undo', 'Strg/Cmd+Z'), edit('Wiederholen', 'redo', 'Strg+Y / Cmd+Umschalt+Z'), null,
-      edit('Ausschneiden', 'cut', 'Strg/Cmd+X'), edit('Kopieren', 'copy', 'Strg/Cmd+C'), edit('Einfuegen', 'paste', 'Strg/Cmd+V'), null,
+    { label: 'Bearbeiten', commands: [edit('R\u00fcckg\u00e4ngig', 'undo', 'Strg/Cmd+Z'), edit('Wiederholen', 'redo', 'Strg+Y / Cmd+Umschalt+Z'), null,
+      edit('Ausschneiden', 'cut', 'Strg/Cmd+X'), edit('Kopieren', 'copy', 'Strg/Cmd+C'), edit('Einf\u00fcgen', 'paste', 'Strg/Cmd+V'), null,
       edit('Zeilenkommentare umschalten', 'toggleComment', 'Strg/Cmd+/')] },
-    { label: 'Auswahl', commands: [edit('Alles auswaehlen', 'selectAll', 'Strg/Cmd+A'), edit('Aktuelle Zeile auswaehlen', 'selectLine')] },
+    { label: 'Auswahl', commands: [edit('Alles ausw\u00e4hlen', 'selectAll', 'Strg/Cmd+A'), edit('Aktuelle Zeile ausw\u00e4hlen', 'selectLine')] },
     { label: 'Ansicht', commands: [
       { label: 'Explorer', checked: () => visible, run: () => setVisible(!visible) },
       { label: 'Ergebnis', checked: () => document.querySelector('[data-pane-toggle="result"]')?.getAttribute('aria-expanded') === 'true',
@@ -465,26 +465,26 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
       form.append(input, submit); body.append(form);
       form.onsubmit = event => { event.preventDefault(); if (form.reportValidity()) { close(); options.goToLine(Number(input.value)); } };
     }) }] },
-    { label: 'Ausfuehren', commands: buttonCommands([
-      ['validate-button', 'Validieren'], ['run-button', 'Ausfuehren'], ['button-execute', 'Ausfuehren'],
+    { label: 'Ausf\u00fchren', commands: buttonCommands([
+      ['validate-button', 'Validieren'], ['run-button', 'Ausf\u00fchren'], ['button-execute', 'Ausf\u00fchren'],
       ['debug-button', 'Debuggen'], ['button-debug', 'Debuggen'], ['trace-button', 'Trace aufzeichnen'],
       ['generate-button', 'Generieren'], ['pretty-button', 'Pretty Print'],
-      ['button-run-c', 'C ausfuehren'], ['button-generate-c', 'C generieren und verifizieren'], ['button-run-verifast', 'VeriFast pruefen']
+      ['button-run-c', 'C ausf\u00fchren'], ['button-generate-c', 'C generieren und verifizieren'], ['button-run-verifast', 'VeriFast pr\u00fcfen']
     ]) },
     { label: 'Hilfe', commands: [
-      { label: 'Ueber Editor und Pseudo2', run: () => menus.dialog('Ueber Editor und Pseudo2', body => {
-        for (const text of [options.editorName, `Pseudo2 v${PSEUDO2_VERSION}`, 'Parser, Typpruefung und Validierung: Langium.',
+      { label: '\u00dcber Editor und Pseudo2', run: () => menus.dialog('\u00dcber Editor und Pseudo2', body => {
+        for (const text of [options.editorName, `Pseudo2 v${PSEUDO2_VERSION}`, 'Parser, Typpr\u00fcfung und Validierung: Langium.',
           'JavaScript-Generierung und Debugger laufen lokal im Browser. Dateien werden erst durch einen Download exportiert.',
-          'Ausgefuehrt wird die aktive Datei mit ihren benoetigten Bibliotheksdeklarationen.']) {
+          'Ausgef\u00fchrt wird die aktive Datei mit ihren ben\u00f6tigten Bibliotheksdeklarationen.']) {
           const paragraph = document.createElement('p'); paragraph.textContent = text; body.append(paragraph);
         }
       }) },
-      { label: 'Tastenkuerzel', run: () => menus.dialog('Tastenkuerzel', body => {
+      { label: 'Tastenk\u00fcrzel', run: () => menus.dialog('Tastenk\u00fcrzel', body => {
         const sections = [
           ['Dateien und Workspace', menus.shortcuts()], ['Editor', EDITOR_SHORTCUT_HELP], ['Debugger', DEBUG_SHORTCUT_HELP],
-          ['Navigation', [{ label: 'Menues bedienen', keys: 'Pfeiltasten, Enter, Escape' }, { label: 'Kontextmenue', keys: 'Rechtsklick / Umschalt+F10' },
-            { label: 'Datei umbenennen (Explorer/Reiter)', keys: 'F2' }, { label: 'Datei loeschen (Explorer)', keys: 'Entf' },
-            { label: 'Bereichsgroesse aendern (Splitter fokussiert)', keys: 'Pfeiltasten / Umschalt+Pfeiltasten / Pos1 / Ende' }]]
+          ['Navigation', [{ label: 'Men\u00fcs bedienen', keys: 'Pfeiltasten, Enter, Escape' }, { label: 'Kontextmen\u00fc', keys: 'Rechtsklick / Umschalt+F10' },
+            { label: 'Datei umbenennen (Explorer/Reiter)', keys: 'F2' }, { label: 'Datei l\u00f6schen (Explorer)', keys: 'Entf' },
+            { label: 'Bereichsgr\u00f6\u00dfe \u00e4ndern (Splitter fokussiert)', keys: 'Pfeiltasten / Umschalt+Pfeiltasten / Pos1 / Ende' }]]
         ] as const;
         for (const [label, entries] of sections) {
           const heading = document.createElement('h3'); heading.textContent = label;
@@ -549,7 +549,7 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
       button.setAttribute('aria-label', path); button.setAttribute('aria-selected', String(path === workspace.activeFile));
       button.tabIndex = path === workspace.activeFile ? 0 : -1;
       button.onclick = () => openFile(path); tab.append(button);
-      action(tab, 'close', `${path} schliessen`, () => closeFile(path)).classList.add('project-tab-close');
+      action(tab, 'close', `${path} schlie\u00dfen`, () => closeFile(path)).classList.add('project-tab-close');
       tab.onauxclick = event => { if (event.button === 1) { event.preventDefault(); closeFile(path); } };
       tabs.append(tab);
     }

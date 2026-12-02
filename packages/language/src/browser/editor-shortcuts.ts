@@ -25,14 +25,14 @@ export const WORKSPACE_SHORTCUTS = {
 
 /** Gemeinsame Editorbelegungen fuer die Hilfe, ohne abweichende zweite Keymap. */
 export const EDITOR_SHORTCUT_HELP = [
-  { label: 'Ausfuehren', keys: RUN_EDITOR_SHORTCUT.hint },
+  { label: 'Ausf\u00fchren', keys: RUN_EDITOR_SHORTCUT.hint },
   { label: 'Zeilenkommentare umschalten', keys: 'Strg/Cmd+/ (deutsche Tastatur: Strg/Cmd+Umschalt+7)' },
-  { label: 'Autovervollstaendigung', keys: 'Strg/Cmd+Leertaste' },
-  { label: 'Vorschlag auswaehlen / uebernehmen / schliessen', keys: 'Pfeil auf/ab / Enter oder Tab / Escape' },
-  { label: 'Einruecken', keys: 'Tab' },
-  { label: 'Rueckgaengig / Wiederholen', keys: 'Strg/Cmd+Z / Strg+Y oder Cmd+Umschalt+Z' },
-  { label: 'Ausschneiden / Kopieren / Einfuegen', keys: 'Strg/Cmd+X / C / V' },
-  { label: 'Alles auswaehlen', keys: 'Strg/Cmd+A' },
+  { label: 'Autovervollst\u00e4ndigung', keys: 'Strg/Cmd+Leertaste' },
+  { label: 'Vorschlag ausw\u00e4hlen / \u00fcbernehmen / schlie\u00dfen', keys: 'Pfeil auf/ab / Enter oder Tab / Escape' },
+  { label: 'Einr\u00fccken', keys: 'Tab' },
+  { label: 'R\u00fcckg\u00e4ngig / Wiederholen', keys: 'Strg/Cmd+Z / Strg+Y oder Cmd+Umschalt+Z' },
+  { label: 'Ausschneiden / Kopieren / Einf\u00fcgen', keys: 'Strg/Cmd+X / C / V' },
+  { label: 'Alles ausw\u00e4hlen', keys: 'Strg/Cmd+A' },
   { label: 'Zeilenanfang / Zeilenende', keys: 'Pos1 / Ende (macOS: Cmd+Pfeil links/rechts)' },
   { label: 'Text markieren', keys: 'Umschalt+Pfeiltasten' },
   { label: 'Editor-Vollbild beenden', keys: 'Escape' }
@@ -64,7 +64,7 @@ export async function executeTextareaEdit(
   const ensureCurrent = () => {
     if (!isCurrent() || !editor.isConnected || editor.disabled || editor.readOnly || editor.value !== source
       || editor.selectionStart !== start || editor.selectionEnd !== end || editor.ownerDocument.activeElement !== editor) {
-      throw new Error('Der Editor wurde inzwischen geaendert. Bitte die Aktion erneut ausfuehren.');
+      throw new Error('Der Editor wurde inzwischen ge\u00e4ndert. Bitte die Aktion erneut ausf\u00fchren.');
     }
   };
   if (command === 'copy' || command === 'cut') {

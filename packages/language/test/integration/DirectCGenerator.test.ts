@@ -145,7 +145,7 @@ print inc(2)`;
     await expect(directC(`
       var value = 3 / 2
       print value
-    `)).rejects.toThrow(/ausfuehrbare Direct-C-Modus unterstuetzt/);
+    `)).rejects.toThrow(/ausf\u00fchrbare Direct-C-Modus unterst\u00fctzt/);
   });
 
   test('keeps fractional arithmetic executable in implementation mode', async () => {

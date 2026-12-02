@@ -867,7 +867,7 @@ function genCompoundAssignment(
   } else if (isIndexSelection(target)) {
     arrayTarget(genExpr(target.receiver, context, state), target.index);
   } else {
-    throw new Error('Ungueltiges zusammengesetztes Zuweisungsziel.');
+    throw new Error('Ungültiges zusammengesetztes Zuweisungsziel.');
   }
 
   const rhs = genExpr(assign.value, context, state);

@@ -130,7 +130,7 @@ print lookup(1)
 
   expect(replies.get(1)?.slice(0, 4)).toEqual([{ value: '1' }, { value: '2' }, { value: '9' }, { value: '4' }]);
   expect(replies.get(1)?.[4]).toMatchObject({ error: expect.stringContaining('Kein Struct') });
-  expect(replies.get(1)?.[5]).toMatchObject({ error: expect.stringContaining('ausserhalb') });
+  expect(replies.get(1)?.[5]).toMatchObject({ error: expect.stringContaining('au\u00dferhalb') });
   expect(replies.get(1)?.[6]).toMatchObject({ error: expect.stringContaining('missing') });
   expect(replies.get(1)?.[7]).toMatchObject({ debugValue: { text: 'Array (85)', omitted: 45 } });
   expect(replies.get(1)?.slice(8, 10)).toEqual([{ value: '2' }, { value: '9' }]);

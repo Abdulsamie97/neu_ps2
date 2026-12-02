@@ -30,6 +30,9 @@ assert.equal(html.includes('__PSEUDO2_STYLES__'), false, 'The style placeholder 
 assert.match(html, /Pseudo2 Standalone/, 'The generated file must contain the standalone UI.');
 assert.match(html, /id="language-version"/, 'The standalone editor must have a visible language version.');
 assert.ok(html.includes(JSON.stringify(PSEUDO2_VERSION)), 'The bundled script must include the current language version.');
+for (const label of ['Ausf\u00fchren', 'Dateien \u00f6ffnen', 'R\u00fcckg\u00e4ngig', 'Tastenk\u00fcrzel', 'Schlie\u00dfen', 'Noch nicht ausgef\u00fchrt.']) {
+  assert.ok(html.includes(label), `The standalone bundle must preserve the German label: ${label}`);
+}
 assert.match(html, /id="editor-diagnostic"/, 'The standalone editor must contain its inline diagnostic message.');
 assert.match(html, /diagnostic-range/, 'The standalone bundle must contain source-range diagnostic decorations.');
 assert.match(html, /data-diagnostic-line/, 'The standalone bundle must contain diagnostic line markers.');

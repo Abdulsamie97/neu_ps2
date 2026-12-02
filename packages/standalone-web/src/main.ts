@@ -171,7 +171,7 @@ const expandedDebugValues = new Set<string>();
 let actionInProgress = false;
 /** Letzter Inhalt jeder Ergebnisansicht. */
 const resultValues: Record<ResultTab, string> = {
-  output: 'Noch nicht ausgefuehrt.',
+  output: 'Noch nicht ausgef\u00fchrt.',
   debug: 'Noch kein Debug-Lauf gestartet.',
   trace: 'Noch kein Trace aufgezeichnet.',
   javascript: 'Noch nicht generiert.',
@@ -313,7 +313,7 @@ async function analyzeCurrentSource(): Promise<AnalysisResult> {
   const revision = sourceRevision;
   const snapshot = workspace.compile();
   const executionFile = workspace.activeFile;
-  setStatus('Validierung laeuft ...');
+  setStatus('Validierung l\u00e4uft ...');
   const analysis = await analyzeSource();
   if (revision !== sourceRevision || snapshot !== workspace.compile() || executionFile !== workspace.activeFile) return { diagnostics: [], variables: [] };
   presentAnalysis(analysis, true);
@@ -347,8 +347,8 @@ function presentAnalysis(analysis: AnalysisResult, revealErrors: boolean): void 
     }
   } else {
     const message = warningCount > 0
-      ? `Gueltig, ${warningCount} Warnung(en)`
-      : 'Gueltig';
+      ? `G\u00fcltig, ${warningCount} Warnung(en)`
+      : 'G\u00fcltig';
     setStatus(message, 'success');
     if (activeResultTab === 'diagnostics') {
       showResultTab('diagnostics');
@@ -556,9 +556,9 @@ async function runCurrentSource(traceMode = false): Promise<void> {
   const fieldNames = collectStructFieldNames(analysis.program, context);
   const executable = generateProgram(analysis.program, context);
   resultValues.javascript = javaScript;
-  resultValues.output = 'Programm wird ausgefuehrt ...';
+  resultValues.output = 'Programm wird ausgef\u00fchrt ...';
   const observed = new Map<string, VariableValue>();
-  showVariables(analysis.variables, observed, 'Programm wird ausgefuehrt ...');
+  showVariables(analysis.variables, observed, 'Programm wird ausgef\u00fchrt ...');
   showResultTab('output');
 
   const runRevision = sourceRevision;
@@ -572,7 +572,7 @@ async function runCurrentSource(traceMode = false): Promise<void> {
       window.requestAnimationFrame(() => {
         refreshPending = false;
         if (running && runRevision === sourceRevision) {
-          showVariables(analysis.variables, observed, 'Programm wird ausgefuehrt ...');
+          showVariables(analysis.variables, observed, 'Programm wird ausgef\u00fchrt ...');
         }
       });
     }
@@ -587,7 +587,7 @@ async function runCurrentSource(traceMode = false): Promise<void> {
   if (runRevision === sourceRevision) {
     executedRevision = sourceRevision;
     for (const variable of execution.variables ?? []) observed.set(variable.id, variable);
-    showVariables(analysis.variables, observed, execution.error ? 'Nicht erreicht.' : 'Nicht ausgefuehrt.');
+    showVariables(analysis.variables, observed, execution.error ? 'Nicht erreicht.' : 'Nicht ausgef\u00fchrt.');
     if (traceMode) {
       traceSteps = execution.steps ?? [];
       traceOutput = execution.output;
@@ -629,7 +629,7 @@ async function debugCurrentSource(): Promise<void> {
   const error = execution.error ? `\n\n${execution.error}` : '';
   resultValues.debug = `${finalOutput || '(keine Ausgabe)'}${error}`;
   showVariables(analysis.variables, new Map(execution.variables.map(variable => [variable.id, variable])),
-    execution.error ? 'Nicht erreicht.' : 'Nicht ausgefuehrt.');
+    execution.error ? 'Nicht erreicht.' : 'Nicht ausgef\u00fchrt.');
   if (activeResultTab === 'debug') showResultTab('debug');
 }
 
@@ -656,7 +656,7 @@ function launchDebugWorker(executable: string, fieldNames: Record<string, string
         : step.reason === 'error' ? 'Laufzeitfehler'
         : step.reason === 'entry' ? 'Start'
         : step.reason === 'pause' ? 'Pause'
-        : step.reason === 'over' ? 'Schritt darueber' : step.reason === 'out' ? 'Schritt heraus' : 'Schritt hinein';
+        : step.reason === 'over' ? 'Schritt dar\u00fcber' : step.reason === 'out' ? 'Schritt heraus' : 'Schritt hinein';
       resultValues.debug = `Angehalten in ${programSource.label(step.line)} (${reason}).`
         + (step.runtimeError || step.conditionError ? `\n${step.runtimeError ?? step.conditionError}` : '')
         + `\n\nAusgabe bis hier:\n${debugOutput.join('') || '(keine Ausgabe)'}`;
@@ -667,7 +667,7 @@ function launchDebugWorker(executable: string, fieldNames: Record<string, string
       if (revision !== sourceRevision || session !== debugSession || debugRestartRequested) return;
       debugOutput.push(text);
       if (!debugPaused) {
-        resultValues.debug = `Programm laeuft ...\n\n${debugOutput.join('')}`;
+        resultValues.debug = `Programm l\u00e4uft ...\n\n${debugOutput.join('')}`;
         if (activeResultTab === 'debug') resultContent.textContent = resultValues.debug;
       }
     }
@@ -735,7 +735,7 @@ function updateDebugControls(): void {
   debugStop.disabled = stopping;
   debugPosition.textContent = debugRestartRequested ? 'Neustart ...'
     : debugPaused ? `${debugPaused.reason === 'error' ? 'Fehler in ' : ''}${programSource.label(debugPaused.line)}`
-    : debugPauseRequested ? 'Pause wird angefordert ...' : debugSession ? 'Laeuft' : '';
+    : debugPauseRequested ? 'Pause wird angefordert ...' : debugSession ? 'L\u00e4uft' : '';
 }
 
 /** Laesst den aktuellen Worker bis zur naechsten Zeile oder zum Haltepunkt weiterlaufen. */
@@ -743,8 +743,8 @@ function resumeDebug(mode: 'continue' | 'step' | 'over' | 'out'): void {
   if (!debugSession || !debugPaused || debugPaused.reason === 'error') return;
   debugPaused = undefined;
   debugWatches.setContext(debugSession);
-  variableList.textContent = 'Programm laeuft ...';
-  resultValues.debug = `Programm laeuft ...\n\n${debugOutput.join('')}`;
+  variableList.textContent = 'Programm l\u00e4uft ...';
+  resultValues.debug = `Programm l\u00e4uft ...\n\n${debugOutput.join('')}`;
   showResultTab('debug');
   debugSession.resume(mode);
 }
@@ -856,13 +856,13 @@ function openProgramFile(path: string): void {
 function showVariables(
   definitions: VariableDefinition[],
   values: Map<string, VariableValue> = new Map(),
-  pending = 'Noch nicht ausgefuehrt.'
+  pending = 'Noch nicht ausgef\u00fchrt.'
 ): void {
   variableList.replaceChildren();
   if (definitions.length === 0) {
     const empty = document.createElement('p');
     empty.className = 'variable-empty';
-    empty.textContent = pending === 'Noch nicht ausgefuehrt.' ? pending : 'Keine Variablen.';
+    empty.textContent = pending === 'Noch nicht ausgef\u00fchrt.' ? pending : 'Keine Variablen.';
     variableList.append(empty);
     return;
   }
@@ -891,7 +891,7 @@ function showVariables(
       location.className = 'variable-location';
       location.textContent = `${definition.scope}, definiert ${programSource.label(definition.line)}`
         + (observed && observed.changedLine !== definition.line ? `, zuletzt gesetzt ${programSource.label(observed.changedLine)}` : '')
-        + (observed && !global && pending !== 'Programm wird ausgefuehrt ...' ? ' (letzter Wert)' : '');
+        + (observed && !global && pending !== 'Programm wird ausgef\u00fchrt ...' ? ' (letzter Wert)' : '');
       location.title = 'Zur Deklaration springen';
       location.addEventListener('click', () => revealSourceLine(definition.line));
       row.append(label, value, location);
@@ -1131,7 +1131,7 @@ function showResultTab(tab: ResultTab): void {
     setTraceLine(undefined);
     resultContent.textContent = resultValues[tab];
     if (traceSteps.length > 0 && executedRevision === sourceRevision) {
-      showVariables(traceDefinitions, traceFinalValues, traceError ? 'Nicht erreicht.' : 'Nicht ausgefuehrt.');
+      showVariables(traceDefinitions, traceFinalValues, traceError ? 'Nicht erreicht.' : 'Nicht ausgef\u00fchrt.');
     }
   }
 }
@@ -1635,7 +1635,7 @@ document.querySelector('#pretty-button')?.addEventListener('click', () => {
 const runButton = requireElement<HTMLButtonElement>('#run-button');
 runButton.title = RUN_EDITOR_SHORTCUT.hint;
 runButton.setAttribute('aria-keyshortcuts', RUN_EDITOR_SHORTCUT.aria);
-requireElement('#run-shortcut-hint').textContent = `${RUN_EDITOR_SHORTCUT.hint}: ausfuehren`;
+requireElement('#run-shortcut-hint').textContent = `${RUN_EDITOR_SHORTCUT.hint}: ausf\u00fchren`;
 runButton.addEventListener('click', () => {
   void runBusyAction(runCurrentSource);
 });
@@ -1707,14 +1707,14 @@ sourceEditor.addEventListener('input', () => {
   executedRevision = -1;
   debugPaused = undefined;
   debugOutput = [];
-  resultValues.debug = 'Quelltext geaendert. Debug-Lauf erneut starten.';
+  resultValues.debug = 'Quelltext ge\u00e4ndert. Debug-Lauf erneut starten.';
   clearTrace();
   editorDiagnostics = [];
   activeEditorDiagnostic = undefined;
-  resultValues.diagnostics = 'Quelltext geaendert. Erneut validieren.';
+  resultValues.diagnostics = 'Quelltext ge\u00e4ndert. Erneut validieren.';
   updateEditorPresentation();
   showEditorDiagnostic(undefined);
-  setStatus('Geaendert');
+  setStatus('Ge\u00e4ndert');
   showVariables([]);
   if (activeResultTab === 'diagnostics' || activeResultTab === 'trace' || activeResultTab === 'debug') {
     showResultTab(activeResultTab);
@@ -1881,7 +1881,7 @@ workspace.subscribe((kind, change) => {
     sourceEditor.dispatchEvent(new Event('input'));
     programSource = workspace.compile();
     if (change) {
-      resultValues.output = 'Noch nicht ausgefuehrt.'; resultValues.javascript = 'Noch nicht generiert.';
+      resultValues.output = 'Noch nicht ausgef\u00fchrt.'; resultValues.javascript = 'Noch nicht generiert.';
       resultValues.pretty = 'Noch nicht generiert.'; showResultTab('output');
     }
   } else if (!navigatingProgramSource && !debugSession) {
@@ -1891,7 +1891,7 @@ workspace.subscribe((kind, change) => {
     bindBreakpoint = undefined;
     debugWatches.setContext();
     clearTrace();
-    resultValues.output = 'Noch nicht ausgefuehrt.';
+    resultValues.output = 'Noch nicht ausgef\u00fchrt.';
     resultValues.javascript = 'Noch nicht generiert.';
     resultValues.pretty = 'Noch nicht generiert.';
     resultValues.debug = 'Noch kein Debug-Lauf gestartet.';

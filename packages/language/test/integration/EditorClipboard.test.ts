@@ -49,7 +49,7 @@ test.each(['paste', 'cut'] as const)('rejects delayed %s after a document revisi
   clipboard.writeText.mockImplementation(() => pending.then(() => {}));
   let current = true;
   const action = executeTextareaEdit(target, command, () => current);
-  const rejected = expect(action).rejects.toThrow(/inzwischen geaendert/);
+  const rejected = expect(action).rejects.toThrow(/inzwischen ge\u00e4ndert/);
   current = false; finish('9');
   await rejected;
   expect(editor.value).toBe('print 1');
@@ -62,7 +62,7 @@ test.each(['source', 'selection', 'focus', 'readOnly', 'detached'] as const)('re
   let finish!: (text: string) => void;
   clipboard.readText.mockReturnValue(new Promise<string>(resolve => { finish = resolve; }));
   const action = executeTextareaEdit(target, 'paste');
-  const rejected = expect(action).rejects.toThrow(/inzwischen geaendert/);
+  const rejected = expect(action).rejects.toThrow(/inzwischen ge\u00e4ndert/);
   if (change === 'source') editor.value = 'print 2';
   else if (change === 'selection') editor.selectionStart = 0;
   else if (change === 'focus') document.activeElement = {};

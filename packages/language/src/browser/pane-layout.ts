@@ -77,7 +77,7 @@ export function createPaneSeparator(options: PaneSeparatorOptions): {
   element.tabIndex = 0;
   element.setAttribute('role', 'separator');
   element.setAttribute('aria-label', options.label);
-  element.title = `${options.label}. Ziehen oder Pfeiltasten; Doppelklick: Standardgroesse`;
+  element.title = `${options.label}. Ziehen oder Pfeiltasten; Doppelklick: Standardgr\u00f6\u00dfe`;
   let finishDrag: (() => void) | undefined;
 
   const refresh = () => {
@@ -244,7 +244,7 @@ export function installPaneLayout(
   }
   for (let index = 0; index < panes.length - 1; index++) {
     const handle = createPaneSeparator({
-      label: `Groesse zwischen ${panes[index].getAttribute('aria-label') ?? 'Bereich ' + (index + 1)} und Bereich ${index + 2}`,
+      label: `Gr\u00f6\u00dfe zwischen ${panes[index].getAttribute('aria-label') ?? 'Bereich ' + (index + 1)} und Bereich ${index + 2}`,
       orientation,
       value: () => ratios[index] / weight() * available(),
       bounds: () => {
@@ -363,7 +363,7 @@ export function installSectionResizers(container: HTMLElement, key: string): () 
       section.style.height = `${restore}px`; section.dataset.paneSized = '';
     }
     const handle = createPaneSeparator({
-      label: `Hoehe ${section.querySelector('summary,.pane-header')?.textContent?.trim() ?? 'Ausgabefenster'}`,
+      label: `H\u00f6he ${section.querySelector('summary,.pane-header')?.textContent?.trim() ?? 'Ausgabefenster'}`,
       orientation: () => 'horizontal', value: () => section.getBoundingClientRect().height,
       bounds: () => [40, Math.max(1500, container.clientHeight)],
       change: value => { section.style.height = `${value}px`; section.dataset.paneSized = ''; },

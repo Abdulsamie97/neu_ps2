@@ -15,13 +15,13 @@
             <strong>Pseudo2 Standalone</strong>
             <span id="language-version" class="language-version" aria-label="Pseudo2-Sprachversion"></span>
           </div>
-          <span>Validierung, JavaScript-Generierung und Ausfuehrung in einer Datei</span>
+          <span>Validierung, JavaScript-Generierung und Ausf&#252;hrung in einer Datei</span>
         </div>
         <div class="toolbar-actions" aria-label="Programmaktionen">
           <button type="button" id="validate-button">Validieren</button>
           <button type="button" id="generate-button">Generieren</button>
           <button type="button" id="pretty-button">Pretty Print</button>
-          <button type="button" id="run-button" class="primary">Ausfuehren</button>
+          <button type="button" id="run-button" class="primary">Ausf&#252;hren</button>
           <button type="button" id="debug-button" aria-controls="debug-controls">Debuggen</button>
           <button type="button" id="trace-button">Trace</button>
           <button type="button" id="save-button">Speichern</button>
@@ -47,7 +47,7 @@
               spellcheck="false"
               wrap="off"
             ></textarea>
-            <div id="completion-list" class="completion-list" role="listbox" aria-label="Codevorschlaege" hidden></div>
+            <div id="completion-list" class="completion-list" role="listbox" aria-label="Codevorschl&#228;ge" hidden></div>
             <button
               type="button"
               id="editor-diagnostic"
@@ -77,7 +77,7 @@
           <div id="trace-controls" class="trace-controls" hidden>
             <button type="button" id="trace-previous" title="Vorheriger Schritt" aria-label="Vorheriger Schritt">&#9664;</button>
             <input id="trace-position" type="range" min="0" max="0" value="0" aria-label="Trace-Schritt">
-            <button type="button" id="trace-next" title="Naechster Schritt" aria-label="Naechster Schritt">&#9654;</button>
+            <button type="button" id="trace-next" title="N&#228;chster Schritt" aria-label="N&#228;chster Schritt">&#9654;</button>
             <span id="trace-counter" aria-live="polite"></span>
           </div>
           <div id="debug-controls" class="debug-controls" role="group" aria-label="Debugger" tabindex="-1" hidden>
@@ -86,23 +86,23 @@
               <button type="button" id="debug-stop" disabled>Beenden</button>
               <button type="button" id="debug-restart" title="Debug-Lauf von vorne beginnen" disabled>Neustart</button>
             </div>
-            <button type="button" id="debug-pause" title="Bei der naechsten Pseudo2-Anweisung anhalten" disabled>Pause</button>
-            <button type="button" id="debug-continue" title="Bis zum naechsten Haltepunkt fortsetzen" disabled>Weiter</button>
-            <button type="button" id="debug-step" title="In Aufrufe hinein bis zur naechsten Pseudo2-Anweisung" disabled>Hinein</button>
-            <button type="button" id="debug-over" title="Aufruf ausfuehren und danach anhalten" disabled>Darueber</button>
+            <button type="button" id="debug-pause" title="Bei der n&#228;chsten Pseudo2-Anweisung anhalten" disabled>Pause</button>
+            <button type="button" id="debug-continue" title="Bis zum n&#228;chsten Haltepunkt fortsetzen" disabled>Weiter</button>
+            <button type="button" id="debug-step" title="In Aufrufe hinein bis zur n&#228;chsten Pseudo2-Anweisung" disabled>Hinein</button>
+            <button type="button" id="debug-over" title="Aufruf ausf&#252;hren und danach anhalten" disabled>Dar&#252;ber</button>
             <button type="button" id="debug-out" title="Aktuelle Funktion verlassen und im Aufrufer anhalten" disabled>Heraus</button>
-            <button type="button" id="debug-condition" title="Haltepunktbedingung fuer die aktuelle Editorzeile">Bedingung...</button>
+            <button type="button" id="debug-condition" title="Haltepunktbedingung f&#252;r die aktuelle Editorzeile">Bedingung...</button>
             <span id="debug-position" aria-live="polite"></span>
             <details id="debug-breakpoints" class="debug-breakpoints"></details>
           </div>
-          <pre id="result-content" tabindex="0" aria-live="polite">Noch nicht ausgefuehrt.</pre>
+          <pre id="result-content" tabindex="0" aria-live="polite">Noch nicht ausgef&#252;hrt.</pre>
         </section>
 
         <aside class="variables-pane" aria-labelledby="variables-heading">
           <div class="pane-header"><span id="variables-heading">Variablen</span></div>
           <div class="variable-list">
             <details id="debug-watches" class="debug-watches" hidden></details>
-            <div id="variable-list" aria-live="polite"><p class="variable-empty">Noch nicht ausgefuehrt.</p></div>
+            <div id="variable-list" aria-live="polite"><p class="variable-empty">Noch nicht ausgef&#252;hrt.</p></div>
           </div>
         </aside>
       </main>

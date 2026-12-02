@@ -143,7 +143,7 @@ describe('Veraendernde Operatoren', () => {
     const prefixAnnotation = await parse('var n = 1\n//@ assert ++n == 1');
     expect(prefixAnnotation.parserErrors.length).toBeGreaterThan(0);
     const length = await parse('func f(A[1..n])\n    n++');
-    expect(length.errors.some(error => error.includes('Arraylaenge'))).toBe(true);
+    expect(length.errors.some(error => error.includes('Arrayl\u00e4nge'))).toBe(true);
     const repeated = await parse('var cnt = 1\nprint cnt++ + cnt');
     expect(repeated.errors.some(error => error.includes('selben Ausdruck'))).toBe(true);
     const shortCircuit = await parse('var cnt = 1\nprint false && cnt++');

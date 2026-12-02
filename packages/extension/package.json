@@ -44,7 +44,7 @@
         "commands": [
             {
                 "command": "pseudo2.inspectVariables",
-                "title": "Pseudo2: Ausfuehren und Variablen anzeigen",
+                "title": "Pseudo2: Ausf\u00fchren und Variablen anzeigen",
                 "icon": {
                     "light": "icons/run-light.svg",
                     "dark": "icons/run-dark.svg"
@@ -97,7 +97,7 @@
                             },
                             "timeoutMs": {
                                 "type": "number",
-                                "description": "Maximale Laufzeit pro Ausfuehrungsphase in Millisekunden.",
+                                "description": "Maximale Laufzeit pro Ausf\u00fchrungsphase in Millisekunden.",
                                 "default": 5000,
                                 "minimum": 100
                             }

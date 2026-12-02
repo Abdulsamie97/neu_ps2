@@ -33,7 +33,7 @@ export function menuShortcutLabel(shortcut: MenuShortcut): string {
  */
 export function mountEditorMenuBar(shell: HTMLElement, menus: EditorMenu[]) {
   const bar = document.createElement('nav'); bar.className = 'editor-menubar';
-  bar.role = 'menubar'; bar.setAttribute('aria-label', 'Hauptmenue');
+  bar.role = 'menubar'; bar.setAttribute('aria-label', 'Hauptmen\u00fc');
   const buttons: HTMLButtonElement[] = [];
   const dialogs = new Set<HTMLDialogElement>();
   let popup: HTMLElement | undefined;
@@ -53,7 +53,7 @@ export function mountEditorMenuBar(shell: HTMLElement, menus: EditorMenu[]) {
   }
 
   /** Baut einen fokussierten Dialog ohne HTML-Interpolation von Benutzertexten. */
-  function dialog(title: string, build: (body: HTMLElement, close: () => void) => void, dismissLabel = 'Schliessen'): void {
+  function dialog(title: string, build: (body: HTMLElement, close: () => void) => void, dismissLabel = 'Schlie\u00dfen'): void {
     close();
     const element = document.createElement('dialog'); element.className = 'project-dialog editor-info-dialog';
     const heading = document.createElement('h2'); heading.textContent = title;
@@ -72,7 +72,7 @@ export function mountEditorMenuBar(shell: HTMLElement, menus: EditorMenu[]) {
   function execute(command: EditorMenuCommand): void {
     if (command.enabled?.() === false) return;
     close();
-    void Promise.resolve().then(command.run).catch(error => dialog('Aktion nicht moeglich', body => {
+    void Promise.resolve().then(command.run).catch(error => dialog('Aktion nicht m\u00f6glich', body => {
       body.textContent = error instanceof Error ? error.message : String(error);
     }));
   }

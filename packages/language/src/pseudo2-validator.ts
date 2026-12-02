@@ -313,7 +313,7 @@ export class Pseudo2Validator {
     const left = this.types.typeFor(node.thenExpr);
     const right = this.types.typeFor(node.elseExpr);
     if (!left.isUnknown() && !right.isUnknown() && !left.isSameAsIgnoringUnknown(right)) {
-      accept('error', `Die Zweige von ?: muessen typvertraeglich sein: '${left.asString()}' und '${right.asString()}'.`, {
+      accept('error', `Die Zweige von ?: müssen typverträglich sein: '${left.asString()}' und '${right.asString()}'.`, {
         node, property: 'elseExpr', code: INCOMPATIBLE_TYPES
       });
     }
@@ -886,7 +886,7 @@ export class Pseudo2Validator {
       const target = left.ref?.ref;
       if (target) {
         if (isVarDecl(target) && this.isLengthParameterDecl(target)) {
-          accept('error', `Arraylaenge '${target.name}' darf nicht zugewiesen werden.`, {
+          accept('error', `Arraylänge '${target.name}' darf nicht zugewiesen werden.`, {
             node, property: 'sel', code: INCOMPATIBLE_TYPES
           });
           return;
@@ -955,14 +955,14 @@ export class Pseudo2Validator {
       return;
     }
     if (isVarDecl(target.ref.ref) && this.isLengthParameterDecl(target.ref.ref)) {
-      accept('error', `Arraylaenge '${target.ref.ref.name}' darf nicht veraendert werden.`, {
+      accept('error', `Arraylänge '${target.ref.ref.name}' darf nicht verändert werden.`, {
         node, property: 'target', code: INCOMPATIBLE_TYPES
       });
       return;
     }
     const loop = AstUtils.getContainerOfType(target.ref.ref, isForLoop);
     if (loop?.iterator === target.ref.ref) {
-      accept('error', `Schleifenvariable '${target.ref.ref.name}' darf nicht veraendert werden.`, {
+      accept('error', `Schleifenvariable '${target.ref.ref.name}' darf nicht verändert werden.`, {
         node, property: 'target', code: ASSIGNED_TO_LOOPVAR
       });
       return;
@@ -990,7 +990,7 @@ export class Pseudo2Validator {
       .filter(isVarRef)
       .filter(reference => reference.ref?.ref === target.ref?.ref && !this.separatedByConditional(node, reference));
     if (references.length > 1) {
-      accept('error', `Variable '${target.ref.ref.name}' darf im selben Ausdruck nicht zusaetzlich zu ${node.op} gelesen oder veraendert werden.`, {
+      accept('error', `Variable '${target.ref.ref.name}' darf im selben Ausdruck nicht zusätzlich zu ${node.op} gelesen oder verändert werden.`, {
         node, code: INCOMPATIBLE_TYPES
       });
     }
@@ -1006,7 +1006,7 @@ export class Pseudo2Validator {
           return true;
         });
     if (earlierEffect) {
-      accept('error', `Funktionsaufrufe oder new vor ${node.op} muessen in getrennten Anweisungen stehen.`, {
+      accept('error', `Funktionsaufrufe oder new vor ${node.op} müssen in getrennten Anweisungen stehen.`, {
         node, code: INCOMPATIBLE_TYPES
       });
     }

@@ -46,6 +46,6 @@ export async function executeMonacoEdit(editor: monaco.editor.IStandaloneCodeEdi
         if (!navigator.clipboard?.readText) throw new Error('Bitte Strg/Cmd+V direkt im Editor verwenden.');
         text = await navigator.clipboard.readText();
     }
-    if (editor.getModel() !== model || model.getVersionId() !== version) throw new Error('Der Editor wurde inzwischen geaendert. Bitte die Aktion erneut ausfuehren.');
+    if (editor.getModel() !== model || model.getVersionId() !== version) throw new Error('Der Editor wurde inzwischen ge\u00e4ndert. Bitte die Aktion erneut ausf\u00fchren.');
     editor.pushUndoStop(); editor.executeEdits('pseudo2.menu', [{ range, text }]); editor.pushUndoStop();
 }

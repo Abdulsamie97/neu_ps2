@@ -42,7 +42,7 @@ export function workspacePath(value: string): string {
   const path = value.replace(/\\/g, '/');
   if (!path || path.length > 240 || path.startsWith('/') || /[:\x00-\x1f]/.test(path)
     || path.split('/').some(part => !part || part === '.' || part === '..')) {
-    throw new Error(`Ungueltiger relativer Projektpfad: ${value}`);
+    throw new Error(`Ung\u00fcltiger relativer Projektpfad: ${value}`);
   }
   return path;
 }
@@ -111,7 +111,7 @@ export function parseWorkspace(value: unknown): Pseudo2WorkspaceData {
     throw new Error('Workspace erwartet format, version 1, files, folders, activeFile und entryFile.');
   }
   const entries = Object.entries(data.files);
-  if (entries.length > WORKSPACE_LIMITS.files) throw new Error('Ein Workspace darf hoechstens 200 Dateien enthalten.');
+  if (entries.length > WORKSPACE_LIMITS.files) throw new Error('Ein Workspace darf h\u00f6chstens 200 Dateien enthalten.');
   const files: Record<string, string> = Object.create(null);
   const folders = new Set<string>();
   let total = 0;
@@ -121,20 +121,20 @@ export function parseWorkspace(value: unknown): Pseudo2WorkspaceData {
     if (!path.endsWith('.pseudo2') || typeof source !== 'string') throw new Error(`Erwartet Pseudo2-Quelltext: ${path}`);
     const bytes = new TextEncoder().encode(source).length;
     total += bytes;
-    if (bytes > WORKSPACE_LIMITS.fileBytes || total > WORKSPACE_LIMITS.totalBytes) throw new Error('Workspace ueberschreitet die Importgroesse (2 MB je Datei, 10 MB insgesamt).');
+    if (bytes > WORKSPACE_LIMITS.fileBytes || total > WORKSPACE_LIMITS.totalBytes) throw new Error('Workspace \u00fcberschreitet die Importgr\u00f6\u00dfe (2 MB je Datei, 10 MB insgesamt).');
     files[path] = source;
     const parts = path.split('/');
     for (let index = 1; index < parts.length; index++) folders.add(parts.slice(0, index).join('/'));
   }
   for (const folder of data.folders) {
-    if (typeof folder !== 'string') throw new Error('Ordnerpfade muessen Strings sein.');
+    if (typeof folder !== 'string') throw new Error('Ordnerpfade m\u00fcssen Strings sein.');
     const path = workspacePath(folder);
     const parts = path.split('/');
     for (let index = 1; index <= parts.length; index++) folders.add(parts.slice(0, index).join('/'));
   }
   if (folders.size > 400 || [...folders].some(path => Object.hasOwn(files, path))) throw new Error('Ein Pfad darf nicht zugleich Datei und Ordner sein.');
   if (entries.length ? !Object.hasOwn(files, data.activeFile) || !Object.hasOwn(files, data.entryFile)
-    : data.activeFile !== '' || data.entryFile !== '') throw new Error('Aktive Datei und Startdatei muessen im Workspace existieren; in leeren Workspaces bleiben beide Pfade leer.');
+    : data.activeFile !== '' || data.entryFile !== '') throw new Error('Aktive Datei und Startdatei m\u00fcssen im Workspace existieren; in leeren Workspaces bleiben beide Pfade leer.');
   return { format: 'pseudo2-workspace', version: 1, files, folders: [...folders].sort(), activeFile: data.activeFile, entryFile: data.entryFile };
 }
 
@@ -171,7 +171,7 @@ export class Pseudo2Workspace {
   /** Aktualisiert nur tatsaechlich geaenderten Inhalt; Reiterwechsel ist keine Quelltextaenderung. */
   update(source: string): void {
     if (source === this.source) return;
-    if (!this.activeFile) throw new Error('Keine Datei geoeffnet.');
+    if (!this.activeFile) throw new Error('Keine Datei ge\u00f6ffnet.');
     this.data.files[this.activeFile] = source;
     this.emit('content');
   }

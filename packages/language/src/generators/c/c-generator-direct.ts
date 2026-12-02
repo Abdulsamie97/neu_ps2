@@ -174,7 +174,7 @@ class DirectCGenerator {
     this.numberType = this.verifiedIntegers ? INTEGER : NUMBER;
     if (this.runtimeMode === 'contracts' && fractional) {
       throw new DirectCGenerationError(
-        'Native VeriFast-Vertraege fuer Division und Potenzen benoetigen ein separates Gleitkomma-/Rationalmodell; der ausfuehrbare Direct-C-Modus unterstuetzt diese Operationen.',
+        'Native VeriFast-Verträge für Division und Potenzen benötigen ein separates Gleitkomma-/Rationalmodell; der ausführbare Direct-C-Modus unterstützt diese Operationen.',
         fractional
       );
     }
@@ -336,7 +336,7 @@ class DirectCGenerator {
         }
       }
       if (isFunctionDeclaration(node) && !this.functionTypes.has(node)) {
-        throw new DirectCGenerationError(`Rueckgabetyp von '${node.name}' nicht statisch bestimmbar.`, node);
+        throw new DirectCGenerationError(`Rückgabetyp von '${node.name}' nicht statisch bestimmbar.`, node);
       }
     }
   }
@@ -523,7 +523,7 @@ class DirectCGenerator {
     if (functions.length || methods.length) lines.push('');
     for (const fn of [...functions, ...methods]) lines.push(this.emitFunction(fn), '');
     if (globalVariables.length && this.hasAnnotations) {
-      throw new DirectCGenerationError('VeriFast-Vertraege fuer funktionsuebergreifende globale Variablen benoetigen ein Modul-/Ownership-Modell.', globalVariables[0]);
+      throw new DirectCGenerationError('VeriFast-Verträge für funktionsübergreifende globale Variablen benötigen ein Modul-/Ownership-Modell.', globalVariables[0]);
     }
     lines.push('int main(void)', '//@ requires true;', '//@ ensures true;', '{');
     const mainState: EmitState = {
@@ -943,7 +943,7 @@ class DirectCGenerator {
       const lowered = this.lowerRootExpression(instruction, state, i);
       return [...lowered.prefix, `${i}${lowered.expression};`].join('\n');
     }
-    throw new DirectCGenerationError(`Anweisung '${instruction.$type}' nicht unterstuetzt.`, instruction);
+    throw new DirectCGenerationError(`Anweisung '${instruction.$type}' nicht unterstützt.`, instruction);
   }
 
   /** Wertet Ziel, alten Wert und rechte Seite in dieser Reihenfolge genau einmal aus. */
@@ -955,7 +955,7 @@ class DirectCGenerator {
       throw new DirectCGenerationError('Zusammengesetzte Zuweisung erwartet einen skalaren Zahlen- oder Stringwert.', assign);
     }
     if (this.nestedArrayAccess(assign.sel, state)) {
-      throw new DirectCGenerationError('Zusammengesetzte Zuweisung an verschachtelte Arrays ist im Direct-C-Modus nicht unterstuetzt.', assign);
+      throw new DirectCGenerationError('Zusammengesetzte Zuweisung an verschachtelte Arrays ist im Direct-C-Modus nicht unterstützt.', assign);
     }
     if (targetType.base !== STRING.base) this.requireType(targetType, assign.value);
     const rightType = this.typeOfExpr(assign.value);
@@ -995,7 +995,7 @@ class DirectCGenerator {
       const sizeExpr = decl.size ? this.unwrap(decl.size) : undefined;
       const staticSize = sizeExpr && isIntLiteral(sizeExpr) ? sizeExpr.value : undefined;
       if (staticSize !== undefined && staticSize < 0) {
-        throw new DirectCGenerationError('Arraygroesse darf nicht negativ sein.', decl.size);
+        throw new DirectCGenerationError('Arraygröße darf nicht negativ sein.', decl.size);
       }
       const length = this.arrayLengths.get(decl) ?? this.temp('length');
       this.arrayLengths.set(decl, length);
@@ -1196,7 +1196,7 @@ class DirectCGenerator {
     if (isVarRef(target) && !target.index && target.ref?.ref) {
       const decl = target.ref.ref;
       if (isStructAttDeclaration(decl)) {
-        if (!state.thisName) throw new DirectCGenerationError('Implizites Arrayfeld ausserhalb einer Methode.', target);
+        if (!state.thisName) throw new DirectCGenerationError('Implizites Arrayfeld außerhalb einer Methode.', target);
         return `${state.thisName}->${this.arrayFieldLength(decl)}`;
       }
       return this.lengthOfVariable(decl, target);
@@ -1204,13 +1204,13 @@ class DirectCGenerator {
     if (isAttSelection(target) && !target.attref.index && target.attref.ref?.ref) {
       return `${this.expr(target.receiver, state)}->${this.arrayFieldLength(target.attref.ref.ref)}`;
     }
-    throw new DirectCGenerationError('Arraylaenge des Zuweisungsziels nicht bestimmbar.', target);
+    throw new DirectCGenerationError('Arraylänge des Zuweisungsziels nicht bestimmbar.', target);
   }
 
   /** Liefert das Initialisierungsflag eines ganzen Structfeld-Zuweisungsziels. */
   private fieldDefinedTarget(target: Expr, state: EmitState): string | undefined {
     if (isVarRef(target) && !target.index && isStructAttDeclaration(target.ref?.ref)) {
-      if (!state.thisName) throw new DirectCGenerationError('Implizites Struct-Feld ausserhalb einer Methode.', target);
+      if (!state.thisName) throw new DirectCGenerationError('Implizites Struct-Feld außerhalb einer Methode.', target);
       return `${state.thisName}->${this.fieldDefinedName(target.ref.ref)}`;
     }
     if (isAttSelection(target) && !target.attref.index && target.attref.ref?.ref) {
@@ -1619,11 +1619,11 @@ class DirectCGenerator {
       if ((expr.kind === 'length' || expr.kind === 'vf_len') && expr.args.length === 1) {
         return this.specArrayLength(expr.args[0], state);
       }
-      throw new DirectCGenerationError(`${expr.kind} gehoert zum Runtime-Modell; Direct C verwendet native C-Ausdruecke.`, expr);
+      throw new DirectCGenerationError(`${expr.kind} gehört zum Runtime-Modell; Direct C verwendet native C-Ausdrücke.`, expr);
     }
     if (isStringLiteral(expr)) return JSON.stringify(expr.value);
     if (isArrayLiteral(expr) || isFunctionCall(expr) || isMethSelection(expr) || isNewExpr(expr)) {
-      throw new DirectCGenerationError('Vertraege duerfen keine neuen Werte erzeugen oder Funktionen aufrufen.', expr);
+      throw new DirectCGenerationError('Verträge dürfen keine neuen Werte erzeugen oder Funktionen aufrufen.', expr);
     }
     if (isGrouping(expr)) return `(${this.specExpr(expr.value, state)})`;
     if (isNeg(expr)) return `(-${this.specExpr(expr.value, state)})`;
@@ -1696,12 +1696,12 @@ class DirectCGenerator {
         }
       }
       if (isEquality(expr) && [expr.left, ...rights].filter(part => this.specTypeOf(part, state)?.base === STRING.base).length > 1) {
-        throw new DirectCGenerationError('String-Inhaltsvertraege brauchen einen Stringliteral-Vergleich; Zeigervergleich waere unsound.', expr);
+        throw new DirectCGenerationError('String-Inhaltsverträge brauchen einen Stringliteral-Vergleich; Zeigervergleich wäre unsound.', expr);
       }
       let result = this.specExpr(expr.left, state);
       for (let index = 0; index < rights.length; index++) {
         const op = isOr(expr) ? '||' : isAnd(expr) ? '&*&' : expr.op?.[index] ?? expr.op?.[0] ?? '';
-        if (op === '^' || op === 'mod') throw new DirectCGenerationError(`Operator '${op}' ist im nativen VeriFast-Ausdruck nicht verfuegbar.`, expr);
+        if (op === '^' || op === 'mod') throw new DirectCGenerationError(`Operator '${op}' ist im nativen VeriFast-Ausdruck nicht verfügbar.`, expr);
         result = `(${result} ${op} ${this.specExpr(rights[index], state)})`;
       }
       return result;
@@ -1710,7 +1710,7 @@ class DirectCGenerator {
     if (field) {
       const alias = state.specAliases?.fields.get(field);
       if (alias) return alias;
-      throw new DirectCGenerationError('Struct-Felder in Vertraegen als einfache Gleichheit schreiben.', expr);
+      throw new DirectCGenerationError('Struct-Felder in Verträgen als einfache Gleichheit schreiben.', expr);
     }
     if (isVarRef(expr) && expr.index) {
       const decl = expr.ref?.ref;
@@ -1745,7 +1745,7 @@ class DirectCGenerator {
         isIntLiteral(expr) || isBoolLiteral(expr) || isNullLiteral(expr) || isSpecConstantExpr(expr)) {
       return this.expr(expr, state);
     }
-    throw new DirectCGenerationError(`Annotationsausdruck '${expr.$type}' nicht unterstuetzt.`, expr);
+    throw new DirectCGenerationError(`Annotationsausdruck '${expr.$type}' nicht unterstützt.`, expr);
   }
 
   /** Uebersetzt `length(array)` in die zum nativen Array gehoerende Laengeninformation. */
@@ -1773,7 +1773,7 @@ class DirectCGenerator {
     if (isVarRef(expression) && !expression.index && expression.ref?.ref) {
       const decl = expression.ref.ref;
       if (isStructAttDeclaration(decl)) {
-        if (!state.thisName) throw new DirectCGenerationError('Implizites Arrayfeld ausserhalb einer Methode.', expression);
+        if (!state.thisName) throw new DirectCGenerationError('Implizites Arrayfeld außerhalb einer Methode.', expression);
         return `${state.thisName}->${this.name(decl)}`;
       }
       return isParameterDecl(decl) && decl.isArray ? `${this.name(decl)}.data` : this.name(decl);
@@ -1839,7 +1839,7 @@ class DirectCGenerator {
   private specFieldAccess(value: Expr, state: EmitState): string | undefined {
     const expr = this.unwrap(value);
     if (isVarRef(expr) && !expr.index && isStructAttDeclaration(expr.ref?.ref)) {
-      if (!state.thisName) throw new DirectCGenerationError('Implizites Struct-Feld ausserhalb einer Methode.', expr);
+      if (!state.thisName) throw new DirectCGenerationError('Implizites Struct-Feld außerhalb einer Methode.', expr);
       return `${state.thisName}->${this.name(expr.ref.ref)}`;
     }
     if (isAttSelection(expr) && !expr.attref.index) return this.specAttributeAccess(expr, state);
@@ -1898,7 +1898,7 @@ class DirectCGenerator {
   private specFieldDefinedAccess(value: Expr, state: EmitState): string | undefined {
     const expression = this.unwrap(value);
     if (isVarRef(expression) && !expression.index && isStructAttDeclaration(expression.ref?.ref)) {
-      if (!state.thisName) throw new DirectCGenerationError('Implizites Struct-Feld ausserhalb einer Methode.', expression);
+      if (!state.thisName) throw new DirectCGenerationError('Implizites Struct-Feld außerhalb einer Methode.', expression);
       return `${state.thisName}->${this.fieldDefinedName(expression.ref.ref)}`;
     }
     if (isAttSelection(expression) && !expression.attref.index && expression.attref.ref?.ref) {
@@ -2096,7 +2096,7 @@ class DirectCGenerator {
     if (isNullLiteral(value)) return 'NULL';
     if (isSpecConstantExpr(value)) return value.value;
     if (isResultExpr(value) || isUndefinedSpecExpr(value) || isSpecPredicateExpr(value)) {
-      throw new DirectCGenerationError('VeriFast-Ausdruecke sind im Direct-C-Programm nicht ausfuehrbar.', value);
+      throw new DirectCGenerationError('VeriFast-Ausdrücke sind im Direct-C-Programm nicht ausführbar.', value);
     }
     const nestedAccess = this.nestedArrayAccess(value, state);
     if (nestedAccess) {
@@ -2110,14 +2110,14 @@ class DirectCGenerator {
       return `${this.structAllocatorName(struct)}()`;
     }
     if (isThisExpr(value)) {
-      if (!state.thisName) throw new DirectCGenerationError('this ausserhalb einer Methode.', value);
+      if (!state.thisName) throw new DirectCGenerationError('this außerhalb einer Methode.', value);
       return state.thisName;
     }
     if (isPrefixUpdate(value) || isPostfixUpdate(value)) {
       const target = this.unwrap(value.target);
       if (!isVarRef(target) || target.index || !target.ref?.ref || isStructAttDeclaration(target.ref.ref) ||
           this.lengthParameterOwners.has(target.ref.ref)) {
-        throw new DirectCGenerationError('++ und -- erwarten eine veraenderbare numerische Variable.', value);
+        throw new DirectCGenerationError('++ und -- erwarten eine veränderbare numerische Variable.', value);
       }
       const name = this.name(target.ref.ref);
       return isPrefixUpdate(value) ? `${value.op}${name}` : `${name}${value.op}`;
@@ -2128,7 +2128,7 @@ class DirectCGenerator {
       const lengthOwner = this.lengthParameterOwners.get(decl);
       if (lengthOwner) return `${this.name(lengthOwner)}.length`;
       if (isStructAttDeclaration(decl) && !state.thisName) {
-        throw new DirectCGenerationError('Impliziter Feldzugriff ohne Methodenempfaenger.', value);
+        throw new DirectCGenerationError('Impliziter Feldzugriff ohne Methodenempfänger.', value);
       }
       const rawName = isStructAttDeclaration(decl) ? `${state.thisName}->${this.name(decl)}` : this.name(decl);
       const parameterArray = isParameterDecl(decl) && decl.isArray;
@@ -2241,7 +2241,7 @@ class DirectCGenerator {
       }
       return left;
     }
-    throw new DirectCGenerationError(`Ausdruck '${value.$type}' nicht unterstuetzt.`, value);
+    throw new DirectCGenerationError(`Ausdruck '${value.$type}' nicht unterstützt.`, value);
   }
 
   /** Erhaelt null-Gleichheit auch fuer native Skalarfelder mit separatem Statusflag. */
@@ -2286,7 +2286,7 @@ class DirectCGenerator {
     }
     if (type?.base === BOOLEAN.base && type.depth === 0) return `(${expression} ? "true" : "false")`;
     if (type?.base === this.numberType.base && type.depth === 0) return `ps2_number_to_text(${expression})`;
-    throw new DirectCGenerationError('Stringverkettung ist nur fuer Strings, Zahlen, Bool und null definiert.', source);
+    throw new DirectCGenerationError('Stringverkettung ist nur für Strings, Zahlen, Bool und null definiert.', source);
   }
 
   /** Erkennt Stringausdruecke, fuer die C-Code und VeriFast-Vertrag Nicht-null garantieren. */
@@ -2444,7 +2444,7 @@ class DirectCGenerator {
     }
     const actual = this.typeOfExpr(expression);
     if (!actual || expected.base !== actual.base || expected.depth !== actual.depth) {
-      throw new DirectCGenerationError(`Typwechsel nach ${this.typeName(expected)} ist ohne Runtime nicht zulaessig.`, expression);
+      throw new DirectCGenerationError(`Typwechsel nach ${this.typeName(expected)} ist ohne Runtime nicht zulässig.`, expression);
     }
   }
 
@@ -2782,7 +2782,7 @@ class DirectCGenerator {
     const name = this.name(variable);
     if (isParameterDecl(variable) && variable.isArray) return name;
     if (isStructAttDeclaration(variable)) {
-      if (!state.thisName) throw new DirectCGenerationError('Implizites Arrayfeld ausserhalb einer Methode.', variable);
+      if (!state.thisName) throw new DirectCGenerationError('Implizites Arrayfeld außerhalb einer Methode.', variable);
       return `${runtime.referenceFunction}(${state.thisName}->${name}, ${state.thisName}->${this.arrayFieldLength(variable)})`;
     }
     return `${runtime.referenceFunction}(${name}, ${this.lengthOfVariable(variable, variable)})`;
@@ -2803,7 +2803,7 @@ class DirectCGenerator {
     if (isResultExpr(value) && state.returnType?.depth) return 'result.length';
     if (isVarRef(value) && !value.index && value.ref?.ref) {
       if (isStructAttDeclaration(value.ref.ref)) {
-        if (!state.thisName) throw new DirectCGenerationError('Implizites Arrayfeld ausserhalb einer Methode.', value);
+        if (!state.thisName) throw new DirectCGenerationError('Implizites Arrayfeld außerhalb einer Methode.', value);
         return `${state.thisName}->${this.arrayFieldLength(value.ref.ref)}`;
       }
       if (isParameterDecl(value.ref.ref) && value.ref.ref.isArray) return `${this.name(value.ref.ref)}.length`;
@@ -2818,13 +2818,13 @@ class DirectCGenerator {
     const type = this.typeOfExpr(value);
     const descriptor = type?.depth ? this.arrayDescriptorExpression(value, type, state) : undefined;
     if (descriptor) return `(${descriptor}).length`;
-    throw new DirectCGenerationError('Arraylaenge dieses Ausdrucks ohne Runtime nicht bestimmbar.', expr);
+    throw new DirectCGenerationError('Arraylänge dieses Ausdrucks ohne Runtime nicht bestimmbar.', expr);
   }
 
   /** Ermittelt die bekannte logische Laenge eines direkt indizierten Arrays. */
   private lengthOfVariable(decl: Variable, node: AstNode): string {
     const length = this.arrayLengths.get(decl);
-    if (!length) throw new DirectCGenerationError('Arraylaenge fuer sicheren Indexzugriff nicht bekannt.', node);
+    if (!length) throw new DirectCGenerationError('Arraylänge für sicheren Indexzugriff nicht bekannt.', node);
     return length;
   }
 
@@ -2869,7 +2869,7 @@ class DirectCGenerator {
 
   /** Registriert rekursiv einen typisierten Arraydeskriptor und seine Helfernamen. */
   private ensureArrayRuntimeType(type: CType): DirectArrayInfo {
-    if (type.depth <= 0) throw new DirectCGenerationError('Fuer einen Skalar wird kein Arraydeskriptor erzeugt.');
+    if (type.depth <= 0) throw new DirectCGenerationError('Für einen Skalar wird kein Arraydeskriptor erzeugt.');
     const key = `${type.base}|${type.depth}`;
     const known = this.arrayRuntimeTypes.get(key);
     if (known) return known;
@@ -2941,14 +2941,14 @@ class DirectCGenerator {
   /** Liefert den kollisionsfreien Laengenfeldnamen eines Arrayattributs. */
   private arrayFieldLength(field: Variable): string {
     const name = this.arrayFieldLengths.get(field);
-    if (!name) throw new DirectCGenerationError(`Arraylaenge fuer Feld '${field.name}' nicht vorbereitet.`, field);
+    if (!name) throw new DirectCGenerationError(`Arraylänge für Feld '${field.name}' nicht vorbereitet.`, field);
     return name;
   }
 
   /** Liefert das zu einem Structfeld gehoerende `undefined`-Statusfeld. */
   private fieldDefinedName(field: Variable): string {
     const name = this.fieldDefinedNames.get(field);
-    if (!name) throw new DirectCGenerationError(`Initialisierungsstatus fuer Feld '${field.name}' nicht vorbereitet.`, field);
+    if (!name) throw new DirectCGenerationError(`Initialisierungsstatus für Feld '${field.name}' nicht vorbereitet.`, field);
     return name;
   }
 

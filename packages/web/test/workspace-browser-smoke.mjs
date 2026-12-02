@@ -84,6 +84,30 @@ try {
       for (const name of ['run', 'debug']) assert.equal(await page.locator(`[data-editor-action=${name}] > .editor-action-icon`).evaluate(icon => getComputedStyle(icon).color), 'rgb(78, 203, 70)');
     };
     await assertHeader();
+    phase = 'German editor labels';
+    const localizedMenuBar = page.getByRole('menubar');
+    for (const [menuName, labels] of [
+      ['Datei', ['Dateien \u00f6ffnen...', 'Ordner \u00f6ffnen...', 'Editor schlie\u00dfen']],
+      ['Bearbeiten', ['R\u00fcckg\u00e4ngig', 'Einf\u00fcgen']],
+      ['Ausf\u00fchren', ['Ausf\u00fchren']]
+    ]) {
+      await localizedMenuBar.getByRole('menuitem', { name: menuName, exact: true }).click();
+      const menu = page.getByRole('menu', { name: menuName, exact: true });
+      for (const label of labels) assert.equal(await menu.getByRole('menuitem', { name: label, exact: true }).count(), 1);
+      await page.keyboard.press('Escape');
+    }
+    for (const [label, expectedText] of [
+      ['\u00dcber Editor und Pseudo2', 'Typpr\u00fcfung'],
+      ['Tastenk\u00fcrzel', 'Autovervollst\u00e4ndigung']
+    ]) {
+      await localizedMenuBar.getByRole('menuitem', { name: 'Hilfe', exact: true }).click();
+      await page.getByRole('menu', { name: 'Hilfe', exact: true }).getByRole('menuitem', { name: label, exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: label, exact: true });
+      assert.ok((await dialog.textContent()).includes(expectedText), `${variant}: umlauts in help`);
+      await dialog.getByRole('button', { name: 'Schlie\u00dfen', exact: true }).click();
+    }
+    assert.equal(await page.locator('#debug-over').textContent(), 'Dar\u00fcber');
+    assert.ok((await page.locator('#debug-over').getAttribute('title')).includes('ausf\u00fchren'));
     const logo = page.getByRole('img', { name: 'Pseudo2', exact: true });
     const brandTooltip = page.getByRole('tooltip', { name: /Pseudo2/ });
     await logo.hover();
@@ -183,7 +207,7 @@ func next()
     count += 1
     return 7
 func forbidden()
-    throw "Ungewaehlter Zweig wurde ausgefuehrt"
+    throw "Ungewaehlter Zweig wurde ausgef\u00fchrt"
     return 0
 var chosen = true ? next() : forbidden()
 print chosen
@@ -419,8 +443,8 @@ print count`);
     await page.locator('[data-workspace-picker=files]').setInputFiles({ name: 'temporary.pseudo2', mimeType: 'text/plain', buffer: Buffer.from('print 12') });
     await page.getByRole('tab', { name: 'temporary.pseudo2', exact: true }).waitFor();
     await toggleBreakpoint(1);
-    await fileAction('temporary.pseudo2', 'Loeschen...', true);
-    await page.getByRole('button', { name: 'Loeschen', exact: true }).click();
+    await fileAction('temporary.pseudo2', 'L\u00f6schen...', true);
+    await page.getByRole('button', { name: 'L\u00f6schen', exact: true }).click();
     assert.equal(await page.locator('.project-tree [data-file-path="temporary.pseudo2"]').count(), 0);
     assert.equal(await page.getByRole('tab', { name: 'temporary.pseudo2', exact: true }).count(), 0);
     assert.equal(await page.getByRole('tab', { name: 'lib/math.pseudo2', exact: true }).getAttribute('aria-selected'), 'true');
@@ -433,12 +457,12 @@ print count`);
     }
     await page.getByRole('tab', { name: 'temporary.pseudo2', exact: true }).waitFor();
     assert.equal(await page.locator('.debug-breakpoint-row').count(), 0, 'deleted breakpoints must not reappear for a new file');
-    await fileAction('temporary.pseudo2', 'Loeschen...');
-    await page.getByRole('button', { name: 'Loeschen', exact: true }).click();
+    await fileAction('temporary.pseudo2', 'L\u00f6schen...');
+    await page.getByRole('button', { name: 'L\u00f6schen', exact: true }).click();
     await page.locator('.project-tree [data-file-path="main.pseudo2"]').click();
     await run.click();
     await page.waitForFunction(selector => document.querySelector(selector)?.textContent.trim() === '49', variant === 'standalone' ? '#result-content' : '#exespan');
-    const menuBar = page.getByRole('menubar', { name: 'Hauptmenue' });
+    const menuBar = page.getByRole('menubar', { name: 'Hauptmen\u00fc' });
     const choose = async (menu, action) => {
       await menuBar.getByRole('menuitem', { name: menu, exact: true }).click();
       try {
@@ -462,9 +486,9 @@ print count`);
           return command === 'cut' ? false : globalThis.originalExecCommand.call(this, command, ...args);
         };
       });
-      for (const action of ['Einfuegen', 'Ausschneiden']) {
+      for (const action of ['Einf\u00fcgen', 'Ausschneiden']) {
         for (const roundTrip of [false, true]) {
-          await choose('Auswahl', 'Alles auswaehlen');
+          await choose('Auswahl', 'Alles ausw\u00e4hlen');
           await page.evaluate(() => { delete globalThis.completeClipboard; });
           await choose('Bearbeiten', action);
           await page.waitForFunction(() => typeof globalThis.completeClipboard === 'function');
@@ -472,8 +496,8 @@ print count`);
           if (roundTrip) await page.locator('.project-tree [data-file-path="main.pseudo2"]').click();
           await page.locator('#source-editor').focus();
           await page.evaluate(() => globalThis.completeClipboard('99'));
-          await page.getByRole('dialog', { name: 'Aktion nicht moeglich' }).waitFor();
-          await page.getByRole('dialog').getByRole('button', { name: 'Schliessen', exact: true }).click();
+          await page.getByRole('dialog', { name: 'Aktion nicht m\u00f6glich' }).waitFor();
+          await page.getByRole('dialog').getByRole('button', { name: 'Schlie\u00dfen', exact: true }).click();
           assert.equal(await page.locator('#source-editor').inputValue(), project.files[roundTrip ? 'main.pseudo2' : 'lib/math.pseudo2']);
           await page.locator('.project-tree [data-file-path="main.pseudo2"]').click();
           assert.equal(await page.locator('#source-editor').inputValue(), project.files['main.pseudo2']);
@@ -486,19 +510,19 @@ print count`);
         delete globalThis.completeClipboard; delete globalThis.clipboardDescriptor; delete globalThis.originalExecCommand;
       });
     }
-    await menuBar.getByRole('menuitem', { name: 'Ausfuehren', exact: true }).click();
-    const executionMenu = page.getByRole('menu', { name: 'Ausfuehren', exact: true });
+    await menuBar.getByRole('menuitem', { name: 'Ausf\u00fchren', exact: true }).click();
+    const executionMenu = page.getByRole('menu', { name: 'Ausf\u00fchren', exact: true });
     assert.doesNotMatch(await executionMenu.textContent(), /JavaScript/i);
-    assert.equal(await executionMenu.getByRole('menuitem', { name: 'Ausfuehren', exact: true }).count(), 1);
+    assert.equal(await executionMenu.getByRole('menuitem', { name: 'Ausf\u00fchren', exact: true }).count(), 1);
     if (variant === 'standalone') assert.equal(await executionMenu.getByRole('menuitem', { name: 'Generieren', exact: true }).count(), 1);
     await page.keyboard.press('Escape');
-    await choose('Ausfuehren', 'Ausfuehren');
+    await choose('Ausf\u00fchren', 'Ausf\u00fchren');
     await page.waitForFunction(selector => document.querySelector(selector)?.textContent.trim() === '49', variant === 'standalone' ? '#result-content' : '#exespan');
-    await choose('Hilfe', 'Ueber Editor und Pseudo2');
+    await choose('Hilfe', '\u00dcber Editor und Pseudo2');
     assert.match(await page.getByRole('dialog').textContent(), new RegExp(`Pseudo2 v${PSEUDO2_VERSION.replaceAll('.', '\\.')}`));
     if (process.env.PSEUDO2_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PSEUDO2_SCREENSHOT_DIR, `${variant}-about.png`) });
-    await page.getByRole('dialog').getByRole('button', { name: 'Schliessen', exact: true }).click();
-    await choose('Hilfe', 'Tastenkuerzel');
+    await page.getByRole('dialog').getByRole('button', { name: 'Schlie\u00dfen', exact: true }).click();
+    await choose('Hilfe', 'Tastenk\u00fcrzel');
     assert.match(await page.getByRole('dialog').textContent(), /Alt\+Umschalt\+1/);
     assert.match(await page.getByRole('dialog').textContent(), /Strg\/Cmd\+Alt\+W/);
     const helpRect = await page.getByRole('dialog').boundingBox();
@@ -518,10 +542,10 @@ print count`);
     await page.locator('.project-tree [data-file-path="lib/math.pseudo2"]').click();
     const draft = project.files['lib/math.pseudo2'] + '\n// Tab-Entwurf bleibt erhalten';
     await edit(draft);
-    await page.getByRole('button', { name: 'main.pseudo2 schliessen', exact: true }).click();
+    await page.getByRole('button', { name: 'main.pseudo2 schlie\u00dfen', exact: true }).click();
     assert.equal(await page.getByRole('tab', { name: 'main.pseudo2', exact: true }).count(), 0);
     assert.equal(await page.locator('.project-tree [data-file-path="main.pseudo2"]').count(), 1);
-    await page.getByRole('button', { name: 'lib/math.pseudo2 schliessen', exact: true }).click();
+    await page.getByRole('button', { name: 'lib/math.pseudo2 schlie\u00dfen', exact: true }).click();
     await page.locator('.project-empty:not([hidden])').waitFor();
     assert.equal(await run.isDisabled(), true);
     await reload();
@@ -535,10 +559,10 @@ print count`);
       : page.evaluate(() => globalThis.monaco.editor.getEditors().find(editor => editor.getModel()?.getLanguageId() === 'pseudo2').getValue());
     assert.equal(await currentText(), draft);
     await page.locator('.project-tree [data-file-path="main.pseudo2"]').click();
-    await choose('Auswahl', 'Alles auswaehlen');
+    await choose('Auswahl', 'Alles ausw\u00e4hlen');
     await choose('Bearbeiten', 'Zeilenkommentare umschalten');
     assert.match(await currentText(), /\/\/.*var e/);
-    await choose('Bearbeiten', 'Rueckgaengig');
+    await choose('Bearbeiten', 'R\u00fcckg\u00e4ngig');
     assert.equal(await currentText(), project.files['main.pseudo2']);
     await choose('Gehe zu', 'Zeile...');
     await page.getByRole('dialog').getByRole('spinbutton', { name: 'Zeilennummer' }).fill('2');
@@ -546,7 +570,7 @@ print count`);
     if (variant === 'standalone') assert.equal(await page.locator('#source-editor').evaluate(editor => editor.value.slice(0, editor.selectionStart).split('\n').length), 2);
     else assert.equal(await page.evaluate(() => globalThis.monaco.editor.getEditors().find(editor => editor.getModel()?.getLanguageId() === 'pseudo2').getPosition().lineNumber), 2);
     await page.locator('.project-tab[data-tab-path="lib/math.pseudo2"]').click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'Editor schliessen', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Editor schlie\u00dfen', exact: true }).click();
     assert.equal(await page.getByRole('tab', { name: 'lib/math.pseudo2', exact: true }).count(), 0);
     await page.keyboard.press('Control+Alt+w');
     await page.locator('.project-empty:not([hidden])').waitFor();
@@ -696,12 +720,12 @@ print count`);
     await assertHeader();
     if (process.env.PSEUDO2_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PSEUDO2_SCREENSHOT_DIR, `${variant}-workspace-mobile.png`) });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, `${variant}: horizontal overflow`);
-    await choose('Hilfe', 'Tastenkuerzel');
+    await choose('Hilfe', 'Tastenk\u00fcrzel');
     const mobileHelp = await page.getByRole('dialog').boundingBox();
     assert.ok(mobileHelp.x >= 0 && mobileHelp.x + mobileHelp.width <= 375);
     assert.equal(await page.getByRole('dialog').locator('section').evaluate(body => body.scrollWidth > body.clientWidth), false);
     if (process.env.PSEUDO2_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PSEUDO2_SCREENSHOT_DIR, `${variant}-shortcuts-mobile.png`) });
-    await page.getByRole('dialog').getByRole('button', { name: 'Schliessen', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Schlie\u00dfen', exact: true }).click();
     const toolbarRect = await page.locator('.toolbar').boundingBox();
     const layoutRect = await page.locator('.pane-layout').boundingBox();
     assert.ok(layoutRect.y >= toolbarRect.y + toolbarRect.height - 1, `${variant}: toolbar must not overlap workspace`);
@@ -750,8 +774,8 @@ print count`);
     }
     await page.locator('.project-tree [data-file-path="last.pseudo2"]').waitFor();
     for (const recreate of [true, false]) {
-      await fileAction('last.pseudo2', 'Loeschen...');
-      await page.getByRole('button', { name: 'Loeschen', exact: true }).click();
+      await fileAction('last.pseudo2', 'L\u00f6schen...');
+      await page.getByRole('button', { name: 'L\u00f6schen', exact: true }).click();
       await page.locator('.project-empty:not([hidden])').waitFor();
       assert.equal(await page.locator('.project-tree [data-file-path]').count(), 0);
       assert.equal(await page.locator('.project-tabs [role=tab]').count(), 0);

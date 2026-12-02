@@ -315,7 +315,7 @@ self.onmessage = async function (event) {
         var watchBudget = { remaining: 4096 };
         return expressions.slice(0, ${MAX_DEBUG_WATCHES}).map(function (expression) {
           return frame ? readDebugWatch(expression, frame.values, globalValues, event.data.fieldNames, watchBudget)
-            : { error: 'Der Aufruf ist nicht mehr verfuegbar.' };
+            : { error: 'Der Aufruf ist nicht mehr verf\u00fcgbar.' };
         });
       };
     }
@@ -439,7 +439,7 @@ export function executeObservedJavaScript(
 
     const timeout = setTimeout(() => finish({
       output: [],
-      error: `Zeitlimit von ${timeoutMs / 1000} Sekunden ueberschritten.`,
+      error: `Zeitlimit von ${timeoutMs / 1000} Sekunden \u00fcberschritten.`,
       variables: [...lastValues.values()],
       steps: lastSteps
     }), timeoutMs);
@@ -511,7 +511,7 @@ export function startObservedDebug(
   const armTimeout = () => {
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => finish({
-      output, error: `Zeitlimit von ${timeoutMs / 1000} Sekunden ueberschritten.`, variables: [...values.values()]
+      output, error: `Zeitlimit von ${timeoutMs / 1000} Sekunden \u00fcberschritten.`, variables: [...values.values()]
     }), timeoutMs);
   };
 
@@ -573,7 +573,7 @@ export function startObservedDebug(
       if (!finished) worker.postMessage({ command: 'setBreakpoints', breakpoints: [...lines] });
     },
     stop() {
-      finish({ output, error: runtimeError ?? 'Ausfuehrung gestoppt.', variables: [...values.values()] });
+      finish({ output, error: runtimeError ?? 'Ausf\u00fchrung gestoppt.', variables: [...values.values()] });
     }
   };
 }

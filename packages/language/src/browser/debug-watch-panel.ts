@@ -27,7 +27,7 @@ export function createDebugWatchPanel(container: HTMLDetailsElement, getParser: 
   const add = document.createElement('button');
   add.type = 'submit';
   add.textContent = '+';
-  add.title = 'Beobachtung hinzufuegen';
+  add.title = 'Beobachtung hinzuf\u00fcgen';
   add.setAttribute('aria-label', add.title);
   form.append(input, add);
 
@@ -62,7 +62,7 @@ export function createDebugWatchPanel(container: HTMLDetailsElement, getParser: 
         const result = results[index];
         if (!result || 'error' in result) {
           watch.result.classList.add('error');
-          watch.result.textContent = result?.error ?? 'Wert nicht verfuegbar.';
+          watch.result.textContent = result?.error ?? 'Wert nicht verf\u00fcgbar.';
         } else {
           watch.result.replaceChildren(createDebugValueElement({ id: watch.id, ...result }, expanded, selectedFrame));
         }

@@ -7,7 +7,7 @@
 const shortcuts = [
   { code: 'Enter', key: 'Enter', label: 'Debugger starten / fortsetzen', buttons: ['debug-continue', 'debug-start'] },
   { code: 'Digit1', key: '1', label: 'Schritt hinein', buttons: ['debug-step'] },
-  { code: 'Digit2', key: '2', label: 'Schritt darueber', buttons: ['debug-over'] },
+  { code: 'Digit2', key: '2', label: 'Schritt dar\u00fcber', buttons: ['debug-over'] },
   { code: 'Digit3', key: '3', label: 'Schritt heraus', buttons: ['debug-out'] }
 ] as const;
 

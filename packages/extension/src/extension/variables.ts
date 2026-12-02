@@ -42,7 +42,7 @@ function runInWorker(
         };
         const timer = setTimeout(() => finish({
             output: [],
-            error: `Zeitlimit von ${RUN_TIMEOUT_MS / 1000} Sekunden ueberschritten.`,
+            error: `Zeitlimit von ${RUN_TIMEOUT_MS / 1000} Sekunden \u00fcberschritten.`,
             variables: [...lastValues.values()]
         }), RUN_TIMEOUT_MS);
         worker.on('message', (message: ObservedExecutionResult & { type?: string; variable?: VariableValue }) => {
@@ -62,7 +62,7 @@ function runInWorker(
         }));
         worker.on('exit', code => {
             if (!settled) finish({
-                output: [], error: `Ausfuehrungsprozess beendet (Code ${code}).`, variables: [...lastValues.values()]
+                output: [], error: `Ausf\u00fchrungsprozess beendet (Code ${code}).`, variables: [...lastValues.values()]
             });
         });
         worker.postMessage({ source, fieldNames });
@@ -73,8 +73,8 @@ function runInWorker(
 class VariableItem extends vscode.TreeItem {
     constructor(definition: VariableDefinition, observed: VariableValue | undefined, document: vscode.TextDocument) {
         super(definition.name, vscode.TreeItemCollapsibleState.None);
-        this.description = `${observed?.value ?? 'Noch nicht ausgefuehrt'}  (${definition.scope}, Z. ${definition.line})`;
-        this.tooltip = `${definition.name}: ${observed?.value ?? 'Noch nicht ausgefuehrt'}\n`
+        this.description = `${observed?.value ?? 'Noch nicht ausgef\u00fchrt'}  (${definition.scope}, Z. ${definition.line})`;
+        this.tooltip = `${definition.name}: ${observed?.value ?? 'Noch nicht ausgef\u00fchrt'}\n`
             + `${definition.scope}, definiert Zeile ${definition.line}`
             + (observed && observed.changedLine !== definition.line ? `, zuletzt gesetzt Zeile ${observed.changedLine}` : '')
             + (observed && !definition.global ? ' (letzter Wert)' : '');
@@ -93,7 +93,7 @@ class VariableProvider implements vscode.TreeDataProvider<vscode.TreeItem> {
     private document: vscode.TextDocument | undefined;
     private definitions: VariableDefinition[] = [];
     private readonly values = new Map<string, VariableValue>();
-    private message = 'Pseudo2-Datei oeffnen';
+    private message = 'Pseudo2-Datei \u00f6ffnen';
     private revision = 0;
     private analysisTimer: ReturnType<typeof setTimeout> | undefined;
     private refreshTimer: ReturnType<typeof setTimeout> | undefined;
@@ -121,7 +121,7 @@ class VariableProvider implements vscode.TreeDataProvider<vscode.TreeItem> {
         this.document = document?.languageId === 'pseudo2' ? document : undefined;
         this.values.clear();
         this.definitions = [];
-        this.message = this.document ? 'Deklarationen werden gelesen ...' : 'Pseudo2-Datei oeffnen';
+        this.message = this.document ? 'Deklarationen werden gelesen ...' : 'Pseudo2-Datei \u00f6ffnen';
         const revision = ++this.revision;
         if (this.analysisTimer) clearTimeout(this.analysisTimer);
         if (this.refreshTimer) clearTimeout(this.refreshTimer);
@@ -135,7 +135,7 @@ class VariableProvider implements vscode.TreeDataProvider<vscode.TreeItem> {
                 this.definitions = collectVariableDefinitions(parsed.parseResult.value as Program);
                 this.message = this.definitions.length ? '' : 'Keine Variablen';
             } catch {
-                this.message = 'Variablen koennen erst nach gueltiger Syntax angezeigt werden';
+                this.message = 'Variablen k\u00f6nnen erst nach g\u00fcltiger Syntax angezeigt werden';
             }
             this.changed.fire(undefined);
         }, 350);
@@ -195,11 +195,11 @@ export function registerVariableInspector(context: vscode.ExtensionContext): voi
     context.subscriptions.push(vscode.commands.registerCommand('pseudo2.inspectVariables', async () => {
         const document = vscode.window.activeTextEditor?.document;
         if (!document || document.languageId !== 'pseudo2') {
-            void vscode.window.showWarningMessage('Bitte zuerst eine Pseudo2-Datei oeffnen.');
+            void vscode.window.showWarningMessage('Bitte zuerst eine Pseudo2-Datei \u00f6ffnen.');
             return;
         }
         if (!vscode.workspace.isTrusted) {
-            void vscode.window.showWarningMessage('Die Pseudo2-Ausfuehrung ist nur in einem vertrauenswuerdigen Workspace moeglich.');
+            void vscode.window.showWarningMessage('Die Pseudo2-Ausf\u00fchrung ist nur in einem vertrauensw\u00fcrdigen Workspace m\u00f6glich.');
             return;
         }
         const source = document.getText();
@@ -223,7 +223,7 @@ export function registerVariableInspector(context: vscode.ExtensionContext): voi
             const javascript = generateProgram(program, generatorContext);
             const revision = provider.setExecution(document, definitions);
             output.clear();
-            output.appendLine('Programm wird ausgefuehrt ...');
+            output.appendLine('Programm wird ausgef\u00fchrt ...');
             const result = await runInWorker(javascript, fieldNames, variable => provider.updateValue(variable, revision));
             if (!provider.isCurrent(revision) || document.getText() !== source) return;
             for (const variable of result.variables) provider.updateValue(variable, revision);

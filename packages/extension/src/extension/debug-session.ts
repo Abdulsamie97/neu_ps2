@@ -186,7 +186,7 @@ export class Pseudo2DebugSession extends DebugSession {
         });
         worker.on('exit', code => {
             if (this.finished) return;
-            this.sendEvent(new OutputEvent(`Ausfuehrungsprozess beendet (Code ${code}).\n`, 'stderr'));
+            this.sendEvent(new OutputEvent(`Ausf\u00fchrungsprozess beendet (Code ${code}).\n`, 'stderr'));
             this.finish(1);
         });
         this.armTimeout();
@@ -206,7 +206,7 @@ export class Pseudo2DebugSession extends DebugSession {
     private armTimeout(): void {
         this.clearTimeout();
         this.timer = setTimeout(() => {
-            this.sendEvent(new OutputEvent(`Zeitlimit von ${this.timeoutMs / 1000} Sekunden ueberschritten.\n`, 'stderr'));
+            this.sendEvent(new OutputEvent(`Zeitlimit von ${this.timeoutMs / 1000} Sekunden \u00fcberschritten.\n`, 'stderr'));
             this.finish(1);
         }, this.timeoutMs);
     }

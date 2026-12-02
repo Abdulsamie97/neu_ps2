@@ -113,7 +113,7 @@ export async function analyzeWorkspace(
         const combined = instructions.filter(instruction => source.location((instruction.$cstNode?.range.start.line ?? 0) + 1).path === file.path);
         if (JSON.stringify(syntaxShape(combined)) !== JSON.stringify(syntaxShape(originals.get(file.path)?.instructions ?? []))) {
           diagnostics.push({ path: file.path, severity: 1, range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } },
-            message: 'Eine Anweisung ueberschreitet eine Dateigrenze. Jede Datei muss syntaktisch eigenstaendig sein und auf oberster Ebene beginnen.' });
+            message: 'Eine Anweisung \u00fcberschreitet eine Dateigrenze. Jede Datei muss syntaktisch eigenst\u00e4ndig sein und auf oberster Ebene beginnen.' });
         }
       }
       const seen = new Map<string, AstNode>();

@@ -95,12 +95,12 @@ export function parseDebugExpression(source: string, parser: Pick<LangiumParser,
     const parsed = parser.parse<Expr>(text, { rule: 'Expression' });
     if (!parsed.lexerErrors.length && !parsed.parserErrors.length) {
       const expression = compile(parsed.value);
-      return expression ? { expression } : { error: 'Erlaubt sind nur lesende Ausdruecke ohne Aufrufe, Konstruktionen oder Aenderungen.' };
+      return expression ? { expression } : { error: 'Erlaubt sind nur lesende Ausdr\u00fccke ohne Aufrufe, Konstruktionen oder \u00c4nderungen.' };
     }
   } catch {
     // Unvollstaendige Eingaben duerfen keinen Debug-Lauf unterbrechen.
   }
-  return { error: 'Ungueltiger Pseudo2-Ausdruck.' };
+  return { error: 'Ung\u00fcltiger Pseudo2-Ausdruck.' };
 }
 
 /** Erkennt Bedingungen, deren oberster Ausdruck nicht schon sicher einen anderen Typ liefert. */
@@ -156,13 +156,13 @@ function evaluateDebugExpression(expression, locals, globals, fieldNames, bindin
     } else {
       entry = findByName(locals, name) || findByName(globals, name);
     }
-    if (!entry) throw new Error('Kein beobachteter Wert fuer ' + name + ' in diesem Aufruf.');
+    if (!entry) throw new Error('Kein beobachteter Wert f\u00fcr ' + name + ' in diesem Aufruf.');
     return unwrapDebugValue(entry.value);
   }
 
   function readField(receiver, name) {
     if (receiver === null || typeof receiver !== 'object' || Array.isArray(receiver)) {
-      throw new Error('Kein Struct fuer Feld ' + name + '.');
+      throw new Error('Kein Struct f\u00fcr Feld ' + name + '.');
     }
     var key = Object.keys(receiver).find(function (key) {
       return (Object.hasOwn(fieldNames, key) ? fieldNames[key] : key) === name;
@@ -177,7 +177,7 @@ function evaluateDebugExpression(expression, locals, globals, fieldNames, bindin
     var index = read(node.index);
     if (!Number.isSafeInteger(index)) throw new Error('Der Arrayindex muss eine Ganzzahl sein.');
     if (index < 1 || index > receiver.length) {
-      throw new Error('Arrayindex ' + index + ' liegt ausserhalb des Arrays (Laenge ' + receiver.length + ').');
+      throw new Error('Arrayindex ' + index + ' liegt au\u00dferhalb des Arrays (L\u00e4nge ' + receiver.length + ').');
     }
     return unwrapDebugValue(receiver[index - 1]);
   }

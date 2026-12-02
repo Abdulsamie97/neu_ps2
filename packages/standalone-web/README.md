@@ -12,11 +12,16 @@ Im Repository-Stamm:
 npm run build:standalone
 ```
 
-Ergebnis:
+Ergebnis (bei Pseudo2-Version 0.6.6):
 
 ```text
-packages/standalone-web/dist/pseudo2-js-runner.html
+packages/standalone-web/dist/pseudo2-Editor_V-0.6.6.html
 ```
+
+Der Dateiname folgt automatisch `pseudo2-Editor_V-<Version>.html`. Die Version
+stammt aus der zentralen Konstante `PSEUDO2_VERSION` in
+`packages/language/src/version.ts`. Jeder Build ersetzt den vorherigen Inhalt
+von `dist`, sodass dort nur die aktuelle HTML-Datei liegt.
 
 Die Datei kann direkt im Browser geoeffnet oder unveraendert auf einen statischen
 Webserver kopiert werden. Sie benoetigt keine weiteren Assets und keine Verbindung

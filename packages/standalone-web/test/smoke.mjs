@@ -17,10 +17,11 @@ import {
 
 const workspaceDirectory = dirname(dirname(fileURLToPath(import.meta.url)));
 const outputDirectory = join(workspaceDirectory, 'dist');
-const outputFile = join(outputDirectory, 'pseudo2-js-runner.html');
+const outputName = `pseudo2-Editor_V-${PSEUDO2_VERSION}.html`;
+const outputFile = join(outputDirectory, outputName);
 
 const files = await readdir(outputDirectory);
-assert.deepEqual(files, ['pseudo2-js-runner.html'], 'The standalone build must contain exactly one file.');
+assert.deepEqual(files, [outputName], 'The standalone build must contain exactly one HTML file named after the current Pseudo2 version.');
 
 const html = await readFile(outputFile, 'utf8');
 assert.equal(/<script[^>]+src=/i.test(html), false, 'The standalone HTML must not load an external script.');

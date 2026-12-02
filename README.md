@@ -1045,11 +1045,15 @@ npm run build:standalone
 Der normale Gesamtbuild `npm run build` erzeugt diese Datei ebenfalls neu. Der
 separate Befehl ist fuer einen gezielten Standalone-Neubau ohne Vite-Bundle gedacht.
 
-Die fertige Datei liegt danach hier:
+Die fertige Datei liegt bei Version 0.6.6 danach hier:
 
 ```text
-packages/standalone-web/dist/pseudo2-js-runner.html
+packages/standalone-web/dist/pseudo2-Editor_V-0.6.6.html
 ```
+
+Der Dateiname `pseudo2-Editor_V-<Version>.html` wird automatisch aus der zentralen
+Pseudo2-Version gebildet. Im Ausgabeverzeichnis bleibt nach jedem Build nur die
+aktuelle Datei.
 
 Sie kann direkt per Doppelklick im Browser geoeffnet oder als einzelne Datei auf
 einen statischen Webserver kopiert werden. Sie laedt keine externen Assets und

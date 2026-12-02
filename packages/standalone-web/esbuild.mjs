@@ -8,11 +8,12 @@ import * as esbuild from 'esbuild';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PSEUDO2_VERSION } from 'pseudo2-language/version';
 
 const workspaceDirectory = dirname(fileURLToPath(import.meta.url));
 const sourceDirectory = join(workspaceDirectory, 'src');
 const outputDirectory = join(workspaceDirectory, 'dist');
-const outputFile = join(outputDirectory, 'pseudo2-js-runner.html');
+const outputFile = join(outputDirectory, `pseudo2-Editor_V-${PSEUDO2_VERSION}.html`);
 
 /**
  * Maskiert eine schliessende HTML-Tagfolge innerhalb eingebetteten Inhalts.

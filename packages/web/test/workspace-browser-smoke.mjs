@@ -45,7 +45,7 @@ try {
       phase = `after ${phase}`;
     };
     page.on('dialog', dialog => dialog.accept());
-    await page.goto(variant === 'standalone' ? pathToFileURL(resolve(root, 'packages/standalone-web/dist/pseudo2-js-runner.html')).href : `https://pseudo2.test/${variant === 'workbench' ? 'pseudo2-workbench' : ''}`);
+    await page.goto(variant === 'standalone' ? pathToFileURL(resolve(root, `packages/standalone-web/dist/pseudo2-Editor_V-${PSEUDO2_VERSION}.html`)).href : `https://pseudo2.test/${variant === 'workbench' ? 'pseudo2-workbench' : ''}`);
     if (variant === 'workbench') {
       await page.waitForFunction(version => document.querySelector('#language-version')?.textContent.includes(version), PSEUDO2_VERSION);
       assert.equal(await page.locator('.editor-titlebar .editor-logo').count(), 1);

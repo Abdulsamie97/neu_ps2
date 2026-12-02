@@ -76,6 +76,8 @@ interface StandaloneDiagnostic {
 interface DiagnosticOffsetRange {
   /** Zugehoerige normalisierte Langium-Diagnose. */
   diagnostic: StandaloneDiagnostic;
+  /** Stabiler Verweis auf die Meldung in der aktuellen Diagnoseliste. */
+  diagnosticIndex: number;
   /** Inklusiver Beginn innerhalb des gesamten Quelltexts. */
   start: number;
   /** Exklusives Ende innerhalb des gesamten Quelltexts. */
@@ -132,8 +134,12 @@ let documentCounter = 0;
 let activeResultTab: ResultTab = 'output';
 /** Diagnosen, deren Bereiche aktuell im Editor markiert werden. */
 let editorDiagnostics: StandaloneDiagnostic[] = [];
-/** Diagnose, die in der Meldungsleiste des Editors angezeigt wird. */
+/** Diagnose, die gerade als Tooltip an der Quelltextstelle angezeigt wird. */
 let activeEditorDiagnostic: StandaloneDiagnostic | undefined;
+/** Kurze Schliessverzoegerung erlaubt den Wechsel von der Markierung zum Tooltip. */
+let diagnosticHideTimer: number | undefined;
+/** Sichtbare Textfragmente mit Diagnosemarkierung, nach jedem Rendering erneuert. */
+let diagnosticMarkers: HTMLElement[] = [];
 /** Versionsnummer des Editorinhalts zum Verwerfen veralteter Analyseergebnisse. */
 let sourceRevision = 0;
 /** Noch nicht gestarteter Zeitgeber der Live-Validierung. */
@@ -201,6 +207,7 @@ const editorDiagnostic = requireElement<HTMLElement>('#editor-diagnostic');
 const editorDiagnosticKind = requireElement<HTMLElement>('#editor-diagnostic-kind');
 const editorDiagnosticLocation = requireElement<HTMLElement>('#editor-diagnostic-location');
 const editorDiagnosticText = requireElement<HTMLElement>('#editor-diagnostic-text');
+const editorStack = requireElement<HTMLElement>('.editor-stack');
 const completionList = requireElement<HTMLElement>('#completion-list');
 const variableList = requireElement<HTMLElement>('#variable-list');
 const debugWatches = createDebugWatchPanel(requireElement<HTMLDetailsElement>('#debug-watches'), () => services.Pseudo2.parser.LangiumParser);
@@ -271,9 +278,8 @@ async function analyzeSource(includeProgram = true): Promise<AnalysisResult> {
   }
 
   const snapshot = workspace.compile();
-  const executionFile = workspace.activeFile;
   const uri = URI.parse(`memory:/standalone-${documentCounter++}.pseudo2`);
-  const analysis = await analyzeWorkspace(services, snapshot, uri, true, executionFile);
+  const analysis = await analyzeWorkspace(services, snapshot, uri);
   const document = analysis.document;
   if (snapshot === workspace.compile()) programSource = snapshot;
   const diagnostics = analysis.diagnostics.map(diagnostic => ({
@@ -418,9 +424,8 @@ function formatDiagnostics(diagnostics: StandaloneDiagnostic[]): string {
 }
 
 /**
- * Ersetzt die Editor-Diagnosen, rendert alle Markierungen neu und waehlt die
- * passendste Meldung fuer die aktuelle Cursorposition. Ohne passende Position
- * wird die schwerste erste Diagnose angezeigt.
+ * Ersetzt die Editor-Diagnosen und rendert ihre Markierungen neu. Meldungen
+ * erscheinen erst bei Hover oder an der tatsaechlich betroffenen Cursorposition.
  *
  * @param diagnostics Neue Parser-, Linker- und Validatorergebnisse.
  */
@@ -431,58 +436,100 @@ function setEditorDiagnostics(diagnostics: StandaloneDiagnostic[]): void {
 }
 
 /**
- * Bestimmt anhand des Cursors die relevanteste Diagnose und aktualisiert die
- * Meldungsleiste innerhalb des Editors.
+ * Zeigt Tastaturnutzern nur die Meldung direkt an ihrer Cursorposition.
  */
 function updateActiveEditorDiagnostic(): void {
-  if (editorDiagnostics.length === 0) {
+  if (document.activeElement !== sourceEditor || sourceEditor.selectionStart !== sourceEditor.selectionEnd) {
     showEditorDiagnostic(undefined);
     return;
   }
-
-  const source = sourceEditor.value;
-  const caretOffset = sourceEditor.selectionStart;
-  const ranges = createDiagnosticOffsetRanges(source, editorDiagnostics);
-  const exact = ranges.find(range => range.start <= caretOffset && caretOffset <= range.end)?.diagnostic;
-  const caretLine = source.slice(0, caretOffset).split('\n').length;
-  const sameLine = editorDiagnostics.find(diagnostic => (
-    diagnostic.line <= caretLine && diagnostic.endLine >= caretLine
-  ));
-  const fallback = [...editorDiagnostics].sort((left, right) => (
-    diagnosticPriority(left) - diagnosticPriority(right)
-      || left.line - right.line
-      || left.column - right.column
-  ))[0];
-
-  showEditorDiagnostic(exact ?? sameLine ?? fallback);
+  const offset = sourceEditor.selectionStart;
+  const marker = diagnosticMarkers.find(element => Number(element.dataset.sourceStart) <= offset
+    && (offset < Number(element.dataset.sourceEnd)
+      || offset === sourceEditor.value.length && offset === Number(element.dataset.sourceEnd)));
+  if (!marker?.firstChild) {
+    showEditorDiagnostic(undefined);
+    return;
+  }
+  const range = document.createRange();
+  const start = Math.min(offset - Number(marker.dataset.sourceStart), marker.textContent!.length - 1);
+  range.setStart(marker.firstChild, start);
+  range.setEnd(marker.firstChild, start + 1);
+  showEditorDiagnostic(editorDiagnostics[Number(marker.dataset.diagnosticIndex)], range.getBoundingClientRect());
 }
 
 /**
- * Schreibt eine Diagnose in die Meldungsleiste oder blendet die Leiste aus.
- * Die Schwereklasse steuert Farbe und Symbolik der Darstellung.
+ * Positioniert eine vollstaendig lesbare Meldung am markierten Textfragment.
+ * Bei Platzmangel wird sie oberhalb angezeigt und an den Editorgrenzen gehalten.
  *
  * @param diagnostic Anzuzeigende Diagnose oder `undefined` zum Ausblenden.
+ * @param anchor Sichtbares Textfragment in Bildschirmkoordinaten.
  */
-function showEditorDiagnostic(diagnostic: StandaloneDiagnostic | undefined): void {
-  activeEditorDiagnostic = diagnostic;
-  editorDiagnostic.hidden = diagnostic === undefined;
-  editorDiagnostic.classList.remove('diagnostic-error', 'diagnostic-warning', 'diagnostic-info');
-  if (!diagnostic) {
-    editorDiagnosticKind.textContent = '';
-    editorDiagnosticLocation.textContent = '';
-    editorDiagnosticText.textContent = '';
+function showEditorDiagnostic(diagnostic: StandaloneDiagnostic | undefined, anchor?: DOMRect): void {
+  window.clearTimeout(diagnosticHideTimer);
+  diagnosticHideTimer = undefined;
+  if (!diagnostic || !anchor) {
+    activeEditorDiagnostic = undefined;
+    editorDiagnostic.hidden = true;
+    sourceEditor.removeAttribute('aria-describedby');
     return;
   }
 
-  editorDiagnostic.classList.add(`diagnostic-${diagnosticClass(diagnostic)}`);
-  editorDiagnosticKind.textContent = diagnostic.kind;
-  editorDiagnosticLocation.textContent = `Zeile ${diagnostic.line}, Spalte ${diagnostic.column}`;
-  editorDiagnosticText.textContent = diagnostic.message;
+  if (activeEditorDiagnostic !== diagnostic) {
+    activeEditorDiagnostic = diagnostic;
+    editorDiagnostic.classList.remove('diagnostic-error', 'diagnostic-warning', 'diagnostic-info');
+    editorDiagnostic.classList.add(`diagnostic-${diagnosticClass(diagnostic)}`);
+    editorDiagnosticKind.textContent = diagnostic.kind;
+    editorDiagnosticLocation.textContent = `Zeile ${diagnostic.line}, Spalte ${diagnostic.column}`;
+    editorDiagnosticText.textContent = diagnostic.message;
+  }
+  const bounds = editorStack.getBoundingClientRect();
+  if (anchor.bottom < bounds.top || anchor.top > bounds.bottom || anchor.right < bounds.left || anchor.left > bounds.right) {
+    showEditorDiagnostic(undefined);
+    return;
+  }
+  editorDiagnostic.hidden = false;
+  sourceEditor.setAttribute('aria-describedby', editorDiagnostic.id);
+  const { width, height } = editorDiagnostic.getBoundingClientRect();
+  const left = Math.max(8, Math.min(anchor.left - bounds.left, bounds.width - width - 8));
+  const below = anchor.bottom - bounds.top + 6;
+  const top = below + height <= bounds.height - 8 ? below : anchor.top - bounds.top - height - 6;
+  editorDiagnostic.style.left = `${left}px`;
+  editorDiagnostic.style.top = `${Math.max(8, Math.min(top, bounds.height - height - 8))}px`;
+}
+
+/** Verhindert Flackern beim Ueberfahren des kleinen Abstands zum Tooltip. */
+function scheduleDiagnosticHide(): void {
+  if (diagnosticHideTimer === undefined) {
+    diagnosticHideTimer = window.setTimeout(() => showEditorDiagnostic(undefined), 150);
+  }
 }
 
 /**
- * Setzt Cursor und Scrollposition auf den Beginn einer Diagnose. Dies wird von
- * der Meldungsleiste und von markierten Zeilennummern gemeinsam verwendet.
+ * Die transparente Textarea empfaengt Mausereignisse. Deshalb wird der Treffer
+ * an den echten Textrechtecken der darunterliegenden Highlight-Ebene ermittelt.
+ */
+function hoverEditorDiagnostic(event: PointerEvent): void {
+  if (editorDiagnostic.contains(event.target as Node)) {
+    window.clearTimeout(diagnosticHideTimer);
+    diagnosticHideTimer = undefined;
+    return;
+  }
+  if (event.target === sourceEditor && event.buttons === 0) {
+    for (const marker of diagnosticMarkers) {
+      const rect = [...marker.getClientRects()].find(rect => event.clientX >= rect.left
+        && event.clientX < rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom + 3);
+      if (rect) {
+        showEditorDiagnostic(editorDiagnostics[Number(marker.dataset.diagnosticIndex)], rect);
+        return;
+      }
+    }
+  }
+  scheduleDiagnosticHide();
+}
+
+/**
+ * Setzt Cursor und Scrollposition auf den Beginn einer markierten Diagnose.
  *
  * @param diagnostic Diagnose, zu deren Quelltextstelle gesprungen wird.
  */
@@ -503,7 +550,7 @@ function revealEditorDiagnostic(diagnostic: StandaloneDiagnostic): void {
     (diagnostic.line - 1) * lineHeight - sourceEditor.clientHeight / 2
   );
   syncEditorScroll();
-  showEditorDiagnostic(diagnostic);
+  updateActiveEditorDiagnostic();
 }
 
 /** Validiert den Editorinhalt und zeigt immer die Diagnoseansicht an. */
@@ -681,11 +728,7 @@ function launchDebugWorker(executable: string, fieldNames: Record<string, string
 /** Uebersetzt Marker und Bedingungen fuer den aktuellen Worker. */
 function getDebugBreakpoints(points = getBreakpointRows()) {
   fileBreakpoints.set(workspace.activeFile, points);
-  return [...fileBreakpoints].flatMap(([path, entries]) => entries.flatMap(point => {
-    if (!point.enabled || !Object.hasOwn(workspace.files, path)) return [];
-    const line = programSource.programLine(path, point.line);
-    return [bindBreakpoint?.(line, point.condition) ?? line];
-  }));
+  return points.filter(point => point.enabled).map(point => bindBreakpoint?.(point.line, point.condition) ?? point.line);
 }
 
 /** Liefert den gemeinsamen Listenzustand ohne Abhaengigkeit vom Editor-Gutter. */
@@ -1258,6 +1301,7 @@ async function runBusyAction(action: () => Promise<void>): Promise<void> {
 function updateEditorPresentation(): void {
   const source = sourceEditor.value;
   highlightLayer.innerHTML = `${highlightPseudo2(source, editorDiagnostics)}${source.endsWith('\n') ? ' ' : ''}`;
+  diagnosticMarkers = [...highlightLayer.querySelectorAll<HTMLElement>('.diagnostic-range')];
   lineNumbers.innerHTML = renderLineNumbers(source, editorDiagnostics);
   syncEditorScroll();
 }
@@ -1267,6 +1311,7 @@ function updateEditorPresentation(): void {
  * mit Highlighting und Zeilennummern.
  */
 function syncEditorScroll(): void {
+  showEditorDiagnostic(undefined);
   highlightLayer.scrollTop = sourceEditor.scrollTop;
   highlightLayer.scrollLeft = sourceEditor.scrollLeft;
   lineNumbers.scrollTop = sourceEditor.scrollTop;
@@ -1369,7 +1414,7 @@ function createDiagnosticOffsetRanges(
   diagnostics: StandaloneDiagnostic[]
 ): DiagnosticOffsetRange[] {
   const lineStarts = getLineStarts(source);
-  return diagnostics.map(diagnostic => {
+  return diagnostics.map((diagnostic, diagnosticIndex) => {
     let start = sourcePositionToOffset(source, lineStarts, diagnostic.line, diagnostic.column);
     let end = sourcePositionToOffset(source, lineStarts, diagnostic.endLine, diagnostic.endColumn);
 
@@ -1382,7 +1427,7 @@ function createDiagnosticOffsetRanges(
       }
     }
 
-    return { diagnostic, start, end };
+    return { diagnostic, diagnosticIndex, start, end };
   }).sort((left, right) => left.start - right.start || left.end - right.end);
 }
 
@@ -1425,7 +1470,7 @@ function renderHighlightedSegment(
       .sort((left, right) => diagnosticPriority(left.diagnostic) - diagnosticPriority(right.diagnostic))[0];
     const escaped = escapeHtml(source.slice(partStart, partEnd));
     content += active
-      ? `<span class="diagnostic-range diagnostic-${diagnosticClass(active.diagnostic)}">${escaped}</span>`
+      ? `<span class="diagnostic-range diagnostic-${diagnosticClass(active.diagnostic)}" data-diagnostic-index="${active.diagnosticIndex}" data-source-start="${partStart}" data-source-end="${partEnd}">${escaped}</span>`
       : escaped;
   }
 
@@ -1734,8 +1779,19 @@ sourceEditor.addEventListener('click', () => {
   hideCompletion();
   updateActiveEditorDiagnostic();
 });
-sourceEditor.addEventListener('keyup', updateActiveEditorDiagnostic);
-sourceEditor.addEventListener('select', updateActiveEditorDiagnostic);
+sourceEditor.addEventListener('keyup', event => {
+  if (event.key !== 'Escape') updateActiveEditorDiagnostic();
+});
+sourceEditor.addEventListener('blur', () => {
+  if (!editorDiagnostic.matches(':hover')) showEditorDiagnostic(undefined);
+});
+sourceEditor.addEventListener('pointerdown', () => showEditorDiagnostic(undefined));
+editorStack.addEventListener('pointermove', hoverEditorDiagnostic);
+editorStack.addEventListener('pointerleave', scheduleDiagnosticHide);
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') showEditorDiagnostic(undefined);
+});
+new ResizeObserver(() => showEditorDiagnostic(undefined)).observe(editorStack);
 installTextareaEditorShortcuts(sourceEditor, () => !completionList.hidden, {
   toggleLineComments: toggleSelectedLineComments,
   showCompletions: () => scheduleCompletion(true),
@@ -1775,12 +1831,6 @@ lineNumbers.addEventListener('click', event => {
     .sort((left, right) => diagnosticPriority(left) - diagnosticPriority(right))[0];
   if (diagnostic) {
     revealEditorDiagnostic(diagnostic);
-  }
-});
-
-editorDiagnostic.addEventListener('click', () => {
-  if (activeEditorDiagnostic) {
-    revealEditorDiagnostic(activeEditorDiagnostic);
   }
 });
 
@@ -1884,7 +1934,10 @@ workspace.subscribe((kind, change) => {
       resultValues.output = 'Noch nicht ausgef\u00fchrt.'; resultValues.javascript = 'Noch nicht generiert.';
       resultValues.pretty = 'Noch nicht generiert.'; showResultTab('output');
     }
-  } else if (!navigatingProgramSource && !debugSession) {
+  } else if (!navigatingProgramSource) {
+    debugSession?.stop();
+    debugSession = undefined;
+    programSource = workspace.compile();
     sourceRevision++;
     executedRevision = -1;
     debugPaused = undefined;

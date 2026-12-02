@@ -30,25 +30,29 @@ zum Vite-/Node-Server.
 - schliessbare und lokal wiederhergestellte Dateireiter (X, Mittelklick,
   Kontextmenue oder `Strg/Cmd+Alt+W`); Schliessen loescht keine Projektdatei
 - Dateien per Drag-and-drop auf Ordner oder den Workspace-Hauptknoten verschieben;
-  alternativ **Verschieben...** im Datei-/Reiter-Kontextmenue, ohne Ueberschreiben
+  alternativ **Verschieben** im Datei-/Reiter-Kontextmenue, ohne Ueberschreiben
 - Dateien ueber das Kontextmenue umbenennen (auch F2) oder nach Bestaetigung
   loeschen (auch Entf im Explorer); ein leerer Workspace kann neu befuellt werden
 - Ergebnis und Variablen zuklappen und ueber schmale Leisten oder **Ansicht**
   zurueckholen; Editor-Vollbild per Symbol am Editor, zurueck mit Escape
 - gemeinsame Menueleiste mit Datei-/Bearbeitungsaktionen, Zeilensprung sowie
   **Hilfe > Ueber Editor und Pseudo2** und **Hilfe > Tastenkuerzel**
-- platzsparende Kopfzeile mit P2-Symbol, Tooltip, sichtbarer Sprachversion und
-  Aktionsbuttons unter dem Menue; dieselbe Darstellung wie Root und Workbench
+- platzsparende Kopfzeile mit P2-Symbol und Aktionsbuttons neben dem Menue;
+  bei Platzmangel stehen die Buttons darunter, die Version unten rechts in der
+  Statusleiste; dieselbe Darstellung wie Root und Workbench
 - obere Programmaktionen als Symbole mit Tooltips und Screenreader-Namen;
   Ausfuehren und Debuggen gruen, weitere Aktionen weiterhin ueber das Hauptmenue
-- gemeinsame Validierung aller Projektdateien; Ausfuehrung der aktiven Datei mit
-  ihren benoetigten Bibliotheksdeklarationen, ohne fremde Top-Level-Anweisungen
+- jede Datei als eigenstaendiges Programm: Validierung, Autovervollstaendigung,
+  Generierung und Ausfuehrung verwenden ausschliesslich die aktive Datei;
+  gleiche Namen in anderen Dateien sind erlaubt, implizite Imports gibt es nicht
 - Ausgabe und Variablenansicht folgen dem aktiven Programm; manuelle Reiterwechsel
   verwerfen alte Werte, Debug-/Trace-Spruenge behalten ihren Programmkontext
 - kontextbezogene Autovervollstaendigung fuer Pseudo2-Schluesselwoerter und
   sichtbare Bezeichner (Pfeiltasten, Enter/Tab oder Strg+Leertaste)
 - verzoegerte Langium-Live-Validierung mit Wellenlinien, markierten Zeilennummern
-  und Validator-Meldung direkt im Editor
+  und vollstaendiger Meldung beim Ueberfahren der Markierung oder beim Setzen des
+  Cursors auf die Fehlerstelle; Escape schliesst den Tooltip, **Diagnosen** zeigt
+  weiterhin die gesamte Liste, ohne feste Meldungsleiste unten im Editor
 - JavaScript-Generierung
 - JavaScript-Ausfuehrung in einem zeitlich begrenzten Web Worker
 - rechte Seitenleiste mit globalen und lokalen Variablen, ihrem Geltungsbereich,
@@ -57,7 +61,8 @@ zum Vite-/Node-Server.
 - Arrays und Structs werden lesbar dargestellt; die Ortsangabe springt zur Deklaration
 - Pretty-Print-Ausgabe mit geschweiften Klammern
 - Download des aktuellen Pseudo2-Quelltexts
-- dateiuebergreifende Haltepunkte und Debug-Spruenge mit lokalen Zeilennummern
+- getrennt gespeicherte Haltepunkte je Datei mit lokalen Zeilennummern;
+  ein manueller Dateiwechsel beendet den bisherigen Debug-Lauf
 
 Das Explorer-Menue **Workspace speichern** exportiert das gesamte Projekt als JSON.
 Die Aktion **Speichern** in der Hauptleiste speichert nur die aktive Quelldatei.

@@ -545,34 +545,32 @@ button.primary:hover {
 
 .editor-diagnostic {
   position: absolute;
-  z-index: 4;
-  right: 12px;
-  bottom: 10px;
-  left: 64px;
+  z-index: 6;
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 9px;
-  min-height: 38px;
+  gap: 4px 9px;
+  width: max-content;
+  max-width: min(480px, calc(100% - 16px));
+  max-height: calc(100% - 16px);
   border: 1px solid #d2d2d2;
   border-left-width: 4px;
   border-radius: 4px;
   padding: 7px 10px;
-  overflow: hidden;
+  overflow: auto;
   color: #252525;
   background: rgba(255, 255, 255, 0.98);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
   text-align: left;
   text-transform: none;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  user-select: text;
 }
 
 .editor-diagnostic[hidden] {
   display: none;
-}
-
-.editor-diagnostic:hover {
-  color: #111;
-  background: #fff;
 }
 
 .editor-diagnostic.diagnostic-error {
@@ -607,14 +605,13 @@ button.primary:hover {
   color: #666;
   font-family: "Cascadia Code", Consolas, "Courier New", monospace;
   font-size: 11px;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .editor-diagnostic-text {
-  overflow: hidden;
+  grid-column: 1 / -1;
   font-weight: 400;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: pre-wrap;
 }
 
 .result-tabs {

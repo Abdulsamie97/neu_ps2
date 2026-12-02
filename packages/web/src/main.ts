@@ -1289,7 +1289,7 @@ function installWorkspaceEditor(editor: monaco.editor.IStandaloneCodeEditor): ()
             cancelDebugSession();
             programSource = webWorkspace.compile();
             scheduleVariableDefinitions();
-        } else if (change || (!navigatingProgramSource && !debugSession)) {
+        } else if (change || !navigatingProgramSource) {
             cancelDebugSession();
             programSource = webWorkspace.compile();
             renderVariables([]);
@@ -1525,11 +1525,7 @@ function getBreakpointRows(editor = editorApp?.getEditor()): EditorBreakpoint[] 
 /** @brief Bindet nur aktivierte Haltepunkte an den aktuellen Quelltext. */
 function getDebugBreakpoints(points = getBreakpointRows()) {
     projectBreakpoints.set(webWorkspace.activeFile, points);
-    return [...projectBreakpoints].flatMap(([path, entries]) => entries.flatMap(point => {
-        if (!point.enabled || !Object.hasOwn(webWorkspace.files, path)) return [];
-        const line = programSource.programLine(path, point.line);
-        return [bindBreakpoint?.(line, point.condition) ?? line];
-    }));
+    return points.filter(point => point.enabled).map(point => bindBreakpoint?.(point.line, point.condition) ?? point.line);
 }
 
 /** @brief Uebernimmt die aktuelle Liste in den Worker und den lokalen Entwurf. */
@@ -2281,7 +2277,7 @@ async function parsePseudo2(): Promise<{
     const uri = URI.parse(`memory:/web-execute-${executionDocCounter++}.pseudo2`);
     const snapshot = webWorkspace.compile();
     const executionFile = webWorkspace.activeFile;
-    const analysis = await analyzeWorkspace(services, snapshot, uri, true, executionFile);
+    const analysis = await analyzeWorkspace(services, snapshot, uri);
     const document = analysis.document;
     if (snapshot === webWorkspace.compile()) {
         programSource = snapshot;

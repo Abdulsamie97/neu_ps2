@@ -25,7 +25,7 @@ export function menuShortcutLabel(shortcut: MenuShortcut): string {
 }
 
 /**
- * Haengt die Menueleiste neben dem Pseudo2-Symbol ein, oberhalb der Aktionsleiste. Dropdowns bleiben
+ * Haengt die Menueleiste neben dem Pseudo2-Symbol ein; bei Platzmangel steht die Aktionsleiste darunter. Dropdowns bleiben
  * innerhalb des Viewports und lassen sich mit Pfeiltasten, Enter und Escape bedienen.
  * Dialoge und globale Listener werden beim Stoppen des Editors vollstaendig entfernt.
  * @param shell Bestehende App-Huelle mit Toolbar und Arbeitsbereich.
@@ -40,7 +40,7 @@ export function mountEditorMenuBar(shell: HTMLElement, menus: EditorMenu[]) {
   let active = -1;
   let hoverActivated = -1;
   const titlebar = shell.querySelector('.editor-titlebar');
-  if (titlebar) titlebar.insertBefore(bar, titlebar.querySelector('#language-version'));
+  if (titlebar) titlebar.append(bar);
   else shell.prepend(bar);
   shell.classList.add('has-editor-menubar');
 

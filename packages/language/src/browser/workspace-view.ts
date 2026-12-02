@@ -97,8 +97,8 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
   const tabs = document.createElement('div'); tabs.className = 'project-tabs'; tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', 'Ge\u00f6ffnete Dateien');
   const empty = document.createElement('div'); empty.className = 'project-empty'; empty.hidden = true;
   const emptyTitle = document.createElement('p'); emptyTitle.textContent = 'Keine Datei ge\u00f6ffnet';
-  const emptyNew = document.createElement('button'); emptyNew.textContent = 'Neue Datei...'; emptyNew.onclick = () => create(false);
-  const emptyOpen = document.createElement('button'); emptyOpen.textContent = 'Dateien \u00f6ffnen...'; emptyOpen.onclick = () => fileInput.click();
+  const emptyNew = document.createElement('button'); emptyNew.textContent = 'Neue Datei'; emptyNew.onclick = () => create(false);
+  const emptyOpen = document.createElement('button'); emptyOpen.textContent = 'Dateien \u00f6ffnen'; emptyOpen.onclick = () => fileInput.click();
   empty.append(emptyTitle, emptyNew, emptyOpen); content.append(empty);
   content.prepend(tabs); explorer.append(heading, root, tree, status);
   host.classList.add('project-editor-shell'); host.append(activity, explorer, content);
@@ -365,9 +365,9 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
     };
     const separator = () => popup.append(document.createElement('hr'));
     const fileActions = (file: string) => {
-      command('Verschieben...', 'folder', () => moveFileDialog(file));
-      command('Umbenennen...', 'edit', () => renameFileDialog(file));
-      command('L\u00f6schen...', 'trash', () => deleteFileDialog(file));
+      command('Verschieben', 'folder', () => moveFileDialog(file));
+      command('Umbenennen', 'edit', () => renameFileDialog(file));
+      command('L\u00f6schen', 'trash', () => deleteFileDialog(file));
     };
     if (tab && path) {
       command('Editor schlie\u00dfen', 'close', () => closeFile(path));
@@ -375,8 +375,8 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
       command('Alle Editoren schlie\u00dfen', 'close', () => closeFiles());
       separator(); fileActions(path);
     } else {
-    command('Neue Datei...', 'newFile', () => create(false, folder));
-    command('Neuer Ordner...', 'newFolder', () => create(true, folder));
+    command('Neue Datei', 'newFile', () => create(false, folder));
+    command('Neuer Ordner', 'newFolder', () => create(true, folder));
     if (path && Object.hasOwn(workspace.files, path)) {
       separator();
       command('Datei \u00f6ffnen', 'file', () => openFile(path));
@@ -384,9 +384,9 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
       fileActions(path);
     }
     separator();
-    command('Dateien \u00f6ffnen...', 'file', () => fileInput.click());
-    command('Ordner \u00f6ffnen...', 'open', () => directoryInput.click());
-    command('Workspace \u00f6ffnen...', 'folder', () => projectInput.click());
+    command('Dateien \u00f6ffnen', 'file', () => fileInput.click());
+    command('Ordner \u00f6ffnen', 'open', () => directoryInput.click());
+    command('Workspace \u00f6ffnen', 'folder', () => projectInput.click());
     command('Workspace speichern', 'save', saveWorkspace);
     separator();
     command('Alle Ordner zuklappen', 'collapse', () => { workspace.folders.forEach(path => collapsed.add(path)); render(); });
@@ -421,11 +421,11 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
   });
   const menus: ReturnType<typeof mountEditorMenuBar> = mountEditorMenuBar(host.closest<HTMLElement>('.app-shell')!, [
     { label: 'Datei', commands: [
-      { label: 'Neue Datei...', shortcut: WORKSPACE_SHORTCUTS.newFile, run: () => create(false) },
-      { label: 'Neuer Ordner...', run: () => create(true) }, null,
-      { label: 'Dateien \u00f6ffnen...', shortcut: WORKSPACE_SHORTCUTS.openFiles, run: () => fileInput.click() },
-      { label: 'Ordner \u00f6ffnen...', run: () => directoryInput.click() },
-      { label: 'Workspace \u00f6ffnen...', run: () => projectInput.click() }, null,
+      { label: 'Neue Datei', shortcut: WORKSPACE_SHORTCUTS.newFile, run: () => create(false) },
+      { label: 'Neuer Ordner', run: () => create(true) }, null,
+      { label: 'Dateien \u00f6ffnen', shortcut: WORKSPACE_SHORTCUTS.openFiles, run: () => fileInput.click() },
+      { label: 'Ordner \u00f6ffnen', run: () => directoryInput.click() },
+      { label: 'Workspace \u00f6ffnen', run: () => projectInput.click() }, null,
       ...buttonCommands([['save-button', 'Datei speichern'], ['button-save', 'Datei speichern']]).map(command => ({ ...command, shortcut: WORKSPACE_SHORTCUTS.saveFile })),
       { label: 'Workspace speichern', shortcut: WORKSPACE_SHORTCUTS.saveWorkspace, run: saveWorkspace }, null,
       { label: 'Editor schlie\u00dfen', shortcut: WORKSPACE_SHORTCUTS.closeEditor, enabled: () => !!editorVisible, run: () => closeFile(workspace.activeFile) },
@@ -458,7 +458,7 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
         run: () => document.querySelector<HTMLButtonElement>('[data-editor-fullscreen]')?.click() },
       ...buttonCommands([['button-code', 'Quelltext anzeigen'], ['button-summary', 'Zusammenfassung']])
     ] },
-    { label: 'Gehe zu', commands: [{ label: 'Zeile...', enabled: () => !!editorVisible, run: () => menus.dialog('Gehe zu Zeile', (body, close) => {
+    { label: 'Gehe zu', commands: [{ label: 'Zeile', enabled: () => !!editorVisible, run: () => menus.dialog('Gehe zu Zeile', (body, close) => {
       const form = document.createElement('form'); const input = document.createElement('input');
       input.type = 'number'; input.min = '1'; input.max = String(options.lineCount()); input.required = true; input.value = '1'; input.setAttribute('aria-label', 'Zeilennummer');
       const submit = document.createElement('button'); submit.type = 'submit'; submit.textContent = 'Gehe zu';
@@ -475,7 +475,7 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
       { label: '\u00dcber Editor und Pseudo2', run: () => menus.dialog('\u00dcber Editor und Pseudo2', body => {
         for (const text of [options.editorName, `Pseudo2 v${PSEUDO2_VERSION}`, 'Parser, Typpr\u00fcfung und Validierung: Langium.',
           'JavaScript-Generierung und Debugger laufen lokal im Browser. Dateien werden erst durch einen Download exportiert.',
-          'Ausgef\u00fchrt wird die aktive Datei mit ihren ben\u00f6tigten Bibliotheksdeklarationen.']) {
+          'Jede Datei ist ein eigenst\u00e4ndiges Programm. Verarbeitet wird nur die aktive Datei.']) {
           const paragraph = document.createElement('p'); paragraph.textContent = text; body.append(paragraph);
         }
       }) },

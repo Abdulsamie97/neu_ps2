@@ -1,6 +1,6 @@
 /**
  * @file Workspace.test.ts
- * @brief Prueft Workspace-Importe, Dateigrenzen und dateiuebergreifende Generatoren.
+ * @brief Prueft Workspace-Importe und voneinander isolierte Programme.
  * @author Abdul
  */
 import { runInNewContext } from 'node:vm';
@@ -20,7 +20,7 @@ function project(files: Record<string, string>, entryFile = 'main.pseudo2') {
 }
 async function analyze(files: Record<string, string>, entryFile = 'main.pseudo2') {
   const source = new WorkspaceSource(project(files, entryFile));
-  return analyzeWorkspace(createPseudo2Services(EmptyFileSystem), source, URI.parse(`memory:/project-test-${counter++}.pseudo2`), true, entryFile);
+  return analyzeWorkspace(createPseudo2Services(EmptyFileSystem), source, URI.parse(`memory:/project-test-${counter++}.pseudo2`));
 }
 
 /** Fuehrt einen selektierten AST isoliert mit kurzem Timeout aus. */
@@ -192,19 +192,22 @@ describe('Pseudo2 workspace', () => {
     expect(project({ 'main.pseudo2': source }).files['main.pseudo2']).toBe(source);
     expect(() => project({ 'main.pseudo2': source + 'x' })).toThrow(/2 MB/);
   });
-  test('keeps deterministic execution order, line maps and UTF-16 offsets', () => {
-    const source = new WorkspaceSource(project({ 'z.pseudo2': 'print 2\r\n', 'main.pseudo2': 'print "x"', 'a.pseudo2': 'print "unicode"' }));
-    expect(source.files.map(file => file.path)).toEqual(['a.pseudo2', 'z.pseudo2', 'main.pseudo2']);
+  test('keeps only the active file with local line maps and UTF-16 offsets', () => {
+    const source = new WorkspaceSource(project({ 'z.pseudo2': 'print 2\r\n', 'main.pseudo2': 'print "x"', 'a.pseudo2': 'print "unicode"' }, 'z.pseudo2'));
+    expect(source.files.map(file => file.path)).toEqual(['z.pseudo2']);
+    expect(source.text).toBe('print 2\n');
     for (const file of source.files) {
       expect(source.location(source.programLine(file.path, 1))).toEqual({ path: file.path, line: 1 });
       expect(source.text.slice(source.programOffset(file.path, 2))).toContain(file.source.slice(2));
     }
+    expect(() => source.programLine('main.pseudo2', 1)).toThrow(/nicht im Programm/);
+    expect(() => source.programOffset('a.pseudo2', 0)).toThrow(/nicht im Programm/);
   });
-  test('validates and executes cross-file structs, methods, globals and array parameters', async () => {
+  test('validates and generates local structs, methods, globals and arrays despite foreign name collisions', async () => {
     const result = await analyze({
-      'lib/edge.pseudo2': 'struct Edge\n    num key\n    Edge next\n    value()\n        return key',
-      'lib/math.pseudo2': 'var offset = 2\nfunc sum(A[1..n])\n    var total = offset\n    for i=1 to n\n        total += A[i]\n    return total',
-      'main.pseudo2': 'var E[2] = null as Edge\nvar e = new Edge\ne.key = sum([2,3])\nE[1] = e\nprint E[1].value()'
+      'other/edge.pseudo2': 'struct Edge\n    string key\n    value()\n        return "foreign"',
+      'other/math.pseudo2': 'var offset = 99\nfunc sum(x)\n    return "foreign"',
+      'main.pseudo2': 'struct Edge\n    num key\n    Edge next\n    value()\n        return key\nvar offset = 2\nfunc sum(A[1..n])\n    var total = offset\n    for i=1 to n\n        total += A[i]\n    return total\nvar E[2] = null as Edge\nvar e = new Edge\ne.key = sum([2,3])\nE[1] = e\nprint E[1].value()'
     });
     expect(result.diagnostics.filter(diagnostic => diagnostic.severity === 1)).toEqual([]);
     const program = result.document.parseResult.value;
@@ -219,10 +222,18 @@ describe('Pseudo2 workspace', () => {
     const c = generateDirectCProgramWithSourceMap(program);
     expect(c.code).toContain('main(');
     expect(c.sourceMap.some(entry => result.source.location(entry.sourceLine).path === 'main.pseudo2')).toBe(true);
+    expect(c.code).not.toContain('foreign');
+    expect(result.source.files).toHaveLength(1);
   });
-  test('maps errors to the actual library file', async () => {
-    const result = await analyze({ 'lib/a.pseudo2': 'func broken()\n    return missing', 'main.pseudo2': 'print broken()' });
-    expect(result.diagnostics.some(diagnostic => diagnostic.path === 'lib/a.pseudo2' && diagnostic.range.start.line === 1 && diagnostic.severity === 1)).toBe(true);
+  test('ignores syntax and semantic errors in inactive files but reports them when opened', async () => {
+    const files = { 'broken.pseudo2': 'func broken()\n    return missing', 'syntax.pseudo2': '/* not closed', 'main.pseudo2': 'print 1' };
+    const main = await analyze(files);
+    expect(main.diagnostics).toEqual([]);
+    expect(outputOf(main.document.parseResult.value)).toBe('1\n');
+    const broken = await analyze(files, 'broken.pseudo2');
+    expect(broken.diagnostics.some(diagnostic => diagnostic.path === 'broken.pseudo2' && diagnostic.range.start.line === 1 && diagnostic.severity === 1)).toBe(true);
+    const syntax = await analyze(files, 'syntax.pseudo2');
+    expect(syntax.diagnostics.some(diagnostic => diagnostic.path === 'syntax.pseudo2' && diagnostic.severity === 1)).toBe(true);
   });
   test('runs only the selected file and omits unrelated globals and statements', async () => {
     const files = {
@@ -230,45 +241,63 @@ describe('Pseudo2 workspace', () => {
       'task.pseudo2': 'var answer = 6\nprint answer',
       'other.pseudo2': 'func noisy()\n    print 99\n    return 7\nvar unused = noisy()\nprint 0\nwhile true\n    print 8'
     };
-    const source = new WorkspaceSource(project(files));
+    const workspace = new Pseudo2Workspace(''); workspace.replace(project(files)); workspace.open('task.pseudo2');
+    const source = workspace.compile();
     const services = createPseudo2Services(EmptyFileSystem);
-    const selected = await analyzeWorkspace(services, source, URI.parse('memory:/selected.pseudo2'), true, 'task.pseudo2');
+    const selected = await analyzeWorkspace(services, source, URI.parse('memory:/selected.pseudo2'));
     expect(selected.diagnostics.filter(diagnostic => diagnostic.severity === 1)).toEqual([]);
     expect(outputOf(selected.document.parseResult.value)).toBe('6\n');
     expect(selected.document.parseResult.value.instructions.map(instruction => instruction.$type)).toEqual(['VarDecl', 'PrintCommand']);
-    const main = await analyzeWorkspace(services, source, URI.parse('memory:/main-again.pseudo2'), true, 'main.pseudo2');
+    workspace.open('main.pseudo2');
+    expect(workspace.compile()).not.toBe(source);
+    const main = await analyzeWorkspace(services, workspace.compile(), URI.parse('memory:/main-again.pseudo2'));
     expect(outputOf(main.document.parseResult.value)).toBe('1\n2\n3\n4\n');
   });
-  test('keeps transitive library dependencies but not library demo programs', async () => {
-    const result = await analyze({
-      'lib/first.pseudo2': 'var base = 2\nvar offset = base + 1\nfunc add(x)\n    return x + offset\nprint 100',
-      'lib/second.pseudo2': 'func twice(x)\n    return add(x) * 2\nprint 200',
-      'main.pseudo2': 'print twice(3)'
-    });
-    expect(result.diagnostics.filter(diagnostic => diagnostic.severity === 1)).toEqual([]);
-    const program = result.document.parseResult.value;
-    expect(outputOf(program)).toBe('12\n');
-    expect(generatePrettyPseudo2(program)).not.toContain('print 100');
-    const c = generateDirectCProgramWithSourceMap(program);
-    expect(c.sourceMap.some(entry => result.source.location(entry.sourceLine).path === 'lib/first.pseudo2')).toBe(true);
-  });
-  test('leaves the complete project available to language services without an execution target', async () => {
+  test('keeps language services limited to the active file too', async () => {
     const files = { 'main.pseudo2': 'print 1', 'other.pseudo2': 'func helper()\n    return 2\nprint helper()' };
     const result = await analyzeWorkspace(createPseudo2Services(EmptyFileSystem), new WorkspaceSource(project(files)), URI.parse('memory:/complete.pseudo2'));
-    expect(result.document.parseResult.value.instructions).toHaveLength(3);
+    expect(result.document.parseResult.value.instructions).toHaveLength(1);
+    expect(result.source.text).toBe('print 1');
   });
   test.each([
-    ['var x', '[3]'],
-    ['func f()\n    print 1', '    print 2'],
-    ['/* not closed', '*/\nprint 1'],
-    ['if true {', 'print 1\n}']
-  ])('rejects syntax that merges across file boundaries', async (library, main) => {
-    const result = await analyze({ 'lib.pseudo2': library, 'main.pseudo2': main });
+    ['var shared = 1', 'print shared'],
+    ['func helper()\n    return 2', 'print helper()'],
+    ['struct Edge\n    num key', 'var e = new Edge'],
+    ['struct Edge\n    num key', 'var E[6] = null as Edge'],
+    ['struct Edge\n    num key', 'struct Node\n    Edge next']
+  ])('does not resolve declarations from another file: %s', async (other, main) => {
+    const result = await analyze({ 'other.pseudo2': other, 'main.pseudo2': main });
     expect(result.diagnostics.some(diagnostic => diagnostic.severity === 1)).toBe(true);
+    expect(result.diagnostics.every(diagnostic => diagnostic.path === 'main.pseudo2')).toBe(true);
   });
-  test('rejects ambiguous global declarations across files', async () => {
-    const result = await analyze({ 'lib.pseudo2': 'var x = 1', 'main.pseudo2': 'var x = 2\nprint x' });
-    expect(result.diagnostics.some(diagnostic => String(diagnostic.message).includes('mehrfach definiert') && diagnostic.severity === 1)).toBe(true);
+  test('allows the same globals and functions in every independent file', async () => {
+    const files = { 'main.pseudo2': 'var x = 2\nfunc value()\n    return x\nprint value()', 'folder/task.pseudo2': 'var x = 8\nfunc value()\n    return x\nprint value()' };
+    for (const [path, expected] of [['main.pseudo2', '2\n'], ['folder/task.pseudo2', '8\n']]) {
+      const result = await analyze(files, path);
+      expect(result.diagnostics).toEqual([]);
+      expect(outputOf(result.document.parseResult.value)).toBe(expected);
+    }
+  });
+  test('does not turn other files into an empty active program or follow legacy entry metadata', async () => {
+    const data = project({ 'main.pseudo2': '', 'other.pseudo2': 'print 99' });
+    data.entryFile = 'other.pseudo2';
+    const source = new WorkspaceSource(data);
+    expect(source.text).toBe('');
+    const result = await analyzeWorkspace(createPseudo2Services(EmptyFileSystem), source, URI.parse('memory:/empty.pseudo2'));
+    expect(result.document.parseResult.value.instructions).toHaveLength(0);
+  });
+  test('keeps simultaneously indexed language-server documents separate', async () => {
+    const services = createPseudo2Services(EmptyFileSystem);
+    const factory = services.shared.workspace.LangiumDocumentFactory;
+    const documents = [
+      factory.fromString('var x = 1\nfunc value()\n    return x\nstruct Edge\n    num key\nvar privateValue = 5\nfunc hidden()\n    return 5\nstruct Private\n    num key', URI.parse('memory:/folder/one.pseudo2')),
+      factory.fromString('var x = 2\nfunc value()\n    return x\nstruct Edge\n    string key\nprint value()', URI.parse('memory:/folder/two.pseudo2')),
+      factory.fromString('print privateValue\nprint hidden()\nvar e = new Private', URI.parse('memory:/another-workspace/three.pseudo2'))
+    ];
+    await services.shared.workspace.DocumentBuilder.build(documents, { validation: true });
+    expect(documents[0].diagnostics?.filter(diagnostic => diagnostic.severity === 1)).toEqual([]);
+    expect(documents[1].diagnostics?.filter(diagnostic => diagnostic.severity === 1)).toEqual([]);
+    expect(documents[2].diagnostics?.filter(diagnostic => diagnostic.severity === 1).length).toBeGreaterThanOrEqual(3);
   });
   test('does not leak declarations from previous analyses', async () => {
     const services = createPseudo2Services(EmptyFileSystem);

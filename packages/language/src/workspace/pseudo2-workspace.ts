@@ -1,6 +1,6 @@
 /**
  * @file pseudo2-workspace.ts
- * @brief Verwaltet virtuelle Projekte und bildet gemeinsame Quellzeilen auf Dateien ab.
+ * @brief Verwaltet virtuelle Projekte mit voneinander unabhaengigen Programmen.
  * @author Abdul
  */
 
@@ -12,11 +12,11 @@ export interface Pseudo2WorkspaceData {
   folders: string[];
   /** Aktives Dokument; im vollstaendig leeren Workspace ein leerer String. */
   activeFile: string;
-  /** Datei fuer die stabile Quellreihenfolge; ohne Dateien ebenfalls leer. */
+  /** Historische Metadaten fuer bestehende Exporte, ohne Einfluss auf Programme. */
   entryFile: string;
 }
 
-/** Originalposition einer Zeile im gemeinsamen Programm. */
+/** Originalposition einer Zeile im ausgewaehlten Programm. */
 export interface WorkspaceLocation { path: string; line: number }
 
 /** Pfadwechsel einer Datei; Editoradapter fuehren Reiter und Haltepunkte damit nach. */
@@ -25,7 +25,7 @@ export interface WorkspaceFileMove { type: 'move'; from: string; to: string }
 /** Dateioperation fuer die gemeinsame Nachfuehrung von Editor- und Explorerzustand. */
 export type WorkspaceFileChange = WorkspaceFileMove | { type: 'delete'; path: string };
 
-/** Abschnitt einer Datei in der gemeinsamen Uebersetzungseinheit. */
+/** Quelldatei eines einzelnen Analyse- und Ausfuehrungslaufs. */
 export interface WorkspaceSourceFile {
   path: string;
   source: string;
@@ -49,25 +49,17 @@ export function workspacePath(value: string): string {
 
 /**
  * Unveraenderlicher Quellstand fuer genau einen Analyse-/Generatorlauf.
- * Bibliotheken werden lexikographisch, die Startdatei zuletzt ausgefuehrt.
- * Die Einrueckung jeder Datei bleibt unangetastet; zwei Newlines trennen Dateien.
+ * Ausschliesslich die aktive Datei ist Teil des Programms. Andere Dateien sind
+ * weder Namensraum noch Bibliotheken und koennen den Lauf nicht beeinflussen.
  */
 export class WorkspaceSource {
   readonly files: WorkspaceSourceFile[] = [];
   readonly text: string;
 
   constructor(data: Pseudo2WorkspaceData) {
-    let text = '';
-    let line = 1;
-    const paths = Object.keys(data.files).sort().filter(path => path !== data.entryFile);
-    if (data.entryFile) paths.push(data.entryFile);
-    for (const path of paths) {
-      const source = data.files[path].replace(/\r\n?/g, '\n');
-      this.files.push({ path, source, offset: text.length, startLine: line, lineCount: source.split('\n').length });
-      text += source + '\n\n';
-      line += source.split('\n').length + 1;
-    }
-    this.text = text;
+    const path = data.activeFile;
+    this.text = path ? data.files[path].replace(/\r\n?/g, '\n') : '';
+    if (path) this.files.push({ path, source: this.text, offset: 0, startLine: 1, lineCount: this.text.split('\n').length });
   }
 
   /** Uebersetzt eine Compiler-/Debuggerzeile in den urspruenglichen Dateipfad. */
@@ -84,14 +76,14 @@ export class WorkspaceSource {
     return file.startLine + line - 1;
   }
 
-  /** Bildet einen lokalen Zeichenoffset auf den gemeinsamen Langium-Text ab. */
+  /** Prueft den Dateikontext eines lokalen Zeichenoffsets. */
   programOffset(path: string, offset: number): number {
     const file = this.files.find(candidate => candidate.path === path);
     if (!file) throw new Error(`Datei nicht im Programm: ${path}`);
     return file.offset + offset;
   }
 
-  /** Formatiert echte Quelldateien statt interner zusammengefuegter Zeilennummern. */
+  /** Formatiert die aktuelle Quelldatei und ihre lokale Zeilennummer. */
   label(line: number): string {
     const location = this.location(line);
     return `${location.path}:${location.line}`;
@@ -283,7 +275,7 @@ export class Pseudo2Workspace {
   replace(value: unknown): void { this.data = parseWorkspace(value); this.emit('structure'); }
 
   private emit(kind: 'content' | 'active' | 'structure', change?: WorkspaceFileChange): void {
-    if (kind !== 'active') this.compilation = undefined;
+    this.compilation = undefined;
     if (this.storageKey) {
       try { localStorage.setItem(this.storageKey, JSON.stringify(this.data)); }
       catch { /* Export bleibt auch bei vollem Browser-Speicher moeglich. */ }

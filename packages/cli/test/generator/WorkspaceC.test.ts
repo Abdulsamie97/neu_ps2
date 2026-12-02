@@ -1,6 +1,6 @@
 /**
  * @file WorkspaceC.test.ts
- * @brief Prueft native C-Ausfuehrung und VeriFast fuer ein gemeinsames Mehrdatei-Programm.
+ * @brief Prueft native C-Ausfuehrung und VeriFast fuer isolierte Workspace-Dateien.
  * @author Abdul
  */
 import { existsSync } from 'node:fs';
@@ -17,15 +17,16 @@ import { runVeriFast } from '../../src/execution/verifast.js';
 const root = fileURLToPath(new URL('../../../..', import.meta.url));
 const verifastExe = join(root, 'verifast-26.01', 'bin', 'verifast.exe');
 
-test('both C variants execute and VeriFast verifies functions from other project files', async () => {
-  const workspace = new Pseudo2Workspace('var answer = twiceNext(4)\n//@ assert answer == 10\nprint answer');
+test('both C variants execute and VeriFast verifies only the active file despite foreign collisions', async () => {
+  const workspace = new Pseudo2Workspace('//@ requires 0 <= value &*& value < 100\n//@ ensures result == value + 1\nfunc next(value)\n    return value + 1\n//@ requires 0 <= value &*& value < 100\n//@ ensures result == (value + 1) * 2\nfunc twiceNext(value)\n    return next(value) * 2\nvar answer = twiceNext(4)\n//@ assert answer == 10\nprint answer');
   workspace.importFiles({
     'lib/next.pseudo2': '//@ requires 0 <= value &*& value < 100\n//@ ensures result == value + 1\nfunc next(value)\n    return value + 1\nprint 111',
     'lib/twice.pseudo2': '//@ requires 0 <= value &*& value < 100\n//@ ensures result == (value + 1) * 2\nfunc twiceNext(value)\n    return next(value) * 2\nprint 222',
-    'unrelated.pseudo2': 'var unused = 99\nwhile true\n    print unused'
+    'unrelated.pseudo2': 'var answer = 99\nwhile true\n    print answer',
+    'broken.pseudo2': '/* unclosed comment'
   });
   workspace.open('main.pseudo2');
-  const analysis = await analyzeWorkspace(createPseudo2Services(EmptyFileSystem), workspace.compile(), URI.parse('memory:/native-workspace.pseudo2'), true, workspace.activeFile);
+  const analysis = await analyzeWorkspace(createPseudo2Services(EmptyFileSystem), workspace.compile(), URI.parse('memory:/native-workspace.pseudo2'));
   expect(analysis.diagnostics.filter(diagnostic => diagnostic.severity === 1)).toEqual([]);
   const program = analysis.document.parseResult.value;
   const directory = await mkdtemp(join(tmpdir(), 'pseudo2-workspace-proof-'));

@@ -17,7 +17,7 @@ Ein vollstaendiges Beispiel steht in `examples/ternary-operator.pseudo2`.
 
 Die aktuelle Sprachversion wird ausschliesslich in
 `packages/language/src/version.ts` festgelegt. Der Wert wird in der VS-Code-Statusleiste
-bei aktiven Pseudo2-Dateien sowie in den Kopfzeilen des JavaScript-Runners,
+bei aktiven Pseudo2-Dateien sowie in den Statusleisten des JavaScript-Runners,
 der Web-Workbench und des Standalone-Webeditors angezeigt.
 
 Die Sprachversion ist unabhaengig von den npm-Paket- und Erweiterungsversionen.
@@ -101,23 +101,18 @@ weiterhin weder Monaco noch einen Server.
 - **Pseudo2 speichern / Speichern in der Hauptleiste:** nur die aktive Quelldatei
   herunterladen, nicht das gesamte Projekt.
 
-Alle Projektdateien bilden einen gemeinsamen Namensraum fuer Funktionen, Structs
-und globale Variablen. Es gibt keine neue `import`-Syntax. **Ab 0.5.2 werden nur
-die Top-Level-Anweisungen der aktuell geoeffneten Datei ausgefuehrt.** Aus anderen
-Dateien werden die tatsaechlich benoetigten Funktionen, Structs und transitiven
-Deklarationsabhaengigkeiten uebernommen. Benoetigte globale Variablen werden vor
-dem aktiven Programm initialisiert; unbenutzte Variablen, Demo-Aufrufe, Prints,
-Schleifen und separate Zuweisungen anderer Dateien werden nicht ausgefuehrt.
-Seiteneffekte innerhalb einer benoetigten Initialisierung bleiben erhalten.
-Mehrfach definierte globale Variablen werden im Mehrdatei-Projekt als
-Fehler abgelehnt; die bestehenden Regeln fuer lokale Variablen bleiben erhalten.
-Das bisherige JSON-Feld `entryFile` bleibt fuer vorhandene Workspace-Dateien und
-die stabile Quellreihenfolge erhalten, bestimmt aber nicht mehr die Ausfuehrung.
+**Ab 0.6.6 ist jede Datei ein eigenstaendiges Programm.** Variablen, Funktionen
+und Structs anderer Dateien sind weder sichtbar noch automatisch eingebunden,
+auch nicht im selben Ordner oder Workspace. Gleiche Namen in verschiedenen
+Dateien sind erlaubt. Benoetigte Deklarationen muessen in derselben Datei stehen;
+es gibt keine impliziten Bibliotheken und keine `import`-Syntax.
+Fehler anderer Dateien blockieren das aktive Programm nicht.
+Das bisherige JSON-Feld `entryFile` bleibt fuer vorhandene Workspace-Dateien als
+Metadatum erhalten, bestimmt aber weder Namensraum noch Ausfuehrung.
 Beim manuellen Dateireiterwechsel werden alte Ergebnisse und Variablenwerte
 verworfen. Debug-/Trace-Spruenge behalten den laufenden Programmkontext bei.
-Runtime-C behaelt seine bisherige Initialisierungsregel bei: globale Deklarationen
-werden vor sonstigen Top-Level-Anweisungen initialisiert. Bibliotheksdateien mit
-gemischten Initialisierungen und ausfuehrbaren Anweisungen sollten dies beachten.
+Runtime-C behaelt innerhalb der aktiven Datei seine bisherige Initialisierungsregel
+bei: globale Deklarationen werden vor sonstigen Top-Level-Anweisungen initialisiert.
 Jede Datei muss fuer sich syntaktisch vollstaendig sein. Bloecke, Kommentare oder
 Ausdruecke duerfen nicht ueber Dateigrenzen reichen.
 
@@ -125,12 +120,11 @@ Beispiel zum direkten Import ueber **Workspace oeffnen** im Dreipunkt-Menue:
 `examples/multi-file.pseudo2-workspace.json`. Es enthaelt `lib/edge.pseudo2`,
 `lib/math.pseudo2` und `main.pseudo2`; die JavaScript-Ausgabe lautet `49`.
 
-Validierung und Autovervollstaendigung arbeiten auf dem gesamten Projekt;
-Generatoren, VeriFast und Graphviz verwenden die aktive Datei samt ihren
-Abhaengigkeiten. Die Variablenansicht zeigt ebenfalls nur diesen Programmkontext.
+Validierung, Autovervollstaendigung, Generatoren, VeriFast und Graphviz verwenden
+ausschliesslich die aktive Datei. Die Variablenansicht zeigt nur deren Programmkontext.
 Diagnosen, Variablenorte und Debug-Spruenge werden auf die
 urspruengliche Datei mit lokaler Zeilennummer abgebildet. Haltepunkte werden je
-Datei verwaltet; ein Reiterwechsel beendet keinen angehaltenen Debug-Lauf.
+Datei verwaltet; ein manueller Reiterwechsel beendet den bisherigen Debug-Lauf.
 
 Der Browser liest importierte Dateien nur als Kopien. Aenderungen ueberschreiben
 keine lokalen Dateien automatisch. Workspace-Entwuerfe werden nach Moeglichkeit

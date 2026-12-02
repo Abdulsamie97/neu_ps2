@@ -33,7 +33,8 @@ assert.ok(html.includes(JSON.stringify(PSEUDO2_VERSION)), 'The bundled script mu
 for (const label of ['Ausf\u00fchren', 'Dateien \u00f6ffnen', 'R\u00fcckg\u00e4ngig', 'Tastenk\u00fcrzel', 'Schlie\u00dfen', 'Noch nicht ausgef\u00fchrt.']) {
   assert.ok(html.includes(label), `The standalone bundle must preserve the German label: ${label}`);
 }
-assert.match(html, /id="editor-diagnostic"/, 'The standalone editor must contain its inline diagnostic message.');
+assert.match(html, /id="editor-diagnostic"[^>]*role="tooltip"/, 'The standalone editor must contain a source-anchored diagnostic tooltip.');
+assert.match(html, /data-diagnostic-index/, 'The hovered marker must identify its own diagnostic.');
 assert.match(html, /diagnostic-range/, 'The standalone bundle must contain source-range diagnostic decorations.');
 assert.match(html, /data-diagnostic-line/, 'The standalone bundle must contain diagnostic line markers.');
 assert.match(html, /id="completion-list"/, 'The editor must contain its completion list.');

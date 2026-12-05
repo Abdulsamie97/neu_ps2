@@ -20,6 +20,8 @@ import { IndentationAwareLexer, IndentationAwareTokenBuilder } from 'langium';
 // Scope provider
 import { Pseudo2ScopeProvider } from './scoping/pseudo2-scope.js';
 import { Pseudo2CompletionProvider } from './pseudo2-completion.js';
+import { ImportDocumentBuilder } from './workspace/import-document-builder.js';
+import { Pseudo2ParserErrorMessageProvider } from './pseudo2-parser-errors.js';
 
 /**
  * Declaration of custom services - add your own service classes here.
@@ -51,6 +53,7 @@ export type Pseudo2Services = LangiumServices & Pseudo2AddedServices;
  */
 export const Pseudo2Module: Module<Pseudo2Services, PartialLangiumServices & Pseudo2AddedServices> = {
   parser: {
+    ParserErrorMessageProvider: () => new Pseudo2ParserErrorMessageProvider(),
     /** Erstellt Token mit INDENT/DEDENT-Unterstützung außerhalb von Klammern. */
     TokenBuilder: () =>
       new IndentationAwareTokenBuilder({
@@ -90,15 +93,20 @@ export const Pseudo2Module: Module<Pseudo2Services, PartialLangiumServices & Pse
  * Betrieb ohne LSP-Verbindung der ConfigurationProvider initialisiert.
  *
  * @param context Dateisystem- und optionaler LSP-Verbindungskontext.
+ * @param options Reine JavaScript-Editoren deaktivieren VeriFast-Vervollstaendigung.
  * @returns Gemeinsame sowie Pseudo2-spezifische Langium-Services.
  */
-export function createPseudo2Services(context: DefaultSharedModuleContext): {
+export function createPseudo2Services(context: DefaultSharedModuleContext, options: { verificationCompletions?: boolean } = {}): {
   shared: LangiumSharedServices;
   Pseudo2: Pseudo2Services;
 } {
-  const shared = inject(createDefaultSharedModule(context), Pseudo2GeneratedSharedModule);
+  const shared = inject(createDefaultSharedModule(context), Pseudo2GeneratedSharedModule, {
+    workspace: { DocumentBuilder: services => new ImportDocumentBuilder(services) }
+  });
 
-  const Pseudo2 = inject(createDefaultModule({ shared }), Pseudo2GeneratedModule, Pseudo2Module);
+  const completionModule: Module<Pseudo2Services, PartialLangiumServices> = options.verificationCompletions === false
+    ? { lsp: { CompletionProvider: services => new Pseudo2CompletionProvider(services, false) } } : {};
+  const Pseudo2 = inject(createDefaultModule({ shared }), Pseudo2GeneratedModule, Pseudo2Module, completionModule);
 
   shared.ServiceRegistry.register(Pseudo2);
   registerValidationChecks(Pseudo2);

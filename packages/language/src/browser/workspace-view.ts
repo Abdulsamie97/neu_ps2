@@ -475,7 +475,7 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
       { label: '\u00dcber Editor und Pseudo2', run: () => menus.dialog('\u00dcber Editor und Pseudo2', body => {
         for (const text of [options.editorName, `Pseudo2 v${PSEUDO2_VERSION}`, 'Parser, Typpr\u00fcfung und Validierung: Langium.',
           'JavaScript-Generierung und Debugger laufen lokal im Browser. Dateien werden erst durch einen Download exportiert.',
-          'Jede Datei ist ein eigenst\u00e4ndiges Programm. Verarbeitet wird nur die aktive Datei.']) {
+          'Verarbeitet werden die aktive Datei und ihre expliziten Imports. Andere Dateien bleiben unabh\u00e4ngig.']) {
           const paragraph = document.createElement('p'); paragraph.textContent = text; body.append(paragraph);
         }
       }) },

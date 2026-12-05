@@ -4,26 +4,26 @@
  * @author Abdul
  */
 
-import type { AstNode, LangiumCoreServices, LangiumDocument } from 'langium';
+import type { AstNode, LangiumDocument } from 'langium';
 import chalk from 'chalk';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { URI } from 'langium';
-import { getDiagnosticMessage } from 'pseudo2-language';
+import { analyzeWorkspace, getDiagnosticMessage, loadWorkspaceSource, type Pseudo2Services } from 'pseudo2-language';
 
 /**
  * @brief Lädt eine Pseudo2-Datei als vollständig aufgebautes und validiertes Langium-Dokument.
  *
  * Vor dem Laden werden Dateiendung und Existenz geprüft. Danach erstellt oder
- * übernimmt Langium das Dokument und führt den DocumentBuilder einschließlich
- * Validierung aus. Alle Fehlerdiagnosen werden mit Quellzeile und betroffenem
- * Text ausgegeben; bei ungültiger Eingabe beendet die Funktion die CLI mit Exitcode 1.
+ * übernimmt Langium das Dokument samt expliziten Imports und validiert den AST.
+ * Fehlerdiagnosen werden mit Dateipfad und lokaler Zeile ausgegeben;
+ * bei ungültiger Eingabe beendet die Funktion die CLI mit Exitcode 1.
  *
  * @param fileName Pfad der einzulesenden Pseudo2-Datei.
  * @param services Sprachspezifische Langium-Dienste mit Metadaten und Workspace-Verwaltung.
  * @return Erfolgreich aufgebautes Langium-Dokument ohne Fehlerdiagnosen.
  */
-export async function extractDocument(fileName: string, services: LangiumCoreServices): Promise<LangiumDocument> {
+export async function extractDocument(fileName: string, services: Pseudo2Services): Promise<LangiumDocument> {
     const extensions = services.LanguageMetaData.fileExtensions;
     if (!extensions.includes(path.extname(fileName))) {
         console.error(chalk.yellow(`Please choose a file with one of these extensions: ${extensions}.`));
@@ -35,15 +35,16 @@ export async function extractDocument(fileName: string, services: LangiumCoreSer
         process.exit(1);
     }
 
-    const document = await services.shared.workspace.LangiumDocuments.getOrCreateDocument(URI.file(path.resolve(fileName)));
-    await services.shared.workspace.DocumentBuilder.build([document], { validation: true });
-
-    const validationErrors = (document.diagnostics ?? []).filter(e => e.severity === 1);
+    const fullPath = path.resolve(fileName), root = path.parse(fullPath).root;
+    const entry = path.relative(root, fullPath).split(path.sep).join('/');
+    const source = await loadWorkspaceSource(entry, relative => fs.promises.readFile(path.join(root, relative), 'utf8'));
+    const { document, diagnostics } = await analyzeWorkspace({ shared: services.shared, Pseudo2: services }, source, URI.file(fullPath));
+    const validationErrors = diagnostics.filter(e => e.severity === 1);
     if (validationErrors.length > 0) {
         console.error(chalk.red('There are validation errors:'));
         for (const validationError of validationErrors) {
             console.error(chalk.red(
-                `line ${validationError.range.start.line + 1}: ${getDiagnosticMessage(validationError)} [${document.textDocument.getText(validationError.range)}]`
+                `${path.join(root, validationError.path)}:${validationError.range.start.line + 1}: ${getDiagnosticMessage(validationError)}`
             ));
         }
         process.exit(1);
@@ -63,7 +64,7 @@ export async function extractDocument(fileName: string, services: LangiumCoreSer
  * @param services Zu verwendende Langium-Sprachdienste.
  * @return Typisierter Wert aus dem Parse-Ergebnis des validierten Dokuments.
  */
-export async function extractAstNode<T extends AstNode>(fileName: string, services: LangiumCoreServices): Promise<T> {
+export async function extractAstNode<T extends AstNode>(fileName: string, services: Pseudo2Services): Promise<T> {
     return (await extractDocument(fileName, services)).parseResult?.value as T;
 }
 

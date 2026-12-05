@@ -104,8 +104,7 @@ weiterhin weder Monaco noch einen Server.
 **Ab 0.6.6 ist jede Datei ein eigenstaendiges Programm.** Variablen, Funktionen
 und Structs anderer Dateien sind weder sichtbar noch automatisch eingebunden,
 auch nicht im selben Ordner oder Workspace. Gleiche Namen in verschiedenen
-Dateien sind erlaubt. Benoetigte Deklarationen muessen in derselben Datei stehen;
-es gibt keine impliziten Bibliotheken und keine `import`-Syntax.
+Dateien sind erlaubt. Es gibt keine impliziten Bibliotheken.
 Fehler anderer Dateien blockieren das aktive Programm nicht.
 Das bisherige JSON-Feld `entryFile` bleibt fuer vorhandene Workspace-Dateien als
 Metadatum erhalten, bestimmt aber weder Namensraum noch Ausfuehrung.
@@ -120,8 +119,42 @@ Beispiel zum direkten Import ueber **Workspace oeffnen** im Dreipunkt-Menue:
 `examples/multi-file.pseudo2-workspace.json`. Es enthaelt `lib/edge.pseudo2`,
 `lib/math.pseudo2` und `main.pseudo2`; die JavaScript-Ausgabe lautet `49`.
 
+**Ab 0.7.0 koennen Dateien explizit importiert werden:**
+
+```pseudo2
+import "lib/math.pseudo2"
+var answer = double(21)
+print answer
+```
+
+In `lib/math.pseudo2` steht zum Beispiel:
+
+```pseudo2
+func double(value)
+    return value * 2
+```
+
+`import` ist nur auf Programmebene erlaubt. Pfade sind relativ zur importierenden
+Datei, verwenden `/` und die Endung `.pseudo2`; `../` ist innerhalb des Workspace
+moeglich. Absolute Pfade und URLs werden abgelehnt. Im Webeditor muessen die
+Dateien zuvor im Workspace vorhanden sein; es werden keine Dateien aus dem Netz geladen.
+CLI und VS-Code-Extension lesen relative Imports aus dem lokalen Dateisystem;
+VS Code beruecksichtigt auch noch nicht gespeicherte Editorinhalte.
+
+Importiert werden Funktionen, Structs und globale Variablendeklarationen samt
+Initialisierung. Andere Top-Level-Anweisungen einer importierten Datei, etwa
+Demo-Ausgaben, Aufrufe, Schleifen oder nachtraegliche Zuweisungen, laufen nicht mit.
+Bibliotheken muessen deshalb ihre benoetigte Initialisierung direkt in der
+Variablendeklaration oder in einer explizit aufgerufenen Funktion vornehmen.
+Transitive Imports werden einmal geladen, in Abhaengigkeitsreihenfolge vor dem
+Hauptprogramm. Importzyklen, fehlende Dateien und Namenskonflikte sind Fehler.
+Eine Bibliothek sieht ihre eigenen Imports, aber keine Namen ihres Aufrufers
+oder anderer, nur vom Hauptprogramm importierter Bibliotheken.
+
+Vollstaendiges Beispiel: `examples/imports.pseudo2-workspace.json` (Ausgabe `42`).
+Ohne `import` bleibt das bisherige Verhalten unveraendert.
 Validierung, Autovervollstaendigung, Generatoren, VeriFast und Graphviz verwenden
-ausschliesslich die aktive Datei. Die Variablenansicht zeigt nur deren Programmkontext.
+das aktive Programm mit seinen expliziten Imports. Die Variablenansicht zeigt diesen Programmkontext.
 Diagnosen, Variablenorte und Debug-Spruenge werden auf die
 urspruengliche Datei mit lokaler Zeilennummer abgebildet. Haltepunkte werden je
 Datei verwaltet; ein manueller Reiterwechsel beendet den bisherigen Debug-Lauf.
@@ -1045,10 +1078,10 @@ npm run build:standalone
 Der normale Gesamtbuild `npm run build` erzeugt diese Datei ebenfalls neu. Der
 separate Befehl ist fuer einen gezielten Standalone-Neubau ohne Vite-Bundle gedacht.
 
-Die fertige Datei liegt bei Version 0.6.6 danach hier:
+Die fertige Datei liegt bei Version 0.7.1 danach hier:
 
 ```text
-packages/standalone-web/dist/pseudo2-Editor_V-0.6.6.html
+packages/standalone-web/dist/pseudo2-Editor_V-0.7.1.html
 ```
 
 Der Dateiname `pseudo2-Editor_V-<Version>.html` wird automatisch aus der zentralen

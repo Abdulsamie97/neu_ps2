@@ -22,8 +22,6 @@ import {
   generateProgram,
   getDiagnosticMessage,
   getLineCommentEdits,
-  isVerificationAnnotationLine,
-  isVerificationKeyword,
   MAX_TRACE_STEPS,
   PSEUDO2_VERSION,
   Pseudo2GeneratorContext,
@@ -117,7 +115,7 @@ const COMPLETION_DELAY_MS = 120;
 /** Pseudo2-Schluesselwoerter und Spezifikationsbezeichner fuer das lokale Highlighting. */
 const KEYWORDS = new Set([
   'as', 'assert', 'assume', 'bool', 'by', 'close', 'decreases', 'do', 'downto',
-  'else', 'end', 'ensures', 'false', 'for', 'func', 'if', 'INT_MAX', 'INT_MIN', 'invariant',
+  'else', 'end', 'ensures', 'false', 'for', 'func', 'if', 'import', 'INT_MAX', 'INT_MIN', 'invariant',
   'leak', 'length', 'mod', 'new', 'null', 'num', 'open', 'print', 'requires', 'result',
   'return', 'string', 'struct', 'terminates', 'this', 'throw', 'to', 'true', 'undefined',
   'var', 'while'
@@ -127,7 +125,7 @@ const KEYWORDS = new Set([
 const OPERATORS = ['&*&', '!=', '<=', '>=', '==', '&&', '||', '..', '++', '--', '+=', '-=', '*=', '/=', '+', '-', '*', '/', '%', '^', '<', '>', '=', '!', '?', ':', '.', ',', '(', ')', '[', ']', '{', '}'];
 
 /** Einmalig erzeugte, dateisystemunabhaengige Pseudo2-Dienste. */
-const services = createPseudo2Services(EmptyFileSystem);
+const services = createPseudo2Services(EmptyFileSystem, { verificationCompletions: false });
 /** Eindeutiger Zaehler fuer unabhaengige In-Memory-Dokumente. */
 let documentCounter = 0;
 /** Aktuell sichtbare Ergebnisansicht. */
@@ -728,7 +726,10 @@ function launchDebugWorker(executable: string, fieldNames: Record<string, string
 /** Uebersetzt Marker und Bedingungen fuer den aktuellen Worker. */
 function getDebugBreakpoints(points = getBreakpointRows()) {
   fileBreakpoints.set(workspace.activeFile, points);
-  return points.filter(point => point.enabled).map(point => bindBreakpoint?.(point.line, point.condition) ?? point.line);
+  return programSource.files.flatMap(file => (fileBreakpoints.get(file.path) ?? []).filter(point => point.enabled).map(point => {
+    const line = programSource.programLine(file.path, point.line);
+    return bindBreakpoint?.(line, point.condition) ?? line;
+  }));
 }
 
 /** Liefert den gemeinsamen Listenzustand ohne Abhaengigkeit vom Editor-Gutter. */
@@ -1041,16 +1042,9 @@ async function loadCompletion(
   }
 
   const normalized = prefix.toLowerCase();
-  const annotationLine = isVerificationAnnotationLine(source.slice(source.lastIndexOf('\n', caret - 1) + 1, caret));
   const filtered = suggestions.filter(item => (
     item.label.toLowerCase().startsWith(normalized) && item.label !== prefix
   ));
-  if (filtered.length === 0 && !source.slice(0, start).endsWith('.')) {
-    filtered.push(...[...KEYWORDS]
-      .filter(keyword => (annotationLine || !isVerificationKeyword(keyword))
-        && keyword.toLowerCase().startsWith(normalized) && keyword !== prefix)
-      .map(keyword => ({ label: keyword, insertText: keyword })));
-  }
   const unique = new Map(filtered.map(item => [item.label, item]));
   completionSuggestions = [...unique.values()].slice(0, 12);
   completionStart = start;

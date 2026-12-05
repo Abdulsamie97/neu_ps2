@@ -11,17 +11,17 @@ import {
     OutputEvent, Scope, Source, StackFrame, StoppedEvent, TerminatedEvent, Thread, Variable
 } from '@vscode/debugadapter';
 import type { DebugProtocol } from '@vscode/debugprotocol';
-import { EmptyFileSystem, URI } from 'langium';
+import { EmptyFileSystem } from 'langium';
 import {
     collectStructFieldNames, createPseudo2Services,
     generateProgram, Pseudo2GeneratorContext,
-    type ObservedExecutionResult, type PausedExecutionStep, type Program, type VariableValue
+    type ObservedExecutionResult, type PausedExecutionStep, type VariableValue, type WorkspaceSource
 } from 'pseudo2-language';
 import { createObservedWorker } from './observed-worker.js';
+import { loadProgram } from './load-program.js';
 
 const THREAD_ID = 1;
 const DEFAULT_TIMEOUT_MS = 5_000;
-let documentCounter = 0;
 
 interface LaunchArguments extends DebugProtocol.LaunchRequestArguments {
     program: string;
@@ -42,7 +42,7 @@ function sourceKey(sourcePath: string): string {
 }
 
 /**
- * Implementiert eine Pseudo2-Debug-Sitzung fuer genau eine Quelldatei.
+ * Implementiert eine Pseudo2-Debug-Sitzung fuer ein Programm und dessen Imports.
  * Die Quelle wird vom Host geladen; die Sitzung selbst benoetigt keine VS-Code-API.
  */
 export class Pseudo2DebugSession extends DebugSession {
@@ -55,6 +55,8 @@ export class Pseudo2DebugSession extends DebugSession {
     private timer: ReturnType<typeof setTimeout> | undefined;
     private paused: PausedExecutionStep | undefined;
     private programPath: string | undefined;
+    private programSource: WorkspaceSource | undefined;
+    private sourceRoot = '';
     private timeoutMs = DEFAULT_TIMEOUT_MS;
     private finished = false;
     private noDebug = false;
@@ -86,12 +88,13 @@ export class Pseudo2DebugSession extends DebugSession {
         if (sourcePath) this.breakpointLines.set(sourceKey(sourcePath), new Set(lines));
         response.body = {
             breakpoints: lines.map(line => new Breakpoint(
-                Boolean(sourcePath && line > 0 && (!this.programPath || sourceKey(sourcePath) === sourceKey(this.programPath))),
+                Boolean(sourcePath && line > 0 && (!this.programSource || this.programSource.files.some(file =>
+                    sourceKey(path.join(this.sourceRoot, file.path)) === sourceKey(sourcePath)))),
                 this.convertDebuggerLineToClient(line)
             ))
         };
         this.sendResponse(response);
-        if (this.worker && !this.noDebug && sourcePath && this.programPath && sourceKey(sourcePath) === sourceKey(this.programPath)) {
+        if (this.worker && !this.noDebug && sourcePath) {
             this.worker.postMessage({ command: 'setBreakpoints', breakpoints: this.currentBreakpoints() });
         }
     }
@@ -117,25 +120,16 @@ export class Pseudo2DebugSession extends DebugSession {
                 throw new Error('Eine gespeicherte .pseudo2-Datei muss als program angegeben werden.');
             }
             const programPath = path.resolve(args.program);
-            const source = await this.loadSource(programPath);
-            const uri = URI.parse(`memory:/vscode-debug-${documentCounter++}.pseudo2`);
-            const document = this.services.shared.workspace.LangiumDocumentFactory.fromString(source, uri);
-            let javascript: string;
-            let fieldNames: Record<string, string>;
-            try {
-                await this.services.shared.workspace.DocumentBuilder.build([document], { validation: true });
-                const errors = (document.diagnostics ?? []).filter(diagnostic => diagnostic.severity === 1);
-                if (errors.length) {
-                    throw new Error(errors.map(error => `Zeile ${error.range.start.line + 1}: ${error.message}`).join('\n'));
-                }
-                const program = document.parseResult.value as Program;
-                const context = Pseudo2GeneratorContext.fromProgram(program, true, false, true);
-                javascript = generateProgram(program, context);
-                fieldNames = collectStructFieldNames(program, context);
-            } finally {
-                this.services.shared.workspace.IndexManager.remove(uri);
-                this.services.shared.workspace.LangiumDocuments.deleteDocument(uri);
+            const analysis = await loadProgram(this.services, programPath, this.loadSource);
+            this.programSource = analysis.source; this.sourceRoot = analysis.root;
+            const errors = analysis.diagnostics.filter(diagnostic => diagnostic.severity === 1);
+            if (errors.length) {
+                throw new Error(errors.map(error => `${path.join(analysis.root, error.path)}:${error.range.start.line + 1}: ${error.message}`).join('\n'));
             }
+            const program = analysis.document.parseResult.value;
+            const context = Pseudo2GeneratorContext.fromProgram(program, true, false, true);
+            const javascript = generateProgram(program, context);
+            const fieldNames = collectStructFieldNames(program, context);
             await this.configurationDone;
             if (this.finished) return;
             this.programPath = programPath;
@@ -199,7 +193,8 @@ export class Pseudo2DebugSession extends DebugSession {
     }
 
     private currentBreakpoints(): number[] {
-        return [...(this.breakpointLines.get(sourceKey(this.programPath ?? '')) ?? [])];
+        return this.programSource?.files.flatMap(file => [...(this.breakpointLines.get(sourceKey(path.join(this.sourceRoot, file.path))) ?? [])]
+            .map(line => this.programSource!.programLine(file.path, line))) ?? [];
     }
 
     /** Zeitlimit gilt nur waehrend der Ausfuehrung, nicht waehrend einer Debug-Pause. */
@@ -227,12 +222,12 @@ export class Pseudo2DebugSession extends DebugSession {
         response: DebugProtocol.StackTraceResponse,
         args: DebugProtocol.StackTraceArguments
     ): void {
-        const source = this.programPath
-            ? new Source(path.basename(this.programPath), this.convertDebuggerPathToClient(this.programPath))
-            : undefined;
-        const frames = [...(this.paused?.frames ?? [])].reverse().map(frame =>
-            new StackFrame(frame.id, frame.name, source, this.convertDebuggerLineToClient(frame.line), 1)
-        );
+        const frames = [...(this.paused?.frames ?? [])].reverse().map(frame => {
+            const location = this.programSource?.location(frame.line);
+            const file = location ? path.join(this.sourceRoot, location.path) : this.programPath;
+            const source = file ? new Source(path.basename(file), this.convertDebuggerPathToClient(file)) : undefined;
+            return new StackFrame(frame.id, frame.name, source, this.convertDebuggerLineToClient(location?.line ?? frame.line), 1);
+        });
         response.body = {
             stackFrames: frames.slice(args.startFrame ?? 0, (args.startFrame ?? 0) + (args.levels || frames.length)),
             totalFrames: frames.length

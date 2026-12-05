@@ -58,6 +58,7 @@ import {
 } from '../generated/ast.js';
 
 import { Pseudo2TypeComputer, TypeComputationContext } from '../typing/pseudo2-type-computer.js';
+import { visibleInstructions } from '../workspace/program-imports.js';
 
 /** Minimale gemeinsame Sicht auf alle benannten Scope-Elemente. */
 type Named = { name: string };
@@ -131,12 +132,11 @@ export class Pseudo2ScopeProvider extends DefaultScopeProvider {
    */
   override getScope(context: ReferenceInfo): Scope {
     const c = context.container;
-    const r = context.reference;
       debugScope('CUSTOM SCOPE PROVIDER ACTIVE', context.container.$type, context.property);
     //console.log('[SCOPE] container=', c.$type, 'refText=', (r as any).$refText ?? 'n/a');
 
     // VarRef.ref
-    if (isVarRef(c) && r === c.ref) {
+    if (isVarRef(c) && context.property === 'ref') {
       debugScope('--- VARREF SCOPE START ---');
       debugScope('VarRef text =', c.ref?.$refText ?? c.ref?.ref?.name ?? 'n/a');
 
@@ -147,26 +147,26 @@ export class Pseudo2ScopeProvider extends DefaultScopeProvider {
     }
 
     // FunctionCall.f (global functions)
-    if (isFunctionCall(c) && r === c.f) {
+    if (isFunctionCall(c) && context.property === 'f') {
       const fns = this.collectGlobalFunctions(c);
     //  console.log('[FUNC SCOPE]', fns.map(f => f.name));
       return this.scopeFromNodes(fns, f => f.name);
     }
 
     // StructType.struct / NewExpr.type / NullLiteral.type (global structs)
-    if (isStructType(c) && r === c.struct) {
+    if (isStructType(c) && context.property === 'struct') {
       const structs = this.collectStructs(c);
    //   console.log('[STRUCT TYPE SCOPE]', structs.map(s => s.name));
       return this.scopeFromNodes(structs, s => s.name);
     }
-    if ((isNewExpr(c) || isNullLiteral(c)) && r === c.type) {
+    if ((isNewExpr(c) || isNullLiteral(c)) && context.property === 'type') {
       const structs = this.collectStructs(c);
       //console.log('[NEW SCOPE]', structs.map(s => s.name));
       return this.scopeFromNodes(structs, s => s.name);
     }
 
     // AttRef.ref (member attributes)
-    if (isAttRef(c) && r === c.ref) {
+    if (isAttRef(c) && context.property === 'ref') {
       const owner = AstUtils.getContainerOfType(c, isAttSelection);
       if (!owner) {
       //  console.log('[ATT SCOPE] no owner');
@@ -206,7 +206,7 @@ export class Pseudo2ScopeProvider extends DefaultScopeProvider {
     }
 
     // MethRef.f (member methods)
-    if (isMethRef(c) && r === c.f) {
+    if (isMethRef(c) && context.property === 'f') {
       const owner = AstUtils.getContainerOfType(c, isMethSelection);
       if (!owner) {
         //console.log('[METH SCOPE] no owner');
@@ -339,7 +339,7 @@ export class Pseudo2ScopeProvider extends DefaultScopeProvider {
 
       const program = this.getProgram(node);
       if (program) {
-        const locals = this.extractVarDeclsBeforeCurrent(program.instructions, currentInstr);
+        const locals = this.extractVarDeclsBeforeCurrent(visibleInstructions(node), currentInstr);
       //  console.log('[VAR SCOPE] top locals =', locals.map(v => v.name));
         return this.dedupByName(locals);
       }
@@ -411,7 +411,7 @@ export class Pseudo2ScopeProvider extends DefaultScopeProvider {
    * @param container Startcontainer oder `undefined`.
    * @returns Sichtbare Namen in Auflösungspriorität.
    */
-  private scopeForVarRefFrom(container: AstNode | undefined): Named[] {
+  private scopeForVarRefFrom(container: AstNode | undefined, origin = container): Named[] {
     if (!container) return [];
 
     const directLocals = this.collectVisibleLocalsFromContainer(container);
@@ -421,13 +421,13 @@ export class Pseudo2ScopeProvider extends DefaultScopeProvider {
       : AstUtils.getContainerOfType(container, isFunctionDeclaration);
 
     const params = enclosingFn ? this.collectFunctionParameters(enclosingFn) : [];
-    const globals = this.collectGlobalVars(container);
+    const globals = this.collectGlobalVars(origin ?? container);
     const structAtts = this.collectEnclosingStructAttributes(container);
 
     const loopIter = isForLoop(container) && container.iterator ? [container.iterator] : [];
 
     const parent = container.$container;
-    const outer = parent ? this.scopeForVarRefFrom(parent) : [];
+    const outer = parent ? this.scopeForVarRefFrom(parent, origin) : [];
 
     return this.dedupByName([
       ...directLocals,
@@ -620,8 +620,7 @@ export class Pseudo2ScopeProvider extends DefaultScopeProvider {
    * @returns Globale Variablen mit späteren Deklarationen zuerst.
    */
   private collectGlobalVars(from: AstNode): VarDecl[] {
-    const program = this.getProgram(from);
-    return program ? [...program.instructions.filter(isVarDecl)].reverse() : [];
+    return [...visibleInstructions(from).filter(isVarDecl)].reverse();
   }
 
   /**
@@ -631,12 +630,7 @@ export class Pseudo2ScopeProvider extends DefaultScopeProvider {
    * @returns Globale Funktionsdeklarationen in Quellreihenfolge.
    */
   private collectGlobalFunctions(from: AstNode): FunctionDeclaration[] {
-    const program = this.getProgram(from);
-    return program
-      ? program.instructions
-          .filter(isFunctionDeclaration)
-          .filter(isGlobalFunctionDecl)
-      : [];
+    return visibleInstructions(from).filter(isFunctionDeclaration).filter(isGlobalFunctionDecl);
   }
 
   /**
@@ -665,8 +659,7 @@ export class Pseudo2ScopeProvider extends DefaultScopeProvider {
    * @returns Struct-Deklarationen in Quellreihenfolge.
    */
   private collectStructs(from: AstNode): StructDeclaration[] {
-    const program = this.getProgram(from);
-    return program ? program.instructions.filter(isStructDeclaration) : [];
+    return visibleInstructions(from).filter(isStructDeclaration);
   }
 
   /**
@@ -677,9 +670,7 @@ export class Pseudo2ScopeProvider extends DefaultScopeProvider {
    * @returns Erste passende Deklaration oder `undefined`.
    */
   private findStructByName(from: AstNode, name: string): StructDeclaration | undefined {
-    const program = this.getProgram(from);
-    if (!program) return undefined;
-    return program.instructions.filter(isStructDeclaration).find(sd => sd.name === name);
+    return this.collectStructs(from).find(sd => sd.name === name);
   }
 
   /**

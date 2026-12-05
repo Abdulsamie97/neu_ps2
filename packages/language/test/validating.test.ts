@@ -46,7 +46,7 @@ describe('Validating', () => {
         expect(
             checkDocumentValid(document) || document?.diagnostics?.map(diagnosticToString)?.join('\n')
         ).toEqual(
-            expect.stringContaining('Expecting token of type')
+            expect.stringContaining('"}" erwartet. Gefunden: Dateiende.')
         );
     });
 

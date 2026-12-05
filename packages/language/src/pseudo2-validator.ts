@@ -45,6 +45,7 @@ import type {
   ThisExpr,
   Variable,
   Program,
+  ImportDeclaration,
   Expr,
   ArrayLiteral,
   Instruction,
@@ -68,6 +69,7 @@ import type { Pseudo2Services } from './pseudo2-module.js';
 
 import {
   isProgram,
+  isImportDeclaration,
   isExpr,
   isFunctionDeclaration,
   isStructDeclaration,
@@ -112,6 +114,7 @@ import {
 } from './generated/ast.js';
 
 import { Pseudo2TypeComputer, additionResultType } from './typing/pseudo2-type-computer.js';
+import { importError, programModule, visibleInstructions } from './workspace/program-imports.js';
 import { canonicalSpecPredicateKind } from './spec-predicates.js';
 import { TYPE_NUM, TYPE_BOOL, TYPE_STRING, TYPE_ARRAY_UNKNOWN, TYPE_UNKNOWN, TYPE_STRUCT } from './typing/pseudo2-type.js';
 
@@ -210,6 +213,8 @@ export function registerValidationChecks(services: Pseudo2Services) {
   const validator = services.validation.Pseudo2Validator;
 
   const checks: ValidationChecks<Pseudo2AstType> = {
+    Program: validator.checkProgramImports,
+    ImportDeclaration: validator.checkImportDeclaration,
     BracedBlock: validator.checkBracedBlock,
     IndentedBlock: validator.checkIndentedBlock,
 
@@ -275,6 +280,33 @@ export function registerValidationChecks(services: Pseudo2Services) {
 export class Pseudo2Validator {
   /** Berechnet Pseudo2-Typen für Ausdrücke, Referenzen und Typangaben. */
   private readonly types = new Pseudo2TypeComputer();
+
+  /** Erkennt auch Konflikte zwischen zwei voneinander unabhaengigen Bibliotheken. */
+  checkProgramImports(node: Program, accept: ValidationAcceptor): void {
+    const instructions = visibleInstructions(node);
+    const owner = programModule(node);
+    const anchor = instructions.filter(isImportDeclaration).at(-1) ?? node;
+    const names = new Map<string, VarDecl | FunctionDeclaration | StructDeclaration>();
+    for (const declaration of instructions) {
+      if (!(isVarDecl(declaration) || isFunctionDeclaration(declaration) || isStructDeclaration(declaration))) continue;
+      const key = `${declaration.$type}:${declaration.name}`;
+      const previous = names.get(key);
+      if (previous && programModule(previous) !== programModule(declaration)) {
+        const kind = isVarDecl(declaration) ? 'Globale Variable' : isFunctionDeclaration(declaration) ? 'Funktion' : 'Struct';
+        const location = programModule(declaration) === owner ? declaration
+          : programModule(previous) === owner ? previous : anchor;
+        accept('error', `Importkonflikt: ${kind} '${declaration.name}' ist in mehreren Dateien definiert.`, {
+          node: location, code: DUPLICATE_ELEMENT
+        });
+      } else names.set(key, declaration);
+    }
+  }
+
+  /** Imports gehoeren ausschliesslich auf die oberste Programmebene. */
+  checkImportDeclaration(node: ImportDeclaration, accept: ValidationAcceptor): void {
+    const message = !isProgram(node.$container) ? 'import ist nur auf oberster Programmebene erlaubt.' : importError(node);
+    if (message) accept('error', message, { node, property: 'path', code: 'INVALID_IMPORT' });
+  }
 
   /**
    * Erkennt Teilausdruecke in verschiedenen Abschnitten desselben ?:.
@@ -521,9 +553,9 @@ export class Pseudo2Validator {
     if (!parentStruct) {
       const program = this.getProgram(node);
       if (program) {
-        const functions = program.instructions.filter(isFunctionDeclaration);
+        const functions = visibleInstructions(node).filter(isFunctionDeclaration);
         const index = functions.indexOf(node);
-        const previousWithSameName = functions.slice(0, index).find(f => f.name === node.name);
+        const previousWithSameName = functions.slice(0, index).find(f => f.name === node.name && programModule(f) === programModule(node));
 
         if (previousWithSameName) {
           accept('error', `Doppelte globale Funktion '${node.name}'.`, {
@@ -750,7 +782,7 @@ export class Pseudo2Validator {
 
     const siblings = this.getSiblingVarDecls(node);
     const index = siblings.indexOf(node);
-    const previousSame = siblings.slice(0, index).find(v => v.name === node.name);
+    const previousSame = siblings.slice(0, index).find(v => v.name === node.name && programModule(v) === programModule(node));
 
     if (previousSame) {
       accept('warning', `Doppelte lokale Variable '${node.name}' im selben Block.`, {
@@ -1021,9 +1053,9 @@ export class Pseudo2Validator {
   checkStructDeclaration(node: StructDeclaration, accept: ValidationAcceptor): void {
     const program = this.getProgram(node);
     if (program) {
-      const structs = program.instructions.filter(isStructDeclaration);
+      const structs = visibleInstructions(node).filter(isStructDeclaration);
       const index = structs.indexOf(node);
-      const previousWithSameName = structs.slice(0, index).find(s => s.name === node.name);
+      const previousWithSameName = structs.slice(0, index).find(s => s.name === node.name && programModule(s) === programModule(node));
 
       if (previousWithSameName) {
         accept('error', `Doppelte Struct-Deklaration '${node.name}'.`, {
@@ -1341,7 +1373,7 @@ export class Pseudo2Validator {
    */
   private findStructByName(node: { $container?: unknown }, name: string): StructDeclaration | undefined {
     const program = this.getProgram(node);
-    return program?.instructions
+    return (program ? visibleInstructions(node as AstNode) : [])
       .filter(isStructDeclaration)
       .find(s => s.name === name);
   }
@@ -2325,7 +2357,7 @@ export class Pseudo2Validator {
 
     if (!container) {
       const program = this.getProgram(node);
-      return program ? program.instructions.filter(isVarDecl) : [];
+      return program ? visibleInstructions(node).filter(isVarDecl) : [];
     }
 
     if (isBracedBlock(container)) {
@@ -2367,7 +2399,7 @@ export class Pseudo2Validator {
     }
 
     const program = this.getProgram(node);
-    return program ? program.instructions.filter(isVarDecl) : [];
+    return program ? visibleInstructions(node).filter(isVarDecl) : [];
   }
 
   /**

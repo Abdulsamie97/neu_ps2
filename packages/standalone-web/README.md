@@ -12,10 +12,10 @@ Im Repository-Stamm:
 npm run build:standalone
 ```
 
-Ergebnis (bei Pseudo2-Version 0.6.6):
+Ergebnis (bei Pseudo2-Version 0.7.1):
 
 ```text
-packages/standalone-web/dist/pseudo2-Editor_V-0.6.6.html
+packages/standalone-web/dist/pseudo2-Editor_V-0.7.1.html
 ```
 
 Der Dateiname folgt automatisch `pseudo2-Editor_V-<Version>.html`. Die Version
@@ -47,9 +47,10 @@ zum Vite-/Node-Server.
   Statusleiste; dieselbe Darstellung wie Root und Workbench
 - obere Programmaktionen als Symbole mit Tooltips und Screenreader-Namen;
   Ausfuehren und Debuggen gruen, weitere Aktionen weiterhin ueber das Hauptmenue
-- jede Datei als eigenstaendiges Programm: Validierung, Autovervollstaendigung,
-  Generierung und Ausfuehrung verwenden ausschliesslich die aktive Datei;
-  gleiche Namen in anderen Dateien sind erlaubt, implizite Imports gibt es nicht
+- jede Datei als eigenstaendiges Programm, erweiterbar durch explizite relative
+  Imports (`import "lib/math.pseudo2"`); eingebunden werden Deklarationen samt
+  Initialisierung, aber keine Demo-Anweisungen der Bibliothek;
+  gleiche Namen in unabhaengigen Dateien sind erlaubt, implizite Imports gibt es nicht
 - Ausgabe und Variablenansicht folgen dem aktiven Programm; manuelle Reiterwechsel
   verwerfen alte Werte, Debug-/Trace-Spruenge behalten ihren Programmkontext
 - kontextbezogene Autovervollstaendigung fuer Pseudo2-Schluesselwoerter und

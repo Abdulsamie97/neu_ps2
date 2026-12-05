@@ -21,6 +21,10 @@ export async function checkFileIsolation(page, variant, edit, toggleBreakpoint, 
       name: 'independent.pseudo2-workspace.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(project))
     });
     await page.getByRole('tab', { name: project.activeFile, exact: true }).waitFor();
+    await page.waitForFunction(({ standalone, source }) => standalone
+      ? document.querySelector('#source-editor')?.value === source
+      : globalThis.monaco.editor.getEditors().some(editor => editor.getModel()?.getLanguageId() === 'pseudo2' && editor.getValue() === source),
+    { standalone, source: project.files[project.activeFile] });
   };
   const open = path => page.locator(`.project-tree [data-file-path="${path}"]`).click();
   const run = page.locator('[data-editor-action=run]');

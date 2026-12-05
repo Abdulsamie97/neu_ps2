@@ -38,11 +38,12 @@ new Function('require', 'module', 'exports', compiled.outputFiles[0].text)(creat
 const { Pseudo2DebugSession } = module.exports;
 
 /** Erzeugt einen DAP-Testclient mit Antworten und asynchronen Ereignissen. */
-function debugClient(source) {
+function debugClient(source, imports = {}) {
     const program = fileURLToPath(new URL('example.pseudo2', extensionRoot));
+    const files = new Map([[program, source], ...Object.entries(imports).map(([name, text]) => [fileURLToPath(new URL(name, extensionRoot)), text])]);
     const session = new Pseudo2DebugSession(async requested => {
-        assert.equal(requested, program);
-        return source;
+        assert.ok(files.has(requested), `Unexpected source: ${requested}`);
+        return files.get(requested);
     });
     const messages = [];
     const waiters = [];
@@ -158,7 +159,7 @@ try {
     await invalid.request('configurationDone');
     const result = await launch;
     assert.equal(result.success, false);
-    assert.match(result.message, /Zeile 1/);
+    assert.ok(result.message.includes(`${invalid.program}:1:`));
     assert.ok(invalid.messages.some(message => message.event === 'terminated'));
 } finally {
     invalid.session.dispose();
@@ -224,4 +225,32 @@ try {
     withoutDebugging.session.dispose();
 }
 
-console.log('VS Code Pseudo2 debugger test passed.');
+const imported = debugClient('import "lib/math.pseudo2"\nvar answer = double(21)\nprint answer', {
+    'lib/math.pseudo2': 'func double(value)\n    return value * 2\nprint 999'
+});
+try {
+    await imported.request('initialize', { clientID: 'pseudo2-test', adapterID: 'pseudo2', pathFormat: 'path' });
+    const launch = imported.request('launch', { program: imported.program });
+    const library = fileURLToPath(new URL('lib/math.pseudo2', extensionRoot));
+    await imported.request('setBreakpoints', { source: { path: library }, breakpoints: [{ line: 2 }] });
+    const entry = imported.event('stopped');
+    await imported.request('configurationDone');
+    assert.equal((await launch).success, true);
+    await entry;
+    const hit = imported.event('stopped');
+    await imported.request('continue', { threadId: 1 });
+    assert.equal((await hit).body.reason, 'breakpoint');
+    const frames = (await imported.request('stackTrace', { threadId: 1 })).body.stackFrames;
+    assert.equal(frames[0].source.path, library);
+    assert.equal(frames[0].line, 2);
+    assert.equal(frames[1].source.path, imported.program);
+    assert.equal(frames[1].line, 2);
+    const terminated = imported.event('terminated');
+    await imported.request('continue', { threadId: 1 });
+    await terminated;
+    assert.equal(imported.messages.filter(message => message.event === 'output').map(message => message.body.output).join(''), '42\n');
+} finally {
+    imported.session.dispose();
+}
+
+console.log('VS Code Pseudo2 debugger test passed, including imported sources.');

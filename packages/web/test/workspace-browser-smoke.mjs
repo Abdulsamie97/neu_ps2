@@ -10,6 +10,8 @@ import { pathToFileURL } from 'node:url';
 import { PSEUDO2_VERSION } from '../../language/out/version.js';
 import { checkDiagnosticHover } from './diagnostic-hover.mjs';
 import { checkFileIsolation } from './workspace-isolation.mjs';
+import { checkWorkspaceImports } from './workspace-imports.mjs';
+import { checkEditorAssistance } from './editor-assistance.mjs';
 
 const { chromium } = await import(process.env.PSEUDO2_PLAYWRIGHT_MODULE ?? 'playwright');
 const root = resolve(import.meta.dirname, '../../..');
@@ -251,11 +253,25 @@ try {
       await collapseResult.click();
       assert.equal(await resultPane.isVisible(), false);
     };
+    phase = 'contextual editor assistance';
+    await checkEditorAssistance(page, variant, edit, project.files['main.pseudo2']);
+    if (process.env.PSEUDO2_ASSISTANCE_ONLY) {
+      assert.deepEqual(errors, [], `${variant}: assistance browser errors`);
+      console.log(`${variant}: contextual completions, JavaScript/VeriFast separation and compact parser diagnostics passed`);
+      await context.close(); continue;
+    }
     phase = 'independent workspace files';
     await checkFileIsolation(page, variant, edit, toggleBreakpoint, project);
     if (process.env.PSEUDO2_ISOLATION_ONLY) {
       assert.deepEqual(errors, [], `${variant}: isolation browser errors`);
       console.log(`${variant}: independent file validation, execution, completions, variables and debugging passed`);
+      await context.close(); continue;
+    }
+    phase = 'explicit workspace imports';
+    await checkWorkspaceImports(page, variant, edit, toggleBreakpoint, project);
+    if (process.env.PSEUDO2_IMPORTS_ONLY) {
+      assert.deepEqual(errors, [], `${variant}: import browser errors`);
+      console.log(`${variant}: imports, execution, completions, diagnostics and cross-file debugging passed`);
       await context.close(); continue;
     }
     phase = 'conditional operator';

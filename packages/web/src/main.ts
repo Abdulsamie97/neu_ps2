@@ -35,7 +35,7 @@ import {
     generateDirectCProgramWithSourceMap,
     generateGraphvizArtifacts,
     generateProgram,
-    getSummaryFromCode,
+    getSummaryFromProgram,
     PSEUDO2_VERSION,
     Pseudo2GeneratorContext,
     Pseudo2Workspace,
@@ -377,8 +377,8 @@ const updateSummary = async () => {
     //TODO: make it nicer
     const sumelem = document.querySelector("#summaryspan");
     if (sumelem != null) {
-        const sum = await getSummaryFromCode(getCurrentCode());
-        sumelem.textContent = sum;
+        const { program, errors } = await parsePseudo2();
+        sumelem.textContent = program ? getSummaryFromProgram(program) : errors.join('\n');
     }
 };
 
@@ -1525,7 +1525,10 @@ function getBreakpointRows(editor = editorApp?.getEditor()): EditorBreakpoint[] 
 /** @brief Bindet nur aktivierte Haltepunkte an den aktuellen Quelltext. */
 function getDebugBreakpoints(points = getBreakpointRows()) {
     projectBreakpoints.set(webWorkspace.activeFile, points);
-    return points.filter(point => point.enabled).map(point => bindBreakpoint?.(point.line, point.condition) ?? point.line);
+    return programSource.files.flatMap(file => (projectBreakpoints.get(file.path) ?? []).filter(point => point.enabled).map(point => {
+        const line = programSource.programLine(file.path, point.line);
+        return bindBreakpoint?.(line, point.condition) ?? line;
+    }));
 }
 
 /** @brief Uebernimmt die aktuelle Liste in den Worker und den lokalen Entwurf. */
@@ -2253,7 +2256,7 @@ function collectPseudo2Decorations(
  * @return Für alle Browser-Generierungen wiederverwendete Langium-Dienste.
  */
 function getExecutionServices(): ReturnType<typeof createPseudo2Services> {
-    executionServices ??= createPseudo2Services(EmptyFileSystem);
+    executionServices ??= createPseudo2Services(EmptyFileSystem, { verificationCompletions: document.getElementById('c-view') !== null });
     return executionServices;
 }
 

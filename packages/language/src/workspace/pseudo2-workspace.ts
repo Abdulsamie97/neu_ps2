@@ -4,6 +4,15 @@
  * @author Abdul
  */
 
+import { AstUtils, EmptyFileSystem } from 'langium';
+import type { Diagnostic } from 'vscode-languageserver-types';
+import { isImportDeclaration, type Program } from '../generated/ast.js';
+import { createPseudo2Services } from '../pseudo2-module.js';
+import { isModuleDeclaration, resolveImportPath } from './program-imports.js';
+
+/** Reine Parserinstanz fuer Importdeklarationen, ohne Dokumente zu indexieren. */
+let importParser: ReturnType<typeof createPseudo2Services>['Pseudo2']['parser']['LangiumParser'] | undefined;
+
 /** Portables Dateiformat; Quelltexte enthalten ausschliesslich Pseudo2. */
 export interface Pseudo2WorkspaceData {
   format: 'pseudo2-workspace';
@@ -49,17 +58,79 @@ export function workspacePath(value: string): string {
 
 /**
  * Unveraenderlicher Quellstand fuer genau einen Analyse-/Generatorlauf.
- * Ausschliesslich die aktive Datei ist Teil des Programms. Andere Dateien sind
- * weder Namensraum noch Bibliotheken und koennen den Lauf nicht beeinflussen.
+ * Nur die aktive Datei und ihre explizit importierten Dateien sind enthalten.
+ * Abhaengigkeiten stehen vor ihren Nutzern und werden genau einmal aufgenommen.
  */
 export class WorkspaceSource {
   readonly files: WorkspaceSourceFile[] = [];
   readonly text: string;
+  readonly entryFile: string;
+  readonly imports = new Map<string, string[]>();
+  readonly diagnostics: (Diagnostic & { path: string })[] = [];
 
   constructor(data: Pseudo2WorkspaceData) {
-    const path = data.activeFile;
-    this.text = path ? data.files[path].replace(/\r\n?/g, '\n') : '';
-    if (path) this.files.push({ path, source: this.text, offset: 0, startLine: 1, lineCount: this.text.split('\n').length });
+    this.entryFile = data.activeFile;
+    const visited = new Set<string>(), stack: string[] = [], ordered: string[] = [];
+    const programs = new Map<string, Program>();
+    const visit = (path: string): void => {
+      if (visited.has(path)) return;
+      stack.push(path);
+      const source = data.files[path].replace(/\r\n?/g, '\n');
+      importParser ??= createPseudo2Services(EmptyFileSystem).Pseudo2.parser.LangiumParser;
+      const program = importParser.parse<Program>(source).value;
+      programs.set(path, program);
+      const dependencies: string[] = [];
+      this.imports.set(path, dependencies);
+      for (const declaration of AstUtils.streamAllContents(program).filter(isImportDeclaration)) {
+        try {
+          if (declaration.$container !== program) throw new Error('import ist nur auf oberster Programmebene erlaubt.');
+          const target = resolveImportPath(path, declaration.path);
+          if (!Object.hasOwn(data.files, target)) throw new Error(`Importierte Datei nicht gefunden: ${target}`);
+          if (stack.includes(target)) throw new Error(`Importzyklus: ${[...stack.slice(stack.indexOf(target)), target].join(' -> ')}`);
+          if (!dependencies.includes(target)) dependencies.push(target);
+          visit(target);
+        } catch (error) {
+          this.diagnostics.push({ path, severity: 1, range: declaration.$cstNode!.range,
+            message: error instanceof Error ? error.message : String(error) });
+        }
+      }
+      stack.pop(); visited.add(path); ordered.push(path);
+    };
+    if (this.entryFile) visit(this.entryFile);
+    let text = '', line = 1;
+    for (const path of ordered) {
+      const source = data.files[path].replace(/\r\n?/g, '\n');
+      const lineCount = source.split('\n').length;
+      this.files.push({ path, source, offset: text.length, startLine: line, lineCount });
+      // Fremde Anweisungen werden per AST-Bereich ausgeblendet, ohne Quellpositionen zu verschieben.
+      let compiled = source;
+      if (path !== this.entryFile) {
+        for (const instruction of [...programs.get(path)!.instructions].reverse()) {
+          if (isModuleDeclaration(instruction) || isImportDeclaration(instruction) || !instruction.$cstNode) continue;
+          const { offset, end } = instruction.$cstNode;
+          const blank = compiled.slice(offset, end).replace(/[^\n]/g, ' ');
+          const first = blank.indexOf('  '), last = blank.lastIndexOf('  ');
+          // Delimiter ersetzen nur Nicht-Zeilenumbrueche; kurze Platzhalter entfernt der AST-Filter.
+          const comment = first >= 0 && last >= first + 2
+            ? blank.slice(0, first) + '/*' + blank.slice(first + 2, last) + '*/' + blank.slice(last + 2)
+            : '0' + blank.slice(1);
+          compiled = compiled.slice(0, offset) + comment + compiled.slice(end);
+        }
+      }
+      text += compiled + (ordered.length > 1 ? '\n\n' : '');
+      line += lineCount + 1;
+    }
+    this.text = text;
+  }
+
+  /** Liefert die explizite transitive Importmenge einschliesslich der eigenen Datei. */
+  visibleFiles(path: string): Set<string> {
+    const paths = new Set<string>();
+    const visit = (current: string): void => {
+      if (paths.has(current)) return;
+      paths.add(current); (this.imports.get(current) ?? []).forEach(visit);
+    };
+    visit(path); return paths;
   }
 
   /** Uebersetzt eine Compiler-/Debuggerzeile in den urspruenglichen Dateipfad. */

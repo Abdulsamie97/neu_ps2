@@ -6,6 +6,7 @@
 
 import { AstUtils, EmptyFileSystem, URI } from 'langium';
 import type { LangiumServices } from 'langium/lsp';
+import type { Diagnostic } from 'vscode-languageserver-types';
 import { createPseudo2Services as createPseudo2ServicesImpl } from './pseudo2-module.js';
 import type { Program } from './generated/ast.js';
 import {
@@ -22,6 +23,7 @@ export * from './diagnostic-message.js';
 export * from './version.js';
 export * from './workspace/pseudo2-workspace.js';
 export * from './workspace/workspace-language.js';
+export * from './workspace/load-workspace-source.js';
 export * from './runtime/variable-inspector.js';
 export { createDebugBreakpointBinder, type DebugBreakpoint, type DebugConditionInput } from './runtime/debug-breakpoint.js';
 export * from './pseudo2-validator.js';
@@ -69,6 +71,11 @@ export async function getSummaryFromCode(code: string): Promise<string> {
 
   const program = document.parseResult.value as Program;
   const diagnostics = document.diagnostics ?? [];
+  return getSummaryFromProgram(program, diagnostics);
+}
+
+/** Fasst einen bereits validierten Programm-AST einschliesslich expliziter Imports zusammen. */
+export function getSummaryFromProgram(program: Program, diagnostics: readonly Diagnostic[] = []): string {
   const errors = diagnostics.filter(diagnostic => diagnostic.severity === 1);
   const warnings = diagnostics.filter(diagnostic => diagnostic.severity === 2);
   const contents = [...AstUtils.streamAllContents(program)];
@@ -79,7 +86,7 @@ export async function getSummaryFromCode(code: string): Promise<string> {
   const globalVariables = (program.instructions ?? []).filter(isVarDecl);
 
   return [
-    `Lines: ${countLines(code)}`,
+    `Lines: ${countLines(program.$cstNode?.text ?? '')}`,
     `Top-level instructions: ${program.instructions?.length ?? 0}`,
     `Global variables: ${formatNames(globalVariables.map(variable => variable.name))}`,
     `Structs: ${formatNames(structs.map(struct => struct.name))}`,

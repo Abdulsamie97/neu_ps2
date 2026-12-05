@@ -32,6 +32,7 @@ import type {
   //Exponentiation
 } from '../generated/ast.js';
 import { canonicalSpecPredicateKind } from '../spec-predicates.js';
+import { relatedPrograms } from '../workspace/program-imports.js';
 
 import {
   isOr,
@@ -432,10 +433,9 @@ export class Pseudo2TypeComputer {
     const c2 = ctx.copy();
     c2.addVar(p);
 
-    const root = AstUtils.getDocument(parentFn).parseResult.value;
     const owningStruct = AstUtils.getContainerOfType(parentFn, isStructDeclaration);
 
-    for (const n of AstUtils.streamAllContents(root)) {
+    for (const n of relatedPrograms(parentFn).flatMap(root => [...AstUtils.streamAllContents(root)])) {
       if (!owningStruct) {
         if (!isFunctionCall(n) || n.f?.ref !== parentFn) {
           continue;

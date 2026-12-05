@@ -1,0 +1,11 @@
+{
+  "format": "pseudo2-workspace",
+  "version": 1,
+  "activeFile": "main.pseudo2",
+  "entryFile": "main.pseudo2",
+  "folders": ["lib"],
+  "files": {
+    "main.pseudo2": "import \"lib/math.pseudo2\"\nvar answer = double(21)\nprint answer\n",
+    "lib/math.pseudo2": "func double(value)\n    return value * 2\n\n// Dieser Demo-Aufruf laeuft nur, wenn diese Datei selbst gestartet wird.\nprint double(5)\n"
+  }
+}

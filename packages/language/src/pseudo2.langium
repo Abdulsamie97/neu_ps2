@@ -41,7 +41,8 @@ CompoundInstruction:
 
 /** Fasst deklarative und direkt ausführbare Einzelanweisungen ohne eigenen Folgeblock zusammen. */
 SimpleStatement:
-    VarDeclaration
+    ImportDeclaration
+  | VarDeclaration
   | Assignment
   | StructDeclaration
   | VerificationStatementRule
@@ -49,6 +50,11 @@ SimpleStatement:
   | ReturnStatement
   | ExprStatement
   | GlobalCommand
+;
+
+/** Bindet eine Pseudo2-Datei explizit ueber einen relativen Pfad ein. */
+ImportDeclaration:
+  'import' path=STRING
 ;
 
 /** Erlaubt einen beliebigen Ausdruck als eigenständige Anweisung, etwa einen wertlosen Methodenaufruf. */

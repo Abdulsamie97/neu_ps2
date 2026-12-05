@@ -18,6 +18,7 @@ import type {
   TypeRef
 } from '../../generated/ast.js';
 import {
+  isImportDeclaration,
   isAddition,
   isAnd,
   isArrayLiteral,
@@ -67,6 +68,7 @@ import {
   isVerificationStatement,
   isWhileLoop
 } from '../../generated/ast.js';
+import { originalInstructions } from '../../workspace/program-imports.js';
 
 /**
  * Konfiguration der formatierten Pseudo2-Ausgabe.
@@ -100,7 +102,7 @@ export function generatePrettyPseudo2(program: Program, options: PrettyPseudo2Op
     indent: options.indent ?? '  '
   };
 
-  const code = (program.instructions ?? [])
+  const code = (originalInstructions(program) ?? [])
     .map(instruction => printInstruction(instruction, 0, ctx))
     .join('\n\n')
     .trimEnd();
@@ -122,6 +124,8 @@ export function generatePrettyPseudo2(program: Program, options: PrettyPseudo2Op
  */
 function printInstruction(instruction: Instruction, level: number, ctx: PrettyContext): string {
   const prefix = indentation(level, ctx);
+
+  if (isImportDeclaration(instruction)) return `${prefix}import ${JSON.stringify(instruction.path)}`;
 
   if (isVarDecl(instruction)) {
     const size = instruction.isArrayVariable && instruction.size ? `[${printExpr(instruction.size)}]` : '';

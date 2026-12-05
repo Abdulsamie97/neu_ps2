@@ -5,23 +5,35 @@
  */
 
 import * as vscode from 'vscode';
+import * as path from 'node:path';
 import { EmptyFileSystem, URI } from 'langium';
 import {
     collectStructFieldNames,
     collectVariableDefinitions,
+    analyzeWorkspace,
     createPseudo2Services,
     generateProgram,
     Pseudo2GeneratorContext,
+    Pseudo2Workspace,
     type ObservedExecutionResult,
-    type Program,
     type VariableDefinition,
     type VariableValue
 } from 'pseudo2-language';
 import { createObservedWorker } from './observed-worker.js';
+import { loadProgram } from './load-program.js';
 
 const services = createPseudo2Services(EmptyFileSystem);
 const RUN_TIMEOUT_MS = 5_000;
 let documentCounter = 0;
+
+/** Nutzt fuer gespeicherte Dateien denselben Importpfad wie der Debugger. */
+async function loadDocument(document: vscode.TextDocument) {
+    if (document.uri.scheme === 'file') return loadProgram(services, document.uri.fsPath,
+        async file => (await vscode.workspace.openTextDocument(vscode.Uri.file(file))).getText());
+    const source = new Pseudo2Workspace(document.getText()).compile();
+    return { ...await analyzeWorkspace(services, source, URI.parse(`memory:/vscode-run-${documentCounter++}.pseudo2`)), root: '' };
+}
+type ProgramLocation = Pick<Awaited<ReturnType<typeof loadDocument>>, 'source' | 'root'>;
 
 /** Fuehrt das generierte Programm nur nach einer expliziten VS-Code-Aktion aus. */
 function runInWorker(
@@ -71,17 +83,21 @@ function runInWorker(
 
 /** Ein Eintrag der Explorer-Ansicht, der zur Deklaration springen kann. */
 class VariableItem extends vscode.TreeItem {
-    constructor(definition: VariableDefinition, observed: VariableValue | undefined, document: vscode.TextDocument) {
+    constructor(definition: VariableDefinition, observed: VariableValue | undefined, document: vscode.TextDocument, program?: ProgramLocation) {
         super(definition.name, vscode.TreeItemCollapsibleState.None);
-        this.description = `${observed?.value ?? 'Noch nicht ausgef\u00fchrt'}  (${definition.scope}, Z. ${definition.line})`;
+        const location = program?.source.location(definition.line);
+        const line = location?.line ?? definition.line;
+        const target = location && program?.root ? vscode.Uri.file(path.join(program.root, location.path)) : document.uri;
+        const changed = observed && program?.source.label(observed.changedLine);
+        this.description = `${observed?.value ?? 'Noch nicht ausgef\u00fchrt'}  (${definition.scope}, Z. ${line})`;
         this.tooltip = `${definition.name}: ${observed?.value ?? 'Noch nicht ausgef\u00fchrt'}\n`
-            + `${definition.scope}, definiert Zeile ${definition.line}`
-            + (observed && observed.changedLine !== definition.line ? `, zuletzt gesetzt Zeile ${observed.changedLine}` : '')
+            + `${definition.scope}, definiert ${location ? `${location.path}:${line}` : `Zeile ${line}`}`
+            + (observed && observed.changedLine !== definition.line ? `, zuletzt gesetzt ${changed ?? `Zeile ${observed.changedLine}`}` : '')
             + (observed && !definition.global ? ' (letzter Wert)' : '');
         this.command = {
             command: 'pseudo2.revealVariable',
             title: 'Zur Deklaration springen',
-            arguments: [document.uri, definition.line]
+            arguments: [target, line]
         };
     }
 }
@@ -92,6 +108,7 @@ class VariableProvider implements vscode.TreeDataProvider<vscode.TreeItem> {
     readonly onDidChangeTreeData = this.changed.event;
     private document: vscode.TextDocument | undefined;
     private definitions: VariableDefinition[] = [];
+    private program: ProgramLocation | undefined;
     private readonly values = new Map<string, VariableValue>();
     private message = 'Pseudo2-Datei \u00f6ffnen';
     private revision = 0;
@@ -105,7 +122,7 @@ class VariableProvider implements vscode.TreeDataProvider<vscode.TreeItem> {
         if (element?.id === 'global' || element?.id === 'local') {
             const global = element.id === 'global';
             return this.definitions.filter(definition => definition.global === global)
-                .map(definition => new VariableItem(definition, this.values.get(definition.id), this.document!));
+                .map(definition => new VariableItem(definition, this.values.get(definition.id), this.document!, this.program));
         }
         if (element || this.definitions.length === 0) return [new vscode.TreeItem(this.message)];
         return ([true, false] as const).filter(global => this.definitions.some(definition => definition.global === global))
@@ -121,20 +138,23 @@ class VariableProvider implements vscode.TreeDataProvider<vscode.TreeItem> {
         this.document = document?.languageId === 'pseudo2' ? document : undefined;
         this.values.clear();
         this.definitions = [];
+        this.program = undefined;
         this.message = this.document ? 'Deklarationen werden gelesen ...' : 'Pseudo2-Datei \u00f6ffnen';
         const revision = ++this.revision;
         if (this.analysisTimer) clearTimeout(this.analysisTimer);
         if (this.refreshTimer) clearTimeout(this.refreshTimer);
         this.changed.fire(undefined);
         if (!this.document) return;
-        this.analysisTimer = setTimeout(() => {
+        this.analysisTimer = setTimeout(async () => {
             if (revision !== this.revision || !this.document) return;
             try {
-                const uri = URI.parse(`memory:/vscode-variables-${documentCounter++}.pseudo2`);
-                const parsed = services.shared.workspace.LangiumDocumentFactory.fromString(this.document.getText(), uri);
-                this.definitions = collectVariableDefinitions(parsed.parseResult.value as Program);
+                const analysis = await loadDocument(this.document);
+                if (revision !== this.revision) return;
+                this.program = analysis;
+                this.definitions = collectVariableDefinitions(analysis.document.parseResult.value);
                 this.message = this.definitions.length ? '' : 'Keine Variablen';
             } catch {
+                if (revision !== this.revision) return;
                 this.message = 'Variablen k\u00f6nnen erst nach g\u00fcltiger Syntax angezeigt werden';
             }
             this.changed.fire(undefined);
@@ -142,9 +162,10 @@ class VariableProvider implements vscode.TreeDataProvider<vscode.TreeItem> {
     }
 
     /** Setzt die Werte eines gestarteten Laufs; lokale Werte sind zuletzt beobachtet. */
-    setExecution(document: vscode.TextDocument, definitions: VariableDefinition[]): number {
+    setExecution(document: vscode.TextDocument, definitions: VariableDefinition[], program: ProgramLocation): number {
         this.document = document;
         this.definitions = definitions;
+        this.program = program;
         this.values.clear();
         if (this.analysisTimer) clearTimeout(this.analysisTimer);
         if (this.refreshTimer) clearTimeout(this.refreshTimer);
@@ -203,25 +224,23 @@ export function registerVariableInspector(context: vscode.ExtensionContext): voi
             return;
         }
         const source = document.getText();
-        const uri = URI.parse(`memory:/vscode-run-${documentCounter++}.pseudo2`);
-        const langiumDocument = services.shared.workspace.LangiumDocumentFactory.fromString(source, uri);
         try {
-            await services.shared.workspace.DocumentBuilder.build([langiumDocument], { validation: true });
-            const errors = (langiumDocument.diagnostics ?? []).filter(diagnostic => diagnostic.severity === 1);
+            const analysis = await loadDocument(document);
+            const errors = analysis.diagnostics.filter(diagnostic => diagnostic.severity === 1);
             if (errors.length) {
                 output.clear();
                 for (const error of errors) {
-                    output.appendLine(`Zeile ${error.range.start.line + 1}: ${error.message}`);
+                    output.appendLine(`${error.path}:${error.range.start.line + 1}: ${error.message}`);
                 }
                 output.show(true);
                 return;
             }
-            const program = langiumDocument.parseResult.value as Program;
+            const program = analysis.document.parseResult.value;
             const generatorContext = Pseudo2GeneratorContext.fromProgram(program, true);
             const definitions = collectVariableDefinitions(program, generatorContext);
             const fieldNames = collectStructFieldNames(program, generatorContext);
             const javascript = generateProgram(program, generatorContext);
-            const revision = provider.setExecution(document, definitions);
+            const revision = provider.setExecution(document, definitions, analysis);
             output.clear();
             output.appendLine('Programm wird ausgef\u00fchrt ...');
             const result = await runInWorker(javascript, fieldNames, variable => provider.updateValue(variable, revision));
@@ -235,9 +254,6 @@ export function registerVariableInspector(context: vscode.ExtensionContext): voi
             output.clear();
             output.appendLine(error instanceof Error ? `${error.name}: ${error.message}` : String(error));
             output.show(true);
-        } finally {
-            services.shared.workspace.IndexManager.remove(uri);
-            services.shared.workspace.LangiumDocuments.deleteDocument(uri);
         }
     }));
 }

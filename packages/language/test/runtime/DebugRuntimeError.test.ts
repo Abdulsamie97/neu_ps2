@@ -72,7 +72,7 @@ test('preserves the failing function, its callers, output and Watches', async ()
   expect(result.streamed).toEqual(['vorher\n']);
 
   const failed = result.pauses.at(-1)!;
-  expect(failed.runtimeError).toContain('out of bounds');
+  expect(failed.runtimeError).toContain('außerhalb des Arrays');
   expect(failed.frames.map(frame => [frame.name, frame.line])).toEqual([['Programm', 12], ['outer', 8], ['inner', 4]]);
   expect(failed.frames[1].variables.find(value => value.name === 'caller')?.value).toBe('30');
   expect(failed.frames[2].variables.find(value => value.name === 'bad')?.value).toBe('3');
@@ -89,7 +89,9 @@ test('preserves the failing function, its callers, output and Watches', async ()
 test.each([
   { source: 'throw "kaputt"\n', line: 1, message: 'kaputt', frame: 'Programm' },
   { source: 'var inc = 0\nfor i=1 to 3 by inc\n    print i\n', line: 2, message: 'step-size', frame: 'Programm' },
-  { source: 'var A = [1]\nvar i = 1\ndo\n    i += 1\nwhile A[i] == 1\n', line: 5, message: 'out of bounds', frame: 'Programm' },
+  { source: 'var A = [1]\nvar i = 1\ndo\n    i += 1\nwhile A[i] == 1\n', line: 5, message: 'außerhalb des Arrays', frame: 'Programm' },
+  { source: 'var A = [1, 2]\nprint A[3 / 2]\n', line: 2, message: 'Ganzzahl', frame: 'Programm' },
+  { source: 'var A = [1, 2]\nA[0 / 0] = 3\n', line: 2, message: 'Ganzzahl', frame: 'Programm' },
   { source: 'struct Node\n    num key\n    Node next\n    read()\n        return this.next.key\nvar head = new Node\nhead.next = null\nprint head.read()\n',
     line: 5, message: 'NullPointerException', frame: 'Node.read' }
 ])('maps $message to Pseudo2 line $line', async ({ source, line, message, frame }) => {
@@ -103,6 +105,6 @@ test.each([
 test.each([false, true])('reports a terminal error without opt-in (debug mode: %s)', async debugMode => {
   const result = await run(nestedSource, debugMode, false);
   expect(result.pauses.map(step => step.reason)).toEqual(debugMode ? ['entry'] : []);
-  expect(result.completed?.error).toContain('out of bounds');
+  expect(result.completed?.error).toContain('außerhalb des Arrays');
   expect(result.completed?.output).toEqual(['vorher\n']);
 });

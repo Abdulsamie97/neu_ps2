@@ -27,6 +27,9 @@ function __ps2_arrayLiteral(values) {
 }
 
 function __ps2_arrayIndex(index) {
+  if (!Number.isSafeInteger(index)) {
+    throw new Error("Der Arrayindex muss eine endliche, sicher darstellbare Ganzzahl sein.");
+  }
   return index - 1;
 }
 

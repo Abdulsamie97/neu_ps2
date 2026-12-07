@@ -22,6 +22,10 @@ getrennten Beweisständen. Die vollständige Portierung ist noch in Arbeit.
 
 ## Pseudo2-Sprachversion
 
+Version 0.7.3 prüft Arrayindizes auch zur Laufzeit auf sichere Ganzzahlen.
+Bruchzahlen, NaN und unendliche Werte führen beim Lesen und Schreiben zu einer
+Fehlermeldung. Bereichsfehler nennen den einsbasierten Index und die Arraylänge.
+
 Version 0.7.2 korrigiert die Namensauflösung in verschachtelten Blöcken:
 Eine zuvor deklarierte lokale Variable verdeckt dort weiterhin eine gleichnamige
 globale Variable. Eine spätere lokale Deklaration wirkt nicht rückwärts.

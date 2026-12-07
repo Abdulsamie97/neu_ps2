@@ -32,7 +32,7 @@ export const OBSERVABLE_ARRAY_RUNTIME = String.raw`var ObservableArray = functio
 ObservableArray.prototype.get = function (index) {
   if (index !== undefined && index !== null) {
     if (index > this.ref.length - 1 || index < 0) {
-      throw new Error(this.name + " - Getter: Array access out of bounds\nindex = " + (index + 1) + "\narray size = " + this.ref.length);
+      throw new Error("Arrayindex " + (index + 1) + " liegt au\u00dferhalb des Arrays (L\u00e4nge " + this.ref.length + ").");
     }
     return this.ref[index];
   }
@@ -50,7 +50,7 @@ ObservableArray.prototype.set = function (val, index) {
     }
   } else {
     if (index > this.ref.length - 1 || index < 0) {
-      throw new Error(this.name + " - Setter: Array access out of bounds\nindex = " + index + "\narray size = " + this.ref.length);
+      throw new Error("Arrayindex " + (index + 1) + " liegt au\u00dferhalb des Arrays (L\u00e4nge " + this.ref.length + ").");
     }
     this.ref[index] = val;
   }

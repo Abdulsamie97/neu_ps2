@@ -1,0 +1,11 @@
+// Die Schleife erhöht i auch dann noch, wenn i bereits 3 ist.
+// Deshalb bleibt die angegebene Invariante nicht erhalten.
+// Quelle: fail1.c.
+func count()
+    var i = 0
+    //@ invariant i <= 3
+    while i < 5
+        i++
+    return i
+
+print count()

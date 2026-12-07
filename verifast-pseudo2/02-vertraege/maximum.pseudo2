@@ -1,0 +1,13 @@
+// Die Nachbedingung beschreibt den Rückgabewert für beide Fälle.
+// Quelle: max_func aus examples/vstte2010/problem1.c.
+//@ requires true
+//@ ensures result >= a &*& result >= b &*& (result == a || result == b)
+func maximum(a, b)
+    if a < b
+        return b
+    else
+        return a
+
+print maximum(3, 7)
+print maximum(7, 3)
+print maximum(5, 5)

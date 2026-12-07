@@ -1,0 +1,18 @@
+// Jedes Arrayelement erhält ein eigenes Objekt.
+// Quelle: examples/array_of_struct.c; feste Daten ersetzen die Konsoleneingabe.
+struct Student
+    string name
+    num age
+
+var students[2] = null as Student
+var first = new Student
+first.name = "Ada"
+first.age = 20
+var second = new Student
+second.name = "Linus"
+second.age = 22
+students[1] = first
+students[2] = second
+for i = 1 to 2
+    print students[i].name
+    print students[i].age

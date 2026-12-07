@@ -1,0 +1,41 @@
+// Jeder Knoten wird aus der Eingabeliste gelöst und sortiert eingefügt.
+// Quelle: examples/insertion_sort.c; Zahlen ersetzen den C-Vergleichsfunktionszeiger.
+struct Node
+    num value
+    Node next
+
+func prepend(head, value)
+    var node = new Node
+    node.value = value
+    node.next = head
+    return node
+
+func insertSorted(head, node)
+    if head == null || node.value <= head.value
+        node.next = head
+        return node
+    var previous = head
+    while previous.next != null && previous.next.value < node.value
+        previous = previous.next
+    node.next = previous.next
+    previous.next = node
+    return head
+
+func insertionSort(head)
+    var sorted = null as Node
+    var current = head
+    while current != null
+        var next = current.next
+        sorted = insertSorted(sorted, current)
+        current = next
+    return sorted
+
+var head = null as Node
+head = prepend(head, 3)
+head = prepend(head, 1)
+head = prepend(head, 2)
+head = prepend(head, 1)
+head = insertionSort(head)
+while head != null
+    print head.value
+    head = head.next

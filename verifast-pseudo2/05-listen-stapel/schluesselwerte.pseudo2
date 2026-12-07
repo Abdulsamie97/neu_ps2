@@ -1,0 +1,39 @@
+// Die erste passende Bindung bestimmt den Wert eines Schlüssels.
+// Schlüssel und Werte sind hier Zahlen statt allgemeiner C-Zeiger.
+// Quelle: examples/equalsmap.c.
+struct Entry
+    num key
+    num value
+    Entry next
+
+func bind(entries, key, value)
+    var entry = new Entry
+    entry.key = key
+    entry.value = value
+    entry.next = entries
+    return entry
+
+func lookup(entries, key)
+    while entries != null && entries.key != key
+        entries = entries.next
+    if entries == null
+        throw "Der Schlüssel ist nicht vorhanden."
+    return entries.value
+
+func containsKey(entries, key)
+    if entries == null
+        return false
+    else
+        if entries.key == key
+            return true
+        else
+            return containsKey(entries.next, key)
+
+var entries = null as Entry
+entries = bind(entries, 1, 10)
+entries = bind(entries, 2, 20)
+entries = bind(entries, 1, 30)
+print lookup(entries, 1)
+print lookup(entries, 2)
+print containsKey(entries, 1)
+print containsKey(entries, 3)

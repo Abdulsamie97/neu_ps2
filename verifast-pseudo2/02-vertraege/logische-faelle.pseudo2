@@ -1,0 +1,51 @@
+// Die Zahlen 0, 1, 2 und 3 stehen für die Fälle A, B, C und D.
+// Die Fallunterscheidungen des Beweismodells werden ausführbare Funktionen.
+// Quelle: examples/default_clause_test.c.
+//@ requires true
+//@ ensures result == (value == 0)
+func isA(value)
+    if value == 0
+        return true
+    else
+        return false
+
+//@ requires true
+//@ ensures result == (first == 0 ? second == 0 : false)
+func bothA(first, second)
+    if first == 0
+        return isA(second)
+    else
+        return false
+
+//@ requires true
+//@ ensures result == (first == 0 || second == 0)
+func eitherA(first, second)
+    if first == 0
+        return true
+    else
+        return isA(second)
+
+//@ requires true
+//@ ensures result == (first == 0 ? (second == 0 ? third == 0 : false) : false)
+func allA(first, second, third)
+    if first == 0
+        return bothA(second, third)
+    else
+        return false
+
+//@ requires true
+//@ ensures result == (first == 0 || second == 0 || third == 0)
+func anyA(first, second, third)
+    if first == 0
+        return true
+    else
+        return eitherA(second, third)
+
+print isA(0)
+print isA(1)
+print bothA(0, 3)
+print eitherA(3, 0)
+print allA(0, 0, 0)
+print allA(0, 1, 0)
+print anyA(1, 2, 0)
+print anyA(1, 2, 3)

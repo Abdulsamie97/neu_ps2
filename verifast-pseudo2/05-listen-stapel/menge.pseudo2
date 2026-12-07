@@ -1,0 +1,32 @@
+// Eine Menge enthält jeden Wert höchstens einmal.
+// Die Suche vergleicht Zahlen direkt, ohne einen C-Funktionszeiger.
+// Quelle: examples/set.c und contains.c.
+struct Node
+    num value
+    Node next
+
+func contains(head, value)
+    var found = false
+    while head != null && !found
+        found = head.value == value
+        head = head.next
+    return found
+
+func add(head, value)
+    if contains(head, value)
+        return head
+    else
+        var node = new Node
+        node.value = value
+        node.next = head
+        return node
+
+var set = null as Node
+set = add(set, 10)
+set = add(set, 20)
+set = add(set, 10)
+print contains(set, 10)
+print contains(set, 30)
+while set != null
+    print set.value
+    set = set.next

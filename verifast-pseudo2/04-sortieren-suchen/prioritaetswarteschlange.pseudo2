@@ -1,0 +1,59 @@
+// Im Min-Heap ist jeder Elternwert höchstens so groß wie seine Kinder.
+// Einfügen steigt im Baum auf, Entfernen ordnet die Wurzel nach unten ein.
+// Quelle: examples/priorityqueue-forall_nth.c und vacid-0/Problem3.c.
+struct Heap
+    num[] values
+    num size
+    num capacity
+
+func parent(index)
+    return (index - index % 2) / 2
+
+func createHeap(capacity)
+    if capacity < 1
+        throw "Die Kapazität muss positiv sein."
+    var heap = new Heap
+    var values[capacity] = 0
+    heap.values = values
+    heap.size = 0
+    heap.capacity = capacity
+    return heap
+
+func push(heap, value)
+    if heap.size == heap.capacity
+        throw "Die Warteschlange ist voll."
+    heap.size += 1
+    var index = heap.size
+    while index > 1 && heap.values[parent(index)] > value
+        heap.values[index] = heap.values[parent(index)]
+        index = parent(index)
+    heap.values[index] = value
+
+func pop(heap)
+    if heap.size == 0
+        throw "Die Warteschlange ist leer."
+    var removed = heap.values[1]
+    var last = heap.values[heap.size]
+    heap.size -= 1
+    var index = 1
+    var searching = true
+    while searching && 2 * index <= heap.size
+        var child = 2 * index
+        if child < heap.size && heap.values[child + 1] < heap.values[child]
+            child++
+        if last <= heap.values[child]
+            searching = false
+        else
+            heap.values[index] = heap.values[child]
+            index = child
+    if heap.size > 0
+        heap.values[index] = last
+    return removed
+
+var heap = createHeap(8)
+push(heap, 5)
+push(heap, 1)
+push(heap, 3)
+push(heap, 1)
+while heap.size > 0
+    print pop(heap)

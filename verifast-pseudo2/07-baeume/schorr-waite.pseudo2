@@ -1,0 +1,54 @@
+// Während des Durchlaufs ersetzen umgedrehte Zeiger einen zusätzlichen Stapel.
+// Beim Zurückgehen werden die ursprünglichen Verbindungen wiederhergestellt.
+// Alle Knoten müssen zu Beginn unmarkiert sein.
+// Quelle: examples/schorr_waite.c.
+struct Node
+    bool marked
+    bool rightStarted
+    Node left
+    Node right
+
+func createNode(left, right)
+    var node = new Node
+    node.marked = false
+    node.rightStarted = false
+    node.left = left
+    node.right = right
+    return node
+
+func mark(root)
+    var current = root
+    var parent = null as Node
+    while parent != null || (current != null && !current.marked)
+        if current == null || current.marked
+            if parent.rightStarted
+                // Beide Kinder sind bearbeitet; der Rückweg wird wiederhergestellt.
+                var saved = current
+                current = parent
+                parent = parent.right
+                current.right = saved
+            else
+                // Nach dem linken Teilbaum wird jetzt der rechte besucht.
+                var saved = current
+                current = parent.right
+                parent.right = parent.left
+                parent.left = saved
+                parent.rightStarted = true
+        else
+            // Die linke Verbindung speichert vorübergehend den Rückweg.
+            var saved = parent
+            parent = current
+            current = current.left
+            parent.left = saved
+            parent.marked = true
+            parent.rightStarted = false
+
+var left = createNode(null as Node, null as Node)
+var right = createNode(null as Node, null as Node)
+var root = createNode(left, right)
+mark(root)
+print root.marked && left.marked && right.marked
+print root.left == left && root.right == right
+print left.left == null && left.right == null
+print right.left == null && right.right == null
+mark(null as Node)

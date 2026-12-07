@@ -1,0 +1,37 @@
+// Jeder Listenwert wird um eins erhöht. Der Zugriff zählt hier ab Position 1.
+// Die C-Abbildungsfunktion wird auf die konkrete Operation plusOne spezialisiert.
+// Quelle: examples/functions/functions.c.
+struct Node
+    num value
+    Node next
+
+func prepend(head, value)
+    var node = new Node
+    node.value = value
+    node.next = head
+    return node
+
+//@ requires value < INT_MAX
+//@ ensures result == value + 1
+func plusOne(value)
+    return value + 1
+
+func mapIncrement(head)
+    if head != null
+        head.value = plusOne(head.value)
+        mapIncrement(head.next)
+
+func valueAt(head, index)
+    if index < 1 || head == null
+        throw "Die Position liegt außerhalb der Liste."
+    if index == 1
+        return head.value
+    else
+        return valueAt(head.next, index - 1)
+
+var head = null as Node
+head = prepend(head, 5)
+head = prepend(head, 10)
+mapIncrement(head)
+print valueAt(head, 1)
+print valueAt(head, 2)

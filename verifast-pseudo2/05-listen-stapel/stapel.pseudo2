@@ -1,0 +1,65 @@
+// Der zuletzt abgelegte Wert wird zuerst entnommen.
+// Die Knoten bleiben verkettet; beim Entnehmen wird nur der Kopf versetzt.
+// Quelle: tutorial_solutions/stack.c, dispose.c, sum.c und popn.c.
+struct Node
+    num value
+    Node next
+
+struct Stack
+    Node head
+
+func createStack()
+    var stack = new Stack
+    stack.head = null
+    return stack
+
+func push(stack, value)
+    var node = new Node
+    node.value = value
+    node.next = stack.head
+    stack.head = node
+
+func isEmpty(stack)
+    return stack.head == null
+
+func pop(stack)
+    if isEmpty(stack)
+        throw "Der Stapel ist leer."
+    var node = stack.head
+    stack.head = node.next
+    return node.value
+
+func sumNodes(node)
+    if node == null
+        return 0
+    else
+        return node.value + sumNodes(node.next)
+
+func countNodes(node)
+    var count = 0
+    while node != null
+        count++
+        node = node.next
+    return count
+
+func popMany(stack, count)
+    if count < 0 || count > countNodes(stack.head)
+        throw "Es sind nicht genügend Werte im Stapel."
+    for i=1 to count
+        pop(stack)
+
+func clear(stack)
+    stack.head = null
+
+var stack = createStack()
+push(stack, 10)
+push(stack, 20)
+push(stack, 30)
+print sumNodes(stack.head)
+print countNodes(stack.head)
+print pop(stack)
+popMany(stack, 2)
+print isEmpty(stack)
+push(stack, 40)
+clear(stack)
+print isEmpty(stack)

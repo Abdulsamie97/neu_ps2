@@ -1,0 +1,13 @@
+// Der kleinste C-int ist ausgeschlossen, weil sein Betrag nicht in int passt.
+// Quelle: die abs-Funktion in examples/goto.c, ohne goto.
+//@ requires value > INT_MIN
+//@ ensures result >= 0 &*& result == (value < 0 ? -value : value)
+func absolute(value)
+    if value < 0
+        return -value
+    else
+        return value
+
+print absolute(-7)
+print absolute(0)
+print absolute(12)

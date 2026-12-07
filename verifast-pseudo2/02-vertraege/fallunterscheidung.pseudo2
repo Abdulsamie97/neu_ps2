@@ -1,0 +1,15 @@
+// Eine if-Anweisung ersetzt die switch-Anweisung des C-Programms.
+// Die Nachbedingung beschreibt den Rückgabewert für alle Eingaben.
+// Quelle: Funktion m aus examples/switch.c.
+//@ requires true
+//@ ensures result == ((value == 1 || value == 2) ? 2 : 3)
+func classify(value)
+    if value == 1 || value == 2
+        return 2
+    else
+        return 3
+
+print classify(0)
+print classify(1)
+print classify(2)
+print classify(3)

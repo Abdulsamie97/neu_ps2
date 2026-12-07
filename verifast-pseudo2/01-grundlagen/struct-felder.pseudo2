@@ -1,0 +1,18 @@
+// Die drei Felder eines Objekts können unabhängig geändert werden.
+// Quelle: examples/struct_fields.c und close_struct_zero.c.
+struct Record
+    num count
+    bool ready
+    string label
+
+var record = new Record
+record.count = 4
+record.ready = true
+record.label = "Eintrag"
+//@ assert record.count == 4
+//@ assert record.ready == true
+var label = record.label
+//@ assert label == "Eintrag"
+print record.count
+print record.ready
+print record.label

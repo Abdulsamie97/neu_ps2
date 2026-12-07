@@ -1,0 +1,18 @@
+// Wie im C-Original trennt nur das Leerzeichen die Wörter.
+// Ein Nullzeichen beendet die Eingabe; Zeilenumbrüche gelten nicht als Trenner.
+// Die Zeichen sind als Zahlen angegeben, 32 ist das Leerzeichen.
+// Quelle: examples/wc.c, Funktion wc.
+func wordCount(characters[1..n], index, inWord)
+    if index > n || characters[index] == 0
+        return inWord ? 1 : 0
+    else
+        if characters[index] == 32
+            var remaining = wordCount(characters, index + 1, false)
+            return (inWord ? 1 : 0) + remaining
+        else
+            return wordCount(characters, index + 1, true)
+
+var text = [32, 65, 66, 32, 32, 67, 32, 0]
+print wordCount(text, 1, false)
+var empty = [0]
+print wordCount(empty, 1, false)

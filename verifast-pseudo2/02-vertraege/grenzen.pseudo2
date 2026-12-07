@@ -1,0 +1,12 @@
+// Im C-Verifikationsmodell liegt jeder num-Parameter im Bereich eines int.
+// JavaScript selbst verwendet einen anderen Zahlenbereich.
+// Quelle: examples/limits.c.
+//@ requires true
+//@ ensures true
+func checkLimits(value)
+    //@ assert INT_MIN <= value
+    //@ assert value <= INT_MAX
+    print value
+
+checkLimits(-1)
+checkLimits(2147483647)

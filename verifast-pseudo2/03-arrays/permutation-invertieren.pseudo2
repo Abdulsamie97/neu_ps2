@@ -1,0 +1,18 @@
+// An jeder Wertposition wird die ursprüngliche Position eingetragen.
+// Die Eingabe muss die Zahlen von 1 bis n jeweils genau einmal enthalten.
+// Quelle: examples/inverse.c und vstte2010/problem2.c; Indizes sind hier einsbasiert.
+func invert(values[1..n])
+    var inverse[n] = 0
+    for i = 1 to n
+        var target = values[i]
+        if target < 1 || target > n || target % 1 != 0
+            throw "Die Eingabe ist keine Permutation."
+        if inverse[target] != 0
+            throw "Ein Wert kommt mehrfach vor."
+        inverse[target] = i
+    return inverse
+
+var values = [3, 1, 4, 2]
+var inverse = invert(values)
+for i = 1 to 4
+    print inverse[i]

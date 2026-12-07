@@ -1,0 +1,24 @@
+// throw beendet den Programmlauf, statt zum Aufrufer zurückzukehren.
+// Die Nachbedingung false beschreibt genau diesen fehlenden normalen Rückweg.
+// Quelle: examples/noreturn.c; throw ersetzt die dort externe Funktion.
+//@ requires true
+//@ ensures false
+func failNow()
+    throw "Abbruch"
+
+//@ requires true
+//@ ensures false
+func staticProxy()
+    failNow()
+
+//@ requires true
+//@ ensures false
+func inlineProxy()
+    failNow()
+
+//@ requires true
+//@ ensures false
+func staticInlineProxy()
+    failNow()
+
+print "bereit"

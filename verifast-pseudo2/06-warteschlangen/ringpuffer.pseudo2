@@ -1,0 +1,50 @@
+// Der Ringpuffer verwendet freie Plätze nach einem Umlauf erneut.
+// first ist ein Index ab 1, count ist die Zahl der gespeicherten Werte.
+// Quelle: examples/vstte2012/problem3/problem3.c und problem3_alt.c.
+struct RingBuffer
+    num[] values
+    num capacity
+    num first
+    num count
+
+func createBuffer(capacity)
+    if capacity < 1
+        throw "Die Kapazität muss positiv sein."
+    var buffer = new RingBuffer
+    var values[capacity] = 0
+    buffer.values = values
+    buffer.capacity = capacity
+    buffer.first = 1
+    buffer.count = 0
+    return buffer
+
+func enqueue(buffer, value)
+    if buffer.count == buffer.capacity
+        throw "Der Ringpuffer ist voll."
+    // Die Restbildung führt einen Index hinter dem Array wieder an den Anfang.
+    var index = (buffer.first - 1 + buffer.count) % buffer.capacity + 1
+    buffer.values[index] = value
+    buffer.count += 1
+
+func dequeue(buffer)
+    if buffer.count == 0
+        throw "Der Ringpuffer ist leer."
+    var removed = buffer.values[buffer.first]
+    buffer.first = buffer.first % buffer.capacity + 1
+    buffer.count -= 1
+    return removed
+
+var buffer = createBuffer(3)
+enqueue(buffer, 10)
+enqueue(buffer, 20)
+enqueue(buffer, 30)
+print dequeue(buffer)
+print dequeue(buffer)
+enqueue(buffer, 40)
+enqueue(buffer, 50)
+while buffer.count > 0
+    print dequeue(buffer)
+for i=1 to 7
+    enqueue(buffer, i)
+    print dequeue(buffer)
+print buffer.count

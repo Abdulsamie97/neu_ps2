@@ -1,0 +1,21 @@
+// Die beiden Funktionen rufen sich abwechselnd mit einer kleineren Zahl auf.
+// Quelle: examples/mutually_recursive_fns_simple.c.
+//@ requires n >= 0
+//@ ensures result == (n % 2 == 0)
+func isEven(n)
+    if n == 0
+        return true
+    else
+        return isOdd(n - 1)
+
+//@ requires n >= 0
+//@ ensures result == (n % 2 != 0)
+func isOdd(n)
+    if n == 0
+        return false
+    else
+        return isEven(n - 1)
+
+print isEven(0)
+print isEven(7)
+print isOdd(7)

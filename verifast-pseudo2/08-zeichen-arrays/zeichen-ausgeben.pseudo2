@@ -1,0 +1,11 @@
+// Ein Array mit einzelnen Zeichen ersetzt die Eingabe über getchar.
+// end="" verhindert einen Zeilenumbruch nach jedem Zeichen.
+// Quelle: tutorial_solutions/characters.c und characters_loop.c.
+func putCharacters(characters[1..n])
+    for i=1 to n
+        print characters[i] end=""
+    print ""
+
+var characters = ["H", "a", "l", "l", "o"]
+putCharacters(characters)
+putCharacters(characters)

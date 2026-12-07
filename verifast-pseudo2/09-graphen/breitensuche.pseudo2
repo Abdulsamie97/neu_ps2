@@ -1,0 +1,29 @@
+// Die Warteschlange besucht die Knoten nach ihrem Abstand vom Start.
+// Eine Knotenmarkierung verhindert erneutes Einreihen bei Zyklen.
+// Eine Adjazenzmatrix ersetzt die verketteten Nachbarmengen des C-Programms.
+// Quelle: examples/vstte2012/problem5/problem5.c, Funktion bfs.
+func distance(graph[1..n], start, target)
+    if start < 1 || start > n || target < 1 || target > n
+        throw "Der Knoten liegt außerhalb des Graphen."
+    var distances[n] = -1
+    var queue[n] = 0
+    var first = 1
+    var last = 1
+    queue[1] = start
+    distances[start] = 0
+    while first <= last
+        var vertex = queue[first]
+        first++
+        if vertex == target
+            return distances[vertex]
+        for neighbor=1 to n
+            if graph[vertex][neighbor] && distances[neighbor] == -1
+                distances[neighbor] = distances[vertex] + 1
+                last++
+                queue[last] = neighbor
+    return -1
+
+var graph = [[false, true, true, false, false], [false, false, false, true, false], [true, false, false, true, false], [false, false, false, false, false], [false, false, false, false, false]]
+print distance(graph, 1, 4)
+print distance(graph, 1, 5)
+print distance(graph, 3, 3)

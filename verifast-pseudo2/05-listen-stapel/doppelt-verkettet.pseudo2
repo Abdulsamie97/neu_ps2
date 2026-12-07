@@ -1,0 +1,48 @@
+// Jeder Knoten kennt seinen Vorgänger und seinen Nachfolger.
+// Beim Entfernen werden beide benachbarten Verbindungen angepasst.
+// Quelle: examples/doubly_linked_list.c.
+struct Node
+    num value
+    Node previous
+    Node next
+
+struct List
+    Node first
+    Node last
+
+func createList()
+    return new List
+
+func append(list, value)
+    var node = new Node
+    node.value = value
+    node.previous = list.last
+    if list.last == null
+        list.first = node
+    else
+        list.last.next = node
+    list.last = node
+    return node
+
+func removeNode(list, node)
+    if node.previous == null
+        list.first = node.next
+    else
+        node.previous.next = node.next
+    if node.next == null
+        list.last = node.previous
+    else
+        node.next.previous = node.previous
+    node.previous = null
+    node.next = null
+
+var list = createList()
+var first = append(list, 10)
+var middle = append(list, 20)
+var last = append(list, 30)
+removeNode(list, middle)
+print list.first.next.value
+print list.last.previous.value
+removeNode(list, first)
+removeNode(list, last)
+print list.first == null && list.last == null

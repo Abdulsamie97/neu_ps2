@@ -1,0 +1,19 @@
+// Zwei Teilfolgen werden verglichen, bis sie sich unterscheiden oder das Array endet.
+// Quelle: examples/fm2012/problem1.c und dessen alternative Fassungen.
+//@ requires n < INT_MAX &*& 1 <= first &*& first <= n &*& 1 <= second &*& second <= n
+//@ ensures 0 <= result &*& result <= n - first + 1 &*& result <= n - second + 1
+func commonPrefix(values[1..n], first, second)
+    if first < 1 || first > n || second < 1 || second > n
+        throw "Die Startposition liegt außerhalb des Arrays."
+    var count = 0
+    //@ invariant 0 <= count &*& count <= n - first + 1 &*& count <= n - second + 1
+    while count <= n - first && count <= n - second
+        if values[first + count] != values[second + count]
+            return count
+        count++
+    return count
+
+var values = [1, 2, 1, 2, 3]
+print commonPrefix(values, 1, 3)
+print commonPrefix(values, 2, 2)
+print commonPrefix(values, 3, 5)

@@ -1,0 +1,14 @@
+// Die Invariante hält den Zähler zwischen null und dem Zielwert.
+// Quelle: Schleifen aus examples/decreases.c und termination/simple_termination1.c.
+//@ requires n >= 0
+//@ ensures result == n
+func countTo(n)
+    var i = 0
+    //@ invariant 0 <= i &*& i <= n
+    //@ decreases n - i
+    while i < n
+        i++
+    return i
+
+print countTo(0)
+print countTo(5)

@@ -280,7 +280,7 @@ export class Pseudo2ScopeProvider extends DefaultScopeProvider {
     if (loopAnnotation && isForLoop(loopAnnotation.$container) && loopAnnotation.$container.iterator) {
       const loop = loopAnnotation.$container;
       const iterator = loop.iterator!;
-      return this.dedupByName([iterator, ...this.scopeForVarRefFrom(loop.$container)]);
+      return this.dedupByName([iterator, ...this.scopeForVarRefFrom(loop.$container, loop)]);
     }
 
     const currentInstr = this.getEnclosingInstruction(node);
@@ -311,13 +311,13 @@ export class Pseudo2ScopeProvider extends DefaultScopeProvider {
       }
 
       if (isWhileLoop(container) || isDoWhileLoop(container)) {
-        return this.dedupByName(this.scopeForVarRefFrom(container.$container));
+        return this.dedupByName(this.scopeForVarRefFrom(container.$container, container));
       }
 
       if (isForLoop(container)) {
         const iter = container.iterator ? [container.iterator] : [];
     //    console.log('[VAR SCOPE] for iterator =', iter.map(v => v.name));
-        return this.dedupByName([...iter, ...this.scopeForVarRefFrom(container.$container)]);
+        return this.dedupByName([...iter, ...this.scopeForVarRefFrom(container.$container, container)]);
       }
 
       if (isFunctionDeclaration(container)) {
@@ -349,7 +349,7 @@ export class Pseudo2ScopeProvider extends DefaultScopeProvider {
 
     const forLoop = AstUtils.getContainerOfType(node, isForLoop);
     if (forLoop?.iterator) {
-      return this.dedupByName([forLoop.iterator, ...this.scopeForVarRefFrom(forLoop.$container)]);
+      return this.dedupByName([forLoop.iterator, ...this.scopeForVarRefFrom(forLoop.$container, forLoop)]);
     }
 
     const enclosingFn = AstUtils.getContainerOfType(node, isFunctionDeclaration);
@@ -414,7 +414,7 @@ export class Pseudo2ScopeProvider extends DefaultScopeProvider {
   private scopeForVarRefFrom(container: AstNode | undefined, origin = container): Named[] {
     if (!container) return [];
 
-    const directLocals = this.collectVisibleLocalsFromContainer(container);
+    const directLocals = this.collectVisibleLocalsFromContainer(container, origin);
 
     const enclosingFn = isFunctionDeclaration(container)
       ? container
@@ -429,13 +429,15 @@ export class Pseudo2ScopeProvider extends DefaultScopeProvider {
     const parent = container.$container;
     const outer = parent ? this.scopeForVarRefFrom(parent, origin) : [];
 
+    const functionScope = isFunctionDeclaration(container);
     return this.dedupByName([
       ...directLocals,
       ...loopIter,
+      ...(functionScope ? [...structAtts, ...params] : []),
+      ...outer,
       ...structAtts,
       ...params,
-      ...globals,
-      ...outer
+      ...globals
     ]);
   }
 
@@ -446,10 +448,18 @@ export class Pseudo2ScopeProvider extends DefaultScopeProvider {
    * anderen If-Zweig werden nicht aufgenommen.
    *
    * @param container Zu untersuchender AST-Container.
+   * @param origin Ursprünglicher Knoten als Grenze für vorherige Deklarationen.
    * @returns Vor der aktuellen Position deklarierte lokale Variablen.
    */
-  private collectVisibleLocalsFromContainer(container: AstNode): VarDecl[] {
-    const currentInstr = this.getEnclosingInstruction(container);
+  private collectVisibleLocalsFromContainer(container: AstNode, origin: AstNode | undefined): VarDecl[] {
+    // Beim Aufstieg ist die umschlossene Anweisung die Sichtbarkeitsgrenze.
+    let child = origin;
+    while (child && child !== container && child.$container !== container) {
+      child = child.$container;
+    }
+    const currentInstr = child && child !== container
+      ? this.getEnclosingInstruction(child)
+      : this.getEnclosingInstruction(container);
     if (!currentInstr) {
       return [];
     }
@@ -499,7 +509,7 @@ export class Pseudo2ScopeProvider extends DefaultScopeProvider {
     const locals = this.extractVarDeclsBeforeCurrent(list, currentInstr);
     debugScope('[handleIfStatement] extracted locals =', locals.map(v => v.name));
   
-    return [...locals, ...this.scopeForVarRefFrom(ifStmt.$container)];
+    return [...locals, ...this.scopeForVarRefFrom(ifStmt.$container, ifStmt)];
     
   }
 

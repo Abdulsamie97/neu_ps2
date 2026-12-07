@@ -1,0 +1,45 @@
+// Beim Umkehren zeigen die vorhandenen Knoten auf ihren bisherigen Vorgänger.
+// Beim Anhängen wird keine Kopie der zweiten Liste angelegt.
+// Quelle: tutorial_solutions/reverse.c und push_all.c.
+struct Node
+    num value
+    Node next
+
+func prepend(head, value)
+    var node = new Node
+    node.value = value
+    node.next = head
+    return node
+
+func reverse(head)
+    var reversed = null as Node
+    while head != null
+        var following = head.next
+        head.next = reversed
+        reversed = head
+        head = following
+    return reversed
+
+func append(first, second)
+    if first == null
+        return second
+    else
+        var last = first
+        while last.next != null
+            last = last.next
+        last.next = second
+        return first
+
+func printList(head)
+    while head != null
+        print head.value
+        head = head.next
+
+var first = null as Node
+first = prepend(first, 10)
+first = prepend(first, 20)
+first = prepend(first, 30)
+var second = prepend(null as Node, 40)
+first = append(reverse(first), second)
+printList(first)
+print append(null as Node, null as Node) == null

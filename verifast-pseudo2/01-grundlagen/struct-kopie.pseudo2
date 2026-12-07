@@ -1,0 +1,20 @@
+// Die Felder werden einzeln kopiert, damit zwei verschiedene Objekte entstehen.
+// Eine einfache Zuweisung würde in Pseudo2 nur die Referenz kopieren.
+// Quelle: examples/struct_assignment.c.
+struct Point
+    num x
+    num y
+
+func copyPoint(source)
+    var target = new Point
+    target.x = source.x
+    target.y = source.y
+    return target
+
+var original = new Point
+original.x = 3
+original.y = 7
+var copy = copyPoint(original)
+copy.x = 99
+print original.x
+print copy.x

@@ -1,0 +1,10 @@
+// Die Grenzen in der Vorbedingung schließen einen C-Ganzzahlüberlauf aus.
+// Quelle: tutorial_solutions/overflow.c.
+//@ requires INT_MIN <= a + b &*& a + b <= INT_MAX
+//@ ensures result == a + b
+func add(a, b)
+    return a + b
+
+var sum = add(12, 30)
+//@ assert sum == 42
+print sum

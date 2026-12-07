@@ -1,0 +1,36 @@
+// Zwei Listen werden bis zum Ende der kürzeren Liste paarweise addiert.
+// Die Ergebnisse liegen in neuen Knoten; die Eingabelisten bleiben erhalten.
+// Quelle: examples/switch_expr_test.c; der Fixpunkt sum wird ausführbar gemacht.
+struct Node
+    num value
+    Node next
+
+func prepend(head, value)
+    var node = new Node
+    node.value = value
+    node.next = head
+    return node
+
+func addLists(first, second)
+    if first == null || second == null
+        return null as Node
+    else
+        var tail = addLists(first.next, second.next)
+        var node = new Node
+        node.value = first.value + second.value
+        node.next = tail
+        return node
+
+var first = null as Node
+first = prepend(first, 3)
+first = prepend(first, 2)
+first = prepend(first, 1)
+var second = null as Node
+second = prepend(second, 30)
+second = prepend(second, 20)
+second = prepend(second, 10)
+var combined = addLists(first, second)
+while combined != null
+    print combined.value
+    combined = combined.next
+print addLists(null as Node, first) == null

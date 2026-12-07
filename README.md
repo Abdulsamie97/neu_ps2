@@ -5,7 +5,26 @@ Scoping, Validator, JavaScript-Generator, C-Generator, Graphviz-Generatoren,
 CLI und Weboberflaeche. Der C-Generator erzeugt VeriFast-faehigen C-Code und
 unterstuetzt einfache Pseudo2-Annotationen fuer VeriFast.
 
+## VeriFast-Beispielsammlung
+
+Die lokal vorhandenen Beispiele aus `verifast-26.01` sind im
+[thematischen VeriFast-Katalog](docs/verifast-beispiele/README.md) dokumentiert.
+Er trennt Tutorialaufgaben, Loesungen, Fallstudien und Regressionstests und
+verlinkt auch die benoetigten Spezifikationen und Verifikationsskripte.
+Eine zusaetzliche [thematische Lernsammlung](docs/verifast-beispiele/LERNKOPIEN.md)
+enthaelt echte Dateikopien mit deutschen Lernkommentaren und Zeilenerklaerungen.
+Sie wird mit `node scripts/prepare-verifast-learning-examples.mjs` erzeugt;
+die unveraenderten Originale bleiben unter `verifast-26.01`.
+
+Ausführbare, thematisch geordnete [Pseudo2-Portierungen](verifast-pseudo2/README.md)
+haben einen eigenen Katalog mit Quellen, erwarteten Ausgaben und ausdrücklich
+getrennten Beweisständen. Die vollständige Portierung ist noch in Arbeit.
+
 ## Pseudo2-Sprachversion
+
+Version 0.7.2 korrigiert die Namensauflösung in verschachtelten Blöcken:
+Eine zuvor deklarierte lokale Variable verdeckt dort weiterhin eine gleichnamige
+globale Variable. Eine spätere lokale Deklaration wirkt nicht rückwärts.
 
 Ab Version 0.6.0 unterstuetzt Pseudo2 den ternaeren Operator
 `Bedingung ? WertBeiTrue : WertBeiFalse`, zum Beispiel

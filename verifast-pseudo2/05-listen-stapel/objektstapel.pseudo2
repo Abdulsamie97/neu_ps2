@@ -1,0 +1,60 @@
+// Im Stapel liegen Referenzen auf Punkte, keine Kopien ihrer Koordinaten.
+// Beim Umkehren ändern sich nur die Verbindungen zwischen den Stapelknoten.
+// Quelle: tutorial_solutions/generics.c; Point ersetzt den allgemeinen C-Zeigertyp.
+struct Point
+    num x
+    num y
+
+struct Node
+    Point value
+    Node next
+
+struct Stack
+    Node head
+
+func createPoint(x, y)
+    var point = new Point
+    point.x = x
+    point.y = y
+    return point
+
+func createStack()
+    return new Stack
+
+func push(stack, point)
+    var node = new Node
+    node.value = point
+    node.next = stack.head
+    stack.head = node
+
+func reverseStack(stack)
+    var remaining = stack.head
+    var reversed = null as Node
+    while remaining != null
+        var following = remaining.next
+        remaining.next = reversed
+        reversed = remaining
+        remaining = following
+    stack.head = reversed
+
+func pop(stack)
+    if stack.head == null
+        throw "Der Stapel ist leer."
+    var node = stack.head
+    stack.head = node.next
+    return node.value
+
+var stack = createStack()
+var first = createPoint(10, 0)
+var second = createPoint(0, 10)
+push(stack, first)
+push(stack, second)
+reverseStack(stack)
+var point = pop(stack)
+print point == first
+print point.x
+print point.y
+point = pop(stack)
+print point == second
+print point.x
+print point.y

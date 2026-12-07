@@ -1,0 +1,51 @@
+// Merge Sort sortiert Teilbereiche und führt sie anschließend zusammen.
+// Die Suche liefert die erste Fundstelle oder n + 1, wenn der Wert fehlt.
+// Quelle: examples/mergesort_and_binarysearch.c; Indizes sind hier einsbasiert.
+func half(value)
+    return (value - value % 2) / 2
+
+func merge(values[1..n], temporary[1..m], first, middle, last)
+    var left = first
+    var right = middle + 1
+    // Bei gleichen Werten wird zuerst das linke Element übernommen.
+    for target = first to last
+        if left <= middle && (right > last || values[left] <= values[right])
+            temporary[target] = values[left]
+            left++
+        else
+            temporary[target] = values[right]
+            right++
+    for i = first to last
+        values[i] = temporary[i]
+
+func sortRange(values[1..n], temporary[1..m], first, last)
+    if first < last
+        var middle = first + half(last - first)
+        sortRange(values, temporary, first, middle)
+        sortRange(values, temporary, middle + 1, last)
+        merge(values, temporary, first, middle, last)
+
+func mergeSort(values[1..n])
+    var temporary[n] = 0
+    sortRange(values, temporary, 1, n)
+
+func binarySearch(values[1..n], key)
+    var left = 1
+    var right = n + 1
+    // right liegt direkt hinter dem noch betrachteten Suchbereich.
+    while left < right
+        var middle = left + half(right - left)
+        if values[middle] < key
+            left = middle + 1
+        else
+            right = middle
+    if left <= n && values[left] == key
+        return left
+    return n + 1
+
+var values = [4, 2, 4, 1, 3]
+mergeSort(values)
+for i = 1 to 5
+    print values[i]
+print binarySearch(values, 4)
+print binarySearch(values, 9)

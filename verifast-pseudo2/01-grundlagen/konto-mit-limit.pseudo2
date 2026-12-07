@@ -1,0 +1,31 @@
+// Eine Abhebung darf den Kontostand nicht unter das vereinbarte Limit senken.
+// Quelle: tutorial_solutions/limit.c und pred.c.
+struct Account
+    num limit
+    num balance
+
+func createAccount(limit)
+    if limit > 0
+        throw "Das Limit darf nicht positiv sein."
+    var account = new Account
+    account.limit = limit
+    account.balance = 0
+    return account
+
+func deposit(account, amount)
+    account.balance += amount
+
+func withdraw(account, amount)
+    if amount < 0
+        throw "Der Betrag darf nicht negativ sein."
+    var available = account.balance - account.limit
+    var paid = amount < available ? amount : available
+    account.balance -= paid
+    return paid
+
+var account = createAccount(-100)
+deposit(account, 200)
+print withdraw(account, 50)
+print account.balance
+print withdraw(account, 300)
+print account.balance

@@ -1,0 +1,29 @@
+// Zwei Referenzen auf denselben Counter sehen dieselben Änderungen.
+// Quelle: examples/counter.c und counter_with_pred.c.
+struct Counter
+    num value
+
+//@ requires true
+//@ ensures result.value == value
+func createCounter(value)
+    var counter = new Counter
+    counter.value = value
+    return counter
+
+//@ requires counter.value < INT_MAX
+//@ ensures true
+func increment(counter)
+    counter.value += 1
+
+func swap(first, second)
+    var saved = first.value
+    first.value = second.value
+    second.value = saved
+
+var first = createCounter(0)
+var second = createCounter(5)
+var alias = first
+increment(first)
+swap(first, second)
+print alias.value
+print second.value

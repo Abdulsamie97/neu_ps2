@@ -1,0 +1,27 @@
+// Ein Konto speichert seinen aktuellen Kontostand.
+// Die Speicherverwaltung übernimmt die Pseudo2-Laufzeit.
+// Quelle: tutorial_solutions/account.c und deposit.c.
+struct Account
+    num balance
+
+//@ requires true
+//@ ensures result.balance == 0
+func createAccount()
+    var account = new Account
+    account.balance = 0
+    return account
+
+//@ requires true
+//@ ensures account.balance == amount
+func setBalance(account, amount)
+    account.balance = amount
+
+//@ requires INT_MIN <= account.balance + amount &*& account.balance + amount <= INT_MAX
+//@ ensures true
+func deposit(account, amount)
+    account.balance += amount
+
+var account = createAccount()
+setBalance(account, 5)
+deposit(account, 20)
+print account.balance

@@ -1,0 +1,66 @@
+// Der linkeste Knoten enthält den kleinsten Wert eines geordneten Suchbaums.
+// Nach seinem Entfernen rückt sein rechter Teilbaum an seine Stelle.
+// Quelle: examples/fm2012/problem3.c und problem3-alternative.c.
+struct Tree
+    num value
+    Tree left
+    Tree right
+
+struct Minimum
+    num value
+    Tree root
+
+func createNode(value, left, right)
+    var node = new Tree
+    node.value = value
+    node.left = left
+    node.right = right
+    return node
+
+func deleteMinimumIterative(root)
+    if root == null
+        throw "Der Baum ist leer."
+    var answer = new Minimum
+    if root.left == null
+        answer.value = root.value
+        answer.root = root.right
+    else
+        var parent = root
+        var smallest = root.left
+        while smallest.left != null
+            parent = smallest
+            smallest = smallest.left
+        answer.value = smallest.value
+        parent.left = smallest.right
+        answer.root = root
+    return answer
+
+func deleteMinimumRecursive(root)
+    if root == null
+        throw "Der Baum ist leer."
+    if root.left == null
+        var answer = new Minimum
+        answer.value = root.value
+        answer.root = root.right
+        return answer
+    else
+        var answer = deleteMinimumRecursive(root.left)
+        root.left = answer.root
+        answer.root = root
+        return answer
+
+var one = createNode(1, null as Tree, null as Tree)
+var three = createNode(3, null as Tree, null as Tree)
+var two = createNode(2, one, three)
+var seven = createNode(7, null as Tree, null as Tree)
+var root = createNode(5, two, seven)
+var answer = deleteMinimumIterative(root)
+print answer.value
+answer = deleteMinimumRecursive(answer.root)
+print answer.value
+answer = deleteMinimumIterative(answer.root)
+print answer.value
+print answer.root.value
+answer = deleteMinimumRecursive(answer.root)
+print answer.value
+print answer.root.value

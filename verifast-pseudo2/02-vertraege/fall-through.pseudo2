@@ -1,0 +1,20 @@
+// Bei Eingabe 1 wird auch der zweite C-Fall ausgeführt, weil das break fehlt.
+// Zwei aufeinanderfolgende if-Anweisungen bilden dieses Verhalten nach.
+// Quelle: examples/switch.c, Funktion n.
+//@ requires true
+//@ ensures result == ((value == 1 || value == 2) ? 2 : 0)
+func fallThrough(value)
+    var j = 0
+    var t = 0
+    if value == 1
+        j = 1
+    if value == 1 || value == 2
+        j = 2
+        t = 2
+    //@ assert j == t
+    return j
+
+print fallThrough(-1)
+print fallThrough(1)
+print fallThrough(2)
+print fallThrough(3)

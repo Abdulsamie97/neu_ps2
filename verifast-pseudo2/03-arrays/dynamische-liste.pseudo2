@@ -1,0 +1,49 @@
+// Reicht der Platz nicht aus, wird ein größeres Array angelegt und kopiert.
+// Die Werte sind hier Zahlen statt der void-Zeiger des C-Programms.
+// Quelle: examples/arraylist.c.
+struct ArrayList
+    num[] values
+    num size
+    num capacity
+
+func createList()
+    var list = new ArrayList
+    var values[1] = 0
+    list.values = values
+    list.size = 0
+    list.capacity = 1
+    return list
+
+func add(list, value)
+    if list.size == list.capacity
+        var capacity = 2 * list.capacity + 1
+        var larger[capacity] = 0
+        // Erst nach dem Kopieren wird das bisherige Array ersetzt.
+        for i=1 to list.size
+            larger[i] = list.values[i]
+        list.values = larger
+        list.capacity = capacity
+    list.size += 1
+    list.values[list.size] = value
+
+func get(list, index)
+    if index < 1 || index > list.size
+        throw "Der Index liegt außerhalb der Liste."
+    return list.values[index]
+
+func removeAt(list, index)
+    if index < 1 || index > list.size
+        throw "Der Index liegt außerhalb der Liste."
+    for i=index to list.size - 1
+        list.values[i] = list.values[i + 1]
+    list.size -= 1
+
+var list = createList()
+for i=1 to 8
+    add(list, 10 * i)
+removeAt(list, 1)
+removeAt(list, 3)
+removeAt(list, list.size)
+for i=1 to list.size
+    print get(list, i)
+print list.size

@@ -1,0 +1,48 @@
+// Zeichen werden als Zahlen gespeichert. 0 markiert das Ende einer C-Zeichenfolge.
+// Das Kopieren setzt getrennte Quell- und Zielarrays voraus.
+// Quelle: tutorial_solutions/memcpy.c, memcmp.c und strlen.c.
+//@ requires 0 <= count &*& count < INT_MAX &*& count <= d &*& count <= s
+//@ ensures true
+func copy(destination[1..d], source[1..s], count)
+    if count < 0 || count > d || count > s
+        throw "Der Kopierbereich liegt außerhalb des Arrays."
+    //@ invariant 1 <= i &*& i <= count + 1
+    for i=1 to count
+        destination[i] = source[i]
+
+//@ requires 0 <= count &*& count < INT_MAX &*& count <= a &*& count <= b
+//@ ensures -1 <= result &*& result <= 1
+func compare(first[1..a], second[1..b], count)
+    if count < 0 || count > a || count > b
+        throw "Der Vergleichsbereich liegt außerhalb des Arrays."
+    var i = 1
+    //@ invariant 1 <= i &*& i <= count + 1
+    while i <= count && first[i] == second[i]
+        i++
+    if i > count
+        return 0
+    else
+        if first[i] < second[i]
+            return -1
+        else
+            return 1
+
+//@ requires n < INT_MAX
+//@ ensures 0 <= result &*& result < n
+func stringLength(characters[1..n])
+    var i = 1
+    //@ invariant 1 <= i &*& i <= n + 1
+    while i <= n && characters[i] != 0
+        i++
+    if i > n
+        throw "Das abschließende Nullzeichen fehlt."
+    return i - 1
+
+var source = [65, 66, 67, 0]
+var destination[4] = 0
+copy(destination, source, 4)
+print stringLength(destination)
+print compare(source, destination, 4)
+destination[2] = 68
+print compare(source, destination, 4)
+print compare(destination, source, 4)

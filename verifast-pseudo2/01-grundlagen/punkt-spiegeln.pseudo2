@@ -1,0 +1,17 @@
+// Beim Spiegeln an der Diagonalen werden die Koordinaten vertauscht.
+// Quelle: examples/swap.c.
+struct Point
+    num x
+    num y
+
+func mirror(point)
+    var saved = point.x
+    point.x = point.y
+    point.y = saved
+
+var point = new Point
+point.x = 3
+point.y = 7
+mirror(point)
+print point.x
+print point.y

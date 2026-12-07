@@ -1,0 +1,511 @@
+{
+  "formatVersion": 1,
+  "examples": [
+    {
+      "file": "01-grundlagen/counter.pseudo2",
+      "title": "Zähler und gemeinsame Referenzen",
+      "sources": ["examples/counter.c", "examples/counter_with_pred.c", "examples/counter_with_pred_auto.c"],
+      "adaptation": "Zähler anlegen, erhöhen und Werte vertauschen. Eine zweite Referenz zeigt Änderungen am selben Objekt.",
+      "proof": "open",
+      "reason": "Die Funktionen haben native Verträge. Der gesamte C-Direkt-Nachweis scheitert noch an der Freigabe zurückgegebener Objekte in main.",
+      "output": "5\n1\n"
+    },
+    {
+      "file": "01-grundlagen/konto-mit-limit.pseudo2",
+      "title": "Konto mit Überziehungslimit",
+      "sources": ["tutorial_solutions/limit.c", "tutorial_solutions/pred.c"],
+      "adaptation": "Einzahlen und begrenzt abheben. Ein zu großer Abhebungswunsch wird auf den verfügbaren Betrag gekürzt.",
+      "proof": "open",
+      "reason": "Der Besitzbeweis mit dem C-Prädikat account fehlt. Für die ganzzahlige Verifikation fehlen außerdem Grenzen für Rechenoperationen.",
+      "output": "50\n150\n250\n-100\n"
+    },
+    {
+      "file": "01-grundlagen/konto.pseudo2",
+      "title": "Kontostand setzen und erhöhen",
+      "sources": ["tutorial_solutions/account.c", "tutorial_solutions/deposit.c"],
+      "adaptation": "Ein Konto wird angelegt, sein Stand gesetzt und um einen Betrag erhöht. Pseudo2 besitzt keine ausdrückliche free-Anweisung.",
+      "proof": "open",
+      "reason": "Die Bereichsvoraussetzung für die Einzahlung ist enthalten. Im erzeugten main bleibt der C-Direkt-Freigabenachweis offen.",
+      "output": "25\n"
+    },
+    {
+      "file": "01-grundlagen/punkt-spiegeln.pseudo2",
+      "title": "Koordinaten vertauschen",
+      "sources": ["examples/swap.c"],
+      "adaptation": "Die beiden Koordinaten eines Punktes werden über eine Zwischenvariable vertauscht.",
+      "proof": "verified-safety",
+      "reason": "VeriFast bestätigt die erzeugten Speicherzugriffe und Rechenschritte. Ein allgemeiner alter/neuer Koordinatenvertrag wird nicht behauptet.",
+      "output": "7\n3\n"
+    },
+    {
+      "file": "01-grundlagen/struct-felder.pseudo2",
+      "title": "Unabhängige Struct-Felder",
+      "sources": ["examples/struct_fields.c", "examples/close_struct_zero.c"],
+      "adaptation": "Ein vereinfachtes Struct zeigt Feldzugriffe und prüft gesetzte Werte. C-spezifische Ganzzahlbreiten und Adressoperatoren sind nicht übernommen.",
+      "proof": "verified-contract",
+      "reason": "Die Assertions über Zahl, Wahrheitswert und Text werden einschließlich der erzeugten Speicherzugriffe verifiziert. Dies ersetzt nicht den vollständigen C-Typtest.",
+      "output": "4\ntrue\nEintrag\n"
+    },
+    {
+      "file": "01-grundlagen/struct-kopie.pseudo2",
+      "title": "Werte eines Structs kopieren",
+      "sources": ["examples/struct_assignment.c"],
+      "adaptation": "Feldweises Kopieren ersetzt die C-Wertzuweisung. Eine normale Pseudo2-Zuweisung würde nur die Referenz kopieren.",
+      "proof": "open",
+      "reason": "Der Unterschied zwischen Kopie und Referenz wird ausgeführt. Der native Freigabenachweis für das zurückgegebene Objekt bleibt offen.",
+      "output": "3\n99\n"
+    },
+    {
+      "file": "01-grundlagen/zelle.pseudo2",
+      "title": "Veränderliche Zelle",
+      "sources": ["examples/cell.c"],
+      "adaptation": "Lesen, Setzen, Erhöhen und Vertauschen von Zellenwerten.",
+      "proof": "open",
+      "reason": "Der Algorithmus läuft; der allgemeine native Vertrag benötigt noch Überlaufgrenzen und den Freigabenachweis.",
+      "output": "12\n5\n"
+    },
+    {
+      "file": "02-vertraege/addition.pseudo2",
+      "title": "Addition mit Überlaufgrenzen",
+      "sources": ["tutorial_solutions/overflow.c"],
+      "adaptation": "Die Vorbedingung schließt Über- und Unterlauf aus; die Nachbedingung beschreibt die Summe.",
+      "proof": "verified-contract",
+      "reason": "Vorbedingung, Nachbedingung und Assertion werden mit eingeschalteter Overflow-Prüfung verifiziert.",
+      "output": "42\n"
+    },
+    {
+      "file": "02-vertraege/betrag.pseudo2",
+      "title": "Absoluter Betrag",
+      "sources": ["examples/goto.c"],
+      "adaptation": "Der Betragsteil des C-Beispiels wird ohne goto als Fallunterscheidung geschrieben. INT_MIN ist als Eingabe ausgeschlossen.",
+      "proof": "verified-contract",
+      "reason": "Verifiziert sind der nichtnegative Rückgabewert und sein genauer Zusammenhang mit der Eingabe. Andere goto-Beispiele derselben Datei sind nicht portiert.",
+      "output": "7\n0\n12\n"
+    },
+    {
+      "file": "02-vertraege/fallunterscheidung.pseudo2",
+      "title": "Fallunterscheidung ohne switch",
+      "sources": ["examples/switch.c"],
+      "adaptation": "Die Funktion m wird durch if/else ausgedrückt. Die zusätzliche Fall-through-Funktion n gehört nicht zu dieser Portierung.",
+      "proof": "verified-contract",
+      "reason": "Die Nachbedingung legt den Rückgabewert für alle Eingaben fest und wird vollständig verifiziert.",
+      "output": "3\n2\n2\n3\n"
+    },
+    {
+      "file": "02-vertraege/falsche-invariante.pseudo2",
+      "title": "Nicht erhaltene Schleifeninvariante",
+      "sources": ["fail1.c"],
+      "adaptation": "Die Schleife erreicht Werte, die ihre angegebene Invariante verletzen.",
+      "proof": "negative",
+      "reason": "VeriFast muss die Invariante zurückweisen; ein erfolgreicher Programmlauf ist kein Beweis.",
+      "output": "5\n"
+    },
+    {
+      "file": "02-vertraege/falsche-nachbedingung.pseudo2",
+      "title": "Falsche Nachbedingung",
+      "sources": ["fail.c"],
+      "adaptation": "Der Rückgabewert widerspricht absichtlich der Nachbedingung.",
+      "proof": "negative",
+      "reason": "Die erwartete Zurückweisung prüft, dass eine falsche Nachbedingung nicht akzeptiert wird.",
+      "output": "1\n"
+    },
+    {
+      "file": "02-vertraege/gerade-ungerade.pseudo2",
+      "title": "Gerade und ungerade Zahlen",
+      "sources": ["examples/mutually_recursive_fns_simple.c"],
+      "adaptation": "Die Paritätsberechnung wird mit zwei gegenseitig rekursiven Funktionen ausgedrückt. Die C-Fassung zieht stattdessen jeweils zwei ab.",
+      "proof": "verified-contract",
+      "prover": "Z3v4.5",
+      "reason": "Die genauen Paritätsnachbedingungen werden mit Z3 verifiziert. Der Restoperator ersetzt das C-Modell mit eigenen Fixpunkten; dessen Beweistext ist nicht unverändert übernommen.",
+      "output": "true\nfalse\ntrue\n"
+    },
+    {
+      "file": "02-vertraege/grenzen.pseudo2",
+      "title": "Grenzen des C-Zahlentyps",
+      "sources": ["examples/limits.c"],
+      "adaptation": "Die Assertions beschreiben den Wertebereich nativer int-Parameter, nicht den gesamten JavaScript-Zahlenbereich.",
+      "proof": "verified-contract",
+      "reason": "Die beiden Assertions gelten für alle nativen int-Eingaben. Das Prüfskript legt das 64-Bit-Zielsystem ausdrücklich fest.",
+      "output": "-1\n2147483647\n"
+    },
+    {
+      "file": "02-vertraege/maximum.pseudo2",
+      "title": "Maximum zweier Zahlen",
+      "sources": ["examples/vstte2010/problem1.c"],
+      "adaptation": "Die Maximumsfunktion des C-Beweismodells wird zu einer ausführbaren Funktion. Der vollständige Summe-Maximum-Beweis ist damit nicht ersetzt.",
+      "proof": "verified-contract",
+      "reason": "Verifiziert sind die beiden oberen Schranken und dass das Ergebnis eine der Eingaben ist.",
+      "output": "7\n7\n5\n"
+    },
+    {
+      "file": "02-vertraege/schleifenzaehler.pseudo2",
+      "title": "Zählschleife mit Invariante",
+      "sources": ["examples/decreases.c", "examples/termination/simple_termination1.c"],
+      "adaptation": "Eine Zählschleife erhält eine Bereichsinvariante und die fallende Größe n-i. Andere Lemmas und verschachtelte Aufrufe der Originale fehlen.",
+      "proof": "verified-contract",
+      "reason": "Verifiziert werden Invariante und Rückgabewert result == n. Daraus wird kein allgemeiner Terminierungsbeweis der C-Beispiele abgeleitet.",
+      "output": "0\n5\n"
+    },
+    {
+      "file": "02-vertraege/abbruch.pseudo2",
+      "title": "Nicht zurückkehrende Funktionen",
+      "sources": ["examples/noreturn.c"],
+      "adaptation": "throw ersetzt die externe nicht zurückkehrende C-Funktion. Die drei Proxyvarianten werden zu normalen Pseudo2-Funktionen; C-Speicherklassen und inline sind nicht nachgebildet.",
+      "proof": "verified-contract",
+      "reason": "Die Nachbedingung false wird für jede Abbruchfunktion verifiziert. Der normale Beispielstart ruft sie nicht auf; eigene Tests prüfen den tatsächlichen Abbruch.",
+      "output": "bereit\n"
+    },
+    {
+      "file": "02-vertraege/ackermann.pseudo2",
+      "title": "Ackermann-Rekursion",
+      "sources": ["examples/termination/ackermann.c"],
+      "adaptation": "Die mathematischen Rekursionsfälle werden direkt ausgeführt. Der öffentliche Einstieg erlaubt nur m von 0 bis 3 und n von 0 bis 6. Die internen Schritte sind keine unabhängige sichere Schnittstelle für große Eingaben.",
+      "proof": "open",
+      "reason": "Die Nachbedingung über das Wachstum ist angegeben. Die C-Beweise mit natürlichen Zahlen, Aufruferlaubnissen und lexikographischer Terminierung fehlen; außerdem ist die obere Ergebnisgrenze für rekursive Aufrufe noch nicht bewiesen.",
+      "output": "5\n5\n9\n61\n"
+    },
+    {
+      "file": "02-vertraege/fall-through.pseudo2",
+      "title": "Fall-through eines C-switch",
+      "sources": ["examples/switch.c"],
+      "adaptation": "Die Funktion n wird durch aufeinanderfolgende if-Anweisungen ersetzt. Bei Eingabe 1 wird auch der zweite Fall ausgeführt.",
+      "proof": "verified-contract",
+      "reason": "Der genaue Rückgabewert sowie die Gleichheit der beiden lokalen Zustandswerte werden für alle Eingaben verifiziert.",
+      "output": "0\n2\n2\n0\n"
+    },
+    {
+      "file": "02-vertraege/inkrement-betrag.pseudo2",
+      "title": "Inkrement und Betrag zusammensetzen",
+      "sources": ["examples/tutorial/solutions/basics_solution.c", "examples/tutorial/basics.c"],
+      "adaptation": "Beide Rechenfunktionen und das ursprüngliche Beispielergebnis 9 sind übernommen. Zusätzliche Vorbedingungen schließen native Ganzzahlüberläufe aus.",
+      "proof": "verified-contract",
+      "reason": "Beide exakten Nachbedingungen und die Assertion über das zusammengesetzte Ergebnis werden verifiziert.",
+      "output": "9\n"
+    },
+    {
+      "file": "02-vertraege/logische-faelle.pseudo2",
+      "title": "Logische Fallunterscheidungen",
+      "sources": ["examples/default_clause_test.c"],
+      "adaptation": "Die fünf C-Fixpunkte isA, bothA, eitherA, allA und anyA werden ausführbare Funktionen. Zahlen vertreten die vier Konstruktoren A bis D; es wird kein neuer Enum-Typ eingeführt.",
+      "proof": "verified-contract",
+      "reason": "Alle fünf Funktionen haben genaue boolesche Nachbedingungen, die VeriFast akzeptiert. Dies ist ein ausführbares Modell des Ghost-Codes, keine Erweiterung der Pseudo2-Beweissprache.",
+      "output": "true\nfalse\nfalse\ntrue\ntrue\nfalse\ntrue\nfalse\n"
+    },
+    {
+      "file": "02-vertraege/wochentage.pseudo2",
+      "title": "Wochentage im Kreis",
+      "sources": ["examples/enums.c"],
+      "adaptation": "next_day verwendet Zahlen von 0 bis 6 statt eines C-Enum-Typs. Die zusätzlichen C-Tests für Enum-Konstanten und ungültige Enum-Zuweisungen sind nicht portiert.",
+      "proof": "verified-contract",
+      "prover": "Z3v4.5",
+      "reason": "Ergebnisbereich und genauer nächster Wochentag werden mit Z3 verifiziert; die Schleifeninvariante hält den erlaubten Eingabebereich ein.",
+      "output": "1\n6\n0\n0\n"
+    },
+    {
+      "file": "03-arrays/array-fuellen.pseudo2",
+      "title": "Ein Array mit Nullen füllen",
+      "sources": ["examples/forall.c"],
+      "adaptation": "Die Funktion set_to_zero wird mit Indizes ab 1 ausgeführt.",
+      "proof": "verified-safety",
+      "reason": "Bereichsinvariante und Arrayzugriffe sind verifiziert. Die quantifizierte C-Aussage über alle Nullwerte ist nicht als vollständiger Inhaltsbeweis übernommen.",
+      "output": "0\n0\n0\n"
+    },
+    {
+      "file": "03-arrays/array-summe-maximum.pseudo2",
+      "title": "Summe und Maximum eines Arrays",
+      "sources": ["examples/vstte2010/problem1.c"],
+      "adaptation": "Ein Struct liefert Summe und Maximum nichtnegativer Werte gemeinsam zurück.",
+      "proof": "open",
+      "reason": "Der vollständige C-Beweis braucht Summen-/Maximumsfunktionen über Listen und passende arithmetische Invarianten.",
+      "output": "17\n8\ntrue\n"
+    },
+    {
+      "file": "03-arrays/array-von-structs.pseudo2",
+      "title": "Array mit Student-Objekten",
+      "sources": ["examples/array_of_struct.c", "tutorial_solutions/students.c"],
+      "adaptation": "Typisierte Nullwerte und einzelne Struct-Objekte ersetzen den zusammenhängenden C-Struct-Speicher. Feste Daten ersetzen die Eingabe.",
+      "proof": "open",
+      "reason": "Für den Durchlauf fehlt dem nativen Modell ein Besitznachweis für die Objekte innerhalb des Arrays.",
+      "output": "Ada\n20\nLinus\n22\n"
+    },
+    {
+      "file": "03-arrays/dynamische-liste.pseudo2",
+      "title": "Wachsende Arrayliste",
+      "sources": ["examples/arraylist.c"],
+      "adaptation": "Kapazität vergrößern, Werte kopieren und Einträge verschieben. Indizes beginnen bei 1; gespeichert werden Zahlen.",
+      "proof": "open",
+      "reason": "Der allgemeine Nachweis benötigt Kapazitätsgrenzen und ein Listenmodell für die Arrayinhalte.",
+      "output": "20\n30\n50\n60\n70\n5\n"
+    },
+    {
+      "file": "03-arrays/gemeinsames-praefix.pseudo2",
+      "title": "Längstes gemeinsames Präfix zweier Teilfolgen",
+      "sources": ["examples/fm2012/problem1.c", "examples/fm2012/problem1-alternative.c", "examples/fm2012/problem1-alternative2.c", "examples/fm2012/problem1-split.c"],
+      "adaptation": "Zwei Startpositionen im selben Array werden bis zur ersten Abweichung verglichen.",
+      "proof": "open",
+      "reason": "Bereichsverträge und Invariante sind enthalten. Das aktuelle C-Direkt-Modell erhält den unveränderten Arrayinhalt über die Schleife noch nicht im benötigten Vertrag.",
+      "output": "2\n4\n0\n"
+    },
+    {
+      "file": "03-arrays/permutation-invertieren.pseudo2",
+      "title": "Inverse Permutation",
+      "sources": ["examples/inverse.c", "examples/vstte2010/problem2.c"],
+      "adaptation": "Die Werte 1 bis n werden auf ihre Positionen abgebildet. Bereich und doppelte Werte werden vor dem Schreiben geprüft.",
+      "proof": "open",
+      "reason": "Die C-Beweise mit quantifizierten Eigenschaften von Permutationen sind nicht übernommen.",
+      "output": "2\n4\n1\n3\n"
+    },
+    {
+      "file": "04-sortieren-suchen/insertion-sort-liste.pseudo2",
+      "title": "Insertion Sort auf einer Liste",
+      "sources": ["examples/insertion_sort.c"],
+      "adaptation": "Vorhandene Knoten werden in eine sortierte Liste eingefügt. Der C-Vergleichsfunktionszeiger wird durch Zahlenvergleich ersetzt.",
+      "proof": "open",
+      "reason": "Sortiertheit und Knotenbesitz benötigen rekursive Prädikate, die Pseudo2 noch nicht deklarieren kann.",
+      "output": "1\n1\n2\n3\n"
+    },
+    {
+      "file": "04-sortieren-suchen/mergesort-binaersuche.pseudo2",
+      "title": "Merge Sort und binäre Suche",
+      "sources": ["examples/mergesort_and_binarysearch.c"],
+      "adaptation": "Merge Sort verwendet ein Hilfsarray; die Suche liefert die erste passende Position oder n+1 hinter dem Array.",
+      "proof": "unsupported",
+      "reason": "Der ausführbare C-Direkt-Modus unterstützt die Division. Der native Vertragsmodus lehnt das benötigte Rational-/Gleitkommamodell derzeit ab.",
+      "output": "1\n2\n3\n4\n4\n4\n6\n"
+    },
+    {
+      "file": "04-sortieren-suchen/prioritaetswarteschlange.pseudo2",
+      "title": "Min-Heap",
+      "sources": ["examples/priorityqueue-forall_nth.c", "examples/vacid-0/Problem3.c"],
+      "adaptation": "Einfügen und Entnehmen ordnen ein Array als Min-Heap. Die Ausgabe erfolgt nach aufsteigender Priorität.",
+      "proof": "unsupported",
+      "reason": "Die Elternindex-Division ist ausführbar, aber im nativen Vertragsmodus derzeit nicht darstellbar. Die C-Heapprädikate sind nicht portiert.",
+      "output": "1\n1\n3\n5\n"
+    },
+    {
+      "file": "04-sortieren-suchen/quicksort.pseudo2",
+      "title": "Quicksort",
+      "sources": ["examples/quicksort.c"],
+      "adaptation": "Das letzte Element dient als Pivot; die beiden Teilbereiche werden rekursiv sortiert.",
+      "proof": "open",
+      "reason": "Für den vollständigen Beweis fehlen Bereichsinvarianten, Sortiertheit und der Nachweis, dass keine Werte verloren gehen.",
+      "output": "-2\n0\n1\n3\n5\n5\n"
+    },
+    {
+      "file": "05-listen-stapel/indexzugriff-abbilden.pseudo2",
+      "title": "Listenwerte abbilden und über Positionen lesen",
+      "sources": ["examples/functions/functions.c"],
+      "adaptation": "Die Abbildung wird auf plusOne spezialisiert. Der rekursive Zugriff beginnt bei 1 statt 0; ungültige Positionen brechen ab. Die allgemeine C-Funktionszeigerschnittstelle entfällt.",
+      "proof": "open",
+      "reason": "plusOne hat einen genauen Vertrag. Für den gesamten Listenlauf fehlen rekursive Besitzprädikate, Wertgrenzen aller Knoten und die C-Prädikatfamilien der Abbildung.",
+      "output": "11\n6\n"
+    },
+    {
+      "file": "05-listen-stapel/listen-paarweise-addieren.pseudo2",
+      "title": "Listen paarweise addieren",
+      "sources": ["examples/switch_expr_test.c"],
+      "adaptation": "Der Ghost-Fixpunkt sum wird zu einer ausführbaren Funktion auf verketteten Knoten. Die Ergebnislänge entspricht der kürzeren Eingabeliste; neue Knoten lassen die Eingaben unverändert.",
+      "proof": "open",
+      "reason": "Die Gleichheiten über induktive Listen des C-Beweises können noch nicht als Pseudo2-Verträge formuliert werden. Auch der neue Laufzeit-Speichernachweis bleibt offen.",
+      "output": "11\n22\n33\ntrue\n"
+    },
+    {
+      "file": "05-listen-stapel/listeniteratoren.pseudo2",
+      "title": "Zwei unabhängige Listeniteratoren",
+      "sources": ["examples/iter.c", "examples/iter_with_auto.c"],
+      "adaptation": "Listenaufbau und Iteratorfortschritt verwenden wie im C-Original einen Endknoten ohne Nutzwert. Jeder Iterator hat seine eigene Position. Während der Iteration darf die Liste nicht verändert werden; weitere Listenoperationen der C-Dateien sind nicht Bestandteil dieser Fassung.",
+      "proof": "open",
+      "reason": "Die C-Beweise teilen Lesebesitz mit Fractional Permissions und Listenabschnitten auf. Diese Prädikate und Lemmas sind nicht übernommen.",
+      "output": "10\n20\n10\n30\nfalse\ntrue\n"
+    },
+    {
+      "file": "05-listen-stapel/objektstapel.pseudo2",
+      "title": "Objektreferenzen auf einem Stapel",
+      "sources": ["tutorial_solutions/generics.c"],
+      "adaptation": "Der allgemeine void-Zeiger des C-Stapels wird auf Point-Referenzen spezialisiert. Die Zeigerumkehr bleibt erhalten. Pop und Ausgaben ergänzen die Beobachtung der Reihenfolge; der absichtliche abort am Ende des C-Beispiels entfällt.",
+      "proof": "open",
+      "reason": "Die generischen C-Listenmodelle und der getrennte Besitz von Stapelknoten und Punktobjekten können noch nicht vollständig ausgedrückt werden.",
+      "output": "true\n10\n0\ntrue\n0\n10\n"
+    },
+    {
+      "file": "05-listen-stapel/vektorrechner.pseudo2",
+      "title": "Vektoraddition auf einem Stapel",
+      "sources": ["tutorial_solutions/foreach.c", "tutorial_solutions/predctors.c"],
+      "adaptation": "Vektoren werden abgelegt, addiert und entnommen. Ein Kreisradius begrenzt die Länge, wie im Prädikatkonstruktor-Beispiel. Feste Aufrufe ersetzen die interaktive Eingabe; der Radius ist zusätzlich auf 0 bis 1000 beschränkt.",
+      "proof": "open",
+      "reason": "Das Laufzeit-Längenlimit ist geprüft. Die C-Prädikatkonstruktoren, foreach-Besitzmodelle und ein vollständiger arithmetischer Nachweis über alle Vektoren fehlen.",
+      "output": "2\n6\ntrue\n"
+    },
+    {
+      "file": "05-listen-stapel/doppelt-verkettet.pseudo2",
+      "title": "Doppelt verkettete Liste",
+      "sources": ["examples/doubly_linked_list.c"],
+      "adaptation": "Anhängen und Entfernen passen Vorgänger, Nachfolger und Listenenden an. Entfernen setzt die Mitgliedschaft des Knotens voraus.",
+      "proof": "open",
+      "reason": "Der gegenseitige Besitz von Knotenverbindungen ist im aktuellen Pseudo2-Vertragsmodell nicht vollständig beschrieben.",
+      "output": "30\n10\ntrue\n"
+    },
+    {
+      "file": "05-listen-stapel/filtern-abbilden.pseudo2",
+      "title": "Listen filtern und abbilden",
+      "sources": ["tutorial_solutions/filter.c", "tutorial_solutions/byref.c", "tutorial_solutions/family.c", "tutorial_solutions/family0.c", "tutorial_solutions/map.c"],
+      "adaptation": "Ein bestimmter Wert wird entfernt, danach wird zu jedem Wert derselbe Betrag addiert. Allgemeine C-Funktionszeiger sind auf diese Operationen spezialisiert.",
+      "proof": "open",
+      "reason": "Die C-Prädikatfamilien, Funktionszeigerverträge und rekursiven Knotenprädikate fehlen.",
+      "output": "15\n35\ntrue\n"
+    },
+    {
+      "file": "05-listen-stapel/menge.pseudo2",
+      "title": "Menge ohne doppelte Zahlen",
+      "sources": ["examples/set.c", "examples/contains.c"],
+      "adaptation": "Suchen und Einfügen einer Zahlenmenge. Allgemeine Zeigergleichheit und Vergleichsfunktionen sind nicht übernommen.",
+      "proof": "open",
+      "reason": "Der C-Nachweis mit Listen- und Mengenmodellen ist noch nicht in Pseudo2 ausdrückbar.",
+      "output": "true\nfalse\n20\n10\n"
+    },
+    {
+      "file": "05-listen-stapel/schluesselwerte.pseudo2",
+      "title": "Verkettete Schlüssel-Wert-Bindungen",
+      "sources": ["examples/equalsmap.c"],
+      "adaptation": "Neue Bindungen verdecken ältere Einträge mit demselben Zahlenschlüssel. Die C-Mitgliedschaftssuche ist auf Zahlen spezialisiert; lookup ergänzt das Lesen eines zugeordneten Werts.",
+      "proof": "open",
+      "reason": "Rekursive Eintragsprädikate und der allgemeine C-Funktionszeigerbeweis sind nicht übernommen.",
+      "output": "30\n20\ntrue\nfalse\n"
+    },
+    {
+      "file": "05-listen-stapel/stapel.pseudo2",
+      "title": "Verketteter Stapel",
+      "sources": ["tutorial_solutions/stack.c", "tutorial_solutions/dispose.c", "tutorial_solutions/sum.c", "tutorial_solutions/sum_full.c", "tutorial_solutions/popn.c", "tutorial_solutions/stack_tuerk.c", "tutorial_solutions/fixpoints.c", "tutorial_solutions/values.c"],
+      "adaptation": "Push, Pop, Leeren, rekursive Summe, Länge und mehrfaches Pop teilen dieselbe Knotenstruktur. Speicherfreigabe wird nicht als free-Anweisung nachgebildet.",
+      "proof": "open",
+      "reason": "Die unterschiedlichen C-Beweisvarianten mit eigenen Knoten-, Listen- und Summenprädikaten können noch nicht vollständig übertragen werden.",
+      "output": "60\n3\n30\ntrue\ntrue\n"
+    },
+    {
+      "file": "05-listen-stapel/umkehren-anhaengen.pseudo2",
+      "title": "Listen umkehren und verbinden",
+      "sources": ["tutorial_solutions/reverse.c", "tutorial_solutions/push_all.c"],
+      "adaptation": "Die vorhandenen Knoten werden neu verbunden, ohne Wertkopien anzulegen. Die Eingabelisten müssen zyklenfrei und voneinander getrennt sein.",
+      "proof": "open",
+      "reason": "Der C-Beweis benötigt Listenabschnitte und Lemmas über deren Zusammensetzen.",
+      "output": "10\n20\n30\n40\ntrue\n"
+    },
+    {
+      "file": "06-warteschlangen/ringpuffer.pseudo2",
+      "title": "Wiederverwendbarer Ringpuffer",
+      "sources": ["examples/vstte2012/problem3/problem3.c", "examples/vstte2012/problem3/problem3_alt.c"],
+      "adaptation": "Einreihen und Entnehmen verwenden nach Umläufen dieselben Arrayplätze erneut. Die Indizes beginnen bei 1.",
+      "proof": "open",
+      "reason": "Der C-Beweis über geteilte Arrayabschnitte und die logische Reihenfolge des Pufferinhalts ist nicht übernommen.",
+      "output": "10\n20\n30\n40\n50\n1\n2\n3\n4\n5\n6\n7\n0\n"
+    },
+    {
+      "file": "07-baeume/baum-aus-blatttiefen.pseudo2",
+      "title": "Baum aus den Tiefen seiner Blätter",
+      "sources": ["examples/vstte2012/problem4/treerec.c"],
+      "adaptation": "Ein Tiefenarray und ein Cursor ersetzen die veränderliche C-Liste. Ein Ergebnisobjekt ersetzt bool plus Ausgabezeiger. Ungültige Tiefen und nicht verbrauchte Eingaben werden zurückgewiesen; L und N zeigen Blätter und innere Knoten.",
+      "proof": "open",
+      "reason": "Die C-Fixpunkte und die Soundness-/Vollständigkeitslemmas über Blattfolgen fehlen. Der native rekursive Besitz- und Arraynachweis ist ebenfalls offen.",
+      "output": "true\nNLNNLLL\nfalse\ntrue\nL\n"
+    },
+    {
+      "file": "07-baeume/baumfaltungen.pseudo2",
+      "title": "Baumfaltungen und Fakultäten",
+      "sources": ["tutorial_solutions/threads0.c", "tutorial_solutions/threads.c", "tutorial_solutions/fractions0.c", "tutorial_solutions/fractions.c", "tutorial_solutions/precise.c"],
+      "adaptation": "Die sequenziellen Baumdurchläufe summieren oder multiplizieren Werte beziehungsweise summieren Fakultäten. Leere Teilbäume tragen bei sumFactorials wie im C-Original 1 bei. Feste Werte und kleine Tiefen ersetzen rand und den großen Beispielbaum; Threads und Funktionszeiger sind nicht nachgebildet. Fakultäten sind auf 0 bis 12 begrenzt.",
+      "proof": "open",
+      "reason": "Die C-Baumprädikate, geteilten Leserechte, Callback-Verträge und Thread-Join-Beweise fehlen. Die Grenze einzelner Fakultäten ist kein allgemeiner Überlaufnachweis für jede Baumsumme oder jedes Produkt.",
+      "output": "22\n9\n27\n1\n1\n479001600\n"
+    },
+    {
+      "file": "07-baeume/suchbaum-minimum.pseudo2",
+      "title": "Minimum aus einem Suchbaum entfernen",
+      "sources": ["examples/fm2012/problem3.c", "examples/fm2012/problem3-alternative.c"],
+      "adaptation": "Iterative und rekursive Varianten entfernen den linkesten Knoten. Ein Ergebnisobjekt enthält Wert und neue Wurzel statt der beiden C-Ausgabezeiger. Die Eingabe muss ein geordneter, zyklenfreier Baum sein.",
+      "proof": "open",
+      "reason": "Die C-Baummodelle, Sortiertheitslemmas und Beweise zum Wiederherstellen des Pfads sind noch nicht in Pseudo2 darstellbar. Der entfernte Knoten wird nicht durch ein eigenes free freigegeben.",
+      "output": "1\n2\n3\n5\n5\n7\n"
+    },
+    {
+      "file": "07-baeume/ausdrucksbaum.pseudo2",
+      "title": "Ausdrucksbaum auswerten",
+      "sources": ["examples/expr.c"],
+      "adaptation": "Ein gemeinsamer Struct-Typ ersetzt die C-Umwandlungen verschiedener Knotentypen. Unterstützt sind Zahl, Negation und Addition.",
+      "proof": "open",
+      "reason": "Der rekursive Zusammenhang zwischen Knotenbesitz und mathematischem Ausdruckswert fehlt im nativen Modell.",
+      "output": "-7\n"
+    },
+    {
+      "file": "07-baeume/schorr-waite.pseudo2",
+      "title": "Schorr-Waite-Markierung",
+      "sources": ["examples/schorr_waite.c"],
+      "adaptation": "Die Zeigerumkehr des Originals markiert einen zunächst unmarkierten Baum und stellt seine Kanten wieder her. Ein leerer Baum ist erlaubt.",
+      "proof": "open",
+      "reason": "Die rekursiven C-Prädikate für Baum und umgedrehten Pfad können in Pseudo2 noch nicht definiert werden.",
+      "output": "true\ntrue\ntrue\ntrue\n"
+    },
+    {
+      "file": "07-baeume/suchbaum.pseudo2",
+      "title": "Geordneter binärer Suchbaum",
+      "sources": ["examples/sorted_bintree.c"],
+      "adaptation": "Einfügen, Suchen und Löschen einschließlich des Falls mit zwei Kindern. Doppelte Werte werden nicht erneut eingefügt.",
+      "proof": "open",
+      "reason": "Baumprädikat, Sortiertheitsmodell und die C-Lemmas für Einfügen und Löschen sind noch nicht übertragbar.",
+      "output": "true\nfalse\n2\n3\n5\n6\n7\n"
+    },
+    {
+      "file": "08-zeichen-arrays/klammern-pruefen.pseudo2",
+      "title": "Runde Klammern rekursiv prüfen",
+      "sources": ["examples/io/matching_brackets/matching_brackets_checker.c"],
+      "adaptation": "Ein Zahlenarray und ein Cursor ersetzen stdin und den globalen Lesepuffer. 40 und 41 bedeuten öffnende und schließende Klammer. Der öffentliche Einstieg prüft zusätzlich, dass die gesamte Eingabe verbraucht wurde.",
+      "proof": "open",
+      "reason": "Die C-I/O-Tokens und das rekursive brackets_io-Prädikat sind nicht übernommen. Ein nativer Bereichsnachweis für alle Cursorbewegungen bleibt ebenfalls offen.",
+      "output": "true\nfalse\nfalse\nfalse\ntrue\n"
+    },
+    {
+      "file": "08-zeichen-arrays/kopieren-vergleichen.pseudo2",
+      "title": "Kopieren, Vergleichen und Nullterminierung",
+      "sources": ["tutorial_solutions/memcpy.c", "tutorial_solutions/memcmp.c", "tutorial_solutions/strlen.c"],
+      "adaptation": "Zahlenarrays ersetzen Bytezeiger. Kopieren erwartet getrennte Arrays; 0 beendet die Zeichenfolge. Vergleichen liefert -1, 0 oder 1.",
+      "proof": "open",
+      "reason": "Bereichsverträge und Invarianten sind enthalten. Die unveränderten Quellinhalte werden im aktuellen Schleifenmodell noch nicht passend erhalten; die C-Inhaltsbeweise fehlen.",
+      "output": "3\n0\n-1\n1\n"
+    },
+    {
+      "file": "08-zeichen-arrays/links-auffuellen.pseudo2",
+      "title": "Text links auffüllen",
+      "sources": ["examples/leftpad.c"],
+      "adaptation": "Ein Array einzelner Zeichen mit ausdrücklicher Länge ersetzt den nullterminierten C-Puffer. Rückwärtskopieren erhält überlappende Inhalte.",
+      "proof": "open",
+      "reason": "Der native Nachweis scheitert derzeit bereits am Speichervertrag des erzeugten String-Arrays. Die C-Zeichenlisten-Lemmas fehlen ebenfalls.",
+      "output": "...Hi\n5\n"
+    },
+    {
+      "file": "08-zeichen-arrays/woerter-zaehlen.pseudo2",
+      "title": "Wörter mit Leerzeichen zählen",
+      "sources": ["examples/wc.c"],
+      "adaptation": "Die rekursive Funktion wc arbeitet auf einem Zahlenarray. Nur das Leerzeichen trennt Wörter; der Dateieingabeteil des C-Programms fehlt.",
+      "proof": "open",
+      "reason": "Der C-Fixpunkt für die Wortzahl und ein allgemeiner Bereichsvertrag für die Rekursion sind noch nicht übernommen.",
+      "output": "2\n0\n"
+    },
+    {
+      "file": "08-zeichen-arrays/zeichen-ausgeben.pseudo2",
+      "title": "Zeichenfolgen zweimal ausgeben",
+      "sources": ["tutorial_solutions/characters.c", "tutorial_solutions/characters_loop.c", "tutorial_solutions/tuerk.c"],
+      "adaptation": "Ein festes Zeichenarray ersetzt getchar. Die Ausgabe erfolgt zweimal, wie im Originalprogramm.",
+      "proof": "open",
+      "reason": "Das native String-Array-Modell und die rekursiven C-Zeichenprädikate liefern noch keinen vollständigen Nachweis.",
+      "output": "Hallo\nHallo\n"
+    },
+    {
+      "file": "09-graphen/breitensuche.pseudo2",
+      "title": "Breitensuche mit Abständen",
+      "sources": ["examples/vstte2012/problem5/problem5.c"],
+      "adaptation": "Adjazenzmatrix und Arraywarteschlange ersetzen verkettete Knotenmengen. Die Suche liefert eine Entfernung oder -1 bei Nichterreichbarkeit.",
+      "proof": "open",
+      "reason": "Das Graphmodell, Erreichbarkeitsprädikate und die C-Lemmas fehlen. Auch das verschachtelte native Arraymodell ist noch nicht vollständig verifiziert.",
+      "output": "2\n-1\n0\n"
+    }
+  ]
+}

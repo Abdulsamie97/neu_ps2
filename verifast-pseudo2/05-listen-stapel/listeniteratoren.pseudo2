@@ -1,0 +1,59 @@
+// Der letzte Knoten markiert das Listenende und enthält keinen Listenwert.
+// Jeder Iterator merkt sich seine eigene Position. Die Liste bleibt dabei unverändert.
+// Quelle: examples/iter.c und iter_with_auto.c, Listenaufbau und Iteratoroperationen.
+struct Node
+    num value
+    Node next
+
+struct List
+    Node first
+    Node last
+
+struct Iterator
+    Node current
+    Node stop
+
+func createList()
+    var list = new List
+    var sentinel = new Node
+    sentinel.value = 0
+    list.first = sentinel
+    list.last = sentinel
+    return list
+
+func appendValue(list, value)
+    var sentinel = new Node
+    sentinel.value = 0
+    list.last.value = value
+    list.last.next = sentinel
+    list.last = sentinel
+
+func createIterator(list)
+    var iterator = new Iterator
+    iterator.current = list.first
+    iterator.stop = list.last
+    return iterator
+
+func hasNext(iterator)
+    return iterator.current != iterator.stop
+
+func nextValue(iterator)
+    if !hasNext(iterator)
+        throw "Der Iterator steht am Listenende."
+    var node = iterator.current
+    iterator.current = node.next
+    return node.value
+
+var list = createList()
+appendValue(list, 10)
+appendValue(list, 20)
+appendValue(list, 30)
+var first = createIterator(list)
+var second = createIterator(list)
+print nextValue(first)
+print nextValue(first)
+print nextValue(second)
+while hasNext(first)
+    print nextValue(first)
+print hasNext(first)
+print hasNext(second)

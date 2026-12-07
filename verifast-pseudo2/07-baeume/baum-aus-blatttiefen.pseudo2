@@ -1,0 +1,73 @@
+// Die Tiefen der Blätter stehen von links nach rechts im Eingabearray.
+// Passt die nächste Tiefe noch nicht, werden zwei tiefere Teilbäume aufgebaut.
+// Quelle: examples/vstte2012/problem4/treerec.c.
+struct Tree
+    bool leaf
+    Tree left
+    Tree right
+
+struct Cursor
+    num position
+    bool failed
+
+struct BuildResult
+    bool success
+    Tree root
+
+func buildAt(depths[1..n], depth, cursor)
+    if cursor.position > n || depths[cursor.position] < depth
+        cursor.failed = true
+        return null as Tree
+    else
+        var node = new Tree
+        node.leaf = depths[cursor.position] == depth
+        if node.leaf
+            cursor.position += 1
+        else
+            node.left = buildAt(depths, depth + 1, cursor)
+            if cursor.failed
+                return null as Tree
+            node.right = buildAt(depths, depth + 1, cursor)
+            if cursor.failed
+                return null as Tree
+        return node
+
+func buildTree(depths[1..n])
+    var answer = new BuildResult
+    answer.success = false
+    answer.root = null
+    if n == 0
+        return answer
+    for i=1 to n
+        if depths[i] < 0 || depths[i] > n
+            return answer
+    var cursor = new Cursor
+    cursor.position = 1
+    cursor.failed = false
+    var root = buildAt(depths, 0, cursor)
+    if !cursor.failed && cursor.position == n + 1
+        answer.success = true
+        answer.root = root
+    return answer
+
+func printTree(root)
+    if root.leaf
+        print "L" end=""
+    else
+        print "N" end=""
+        printTree(root.left)
+        printTree(root.right)
+
+var valid = [1, 3, 3, 2]
+var answer = buildTree(valid)
+print answer.success
+printTree(answer.root)
+print ""
+var invalid = [1, 3, 2, 2]
+var invalidAnswer = buildTree(invalid)
+print invalidAnswer.success
+var single = [0]
+answer = buildTree(single)
+print answer.success
+printTree(answer.root)
+print ""

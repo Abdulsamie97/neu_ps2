@@ -1,0 +1,41 @@
+// Filtern entfernt alle Knoten mit dem gesuchten Wert.
+// Abbilden addiert denselben Betrag zu jedem verbleibenden Wert.
+// Die C-Funktionszeiger sind hier durch feste Funktionen ersetzt.
+// Quelle: tutorial_solutions/filter.c, byref.c, family.c und map.c.
+struct Node
+    num value
+    Node next
+
+func prepend(head, value)
+    var node = new Node
+    node.value = value
+    node.next = head
+    return node
+
+func without(head, excluded)
+    if head == null
+        return null as Node
+    else
+        var tail = without(head.next, excluded)
+        if head.value == excluded
+            return tail
+        else
+            head.next = tail
+            return head
+
+func addToEach(head, amount)
+    while head != null
+        head.value += amount
+        head = head.next
+
+var head = null as Node
+head = prepend(head, 20)
+head = prepend(head, 30)
+head = prepend(head, 20)
+head = prepend(head, 10)
+head = without(head, 20)
+addToEach(head, 5)
+while head != null
+    print head.value
+    head = head.next
+print without(null as Node, 20) == null

@@ -1,0 +1,8 @@
+// Die Rückgabe widerspricht der Nachbedingung. VeriFast muss dies ablehnen.
+// Quelle: fail.c.
+//@ requires true
+//@ ensures result == 0
+func value()
+    return 1
+
+print value()

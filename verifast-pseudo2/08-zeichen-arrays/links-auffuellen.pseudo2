@@ -1,0 +1,22 @@
+// Die vorhandenen Zeichen werden von rechts nach links verschoben.
+// So bleiben sie auch dann erhalten, wenn sich Quelle und Ziel überlappen.
+// Quelle: examples/leftpad.c.
+func leftPad(characters[1..capacity], used, width, padding)
+    if used < 0 || used > capacity || width > capacity || width < 0
+        throw "Die gewünschte Länge passt nicht in den Puffer."
+    if width > used
+        var extra = width - used
+        for i=used downto 1
+            characters[i + extra] = characters[i]
+        for i=1 to extra
+            characters[i] = padding
+        return width
+    else
+        return used
+
+var characters = ["H", "i", "", "", ""]
+var used = leftPad(characters, 2, 5, ".")
+for i=1 to used
+    print characters[i] end=""
+print ""
+print leftPad(characters, used, 3, ".")

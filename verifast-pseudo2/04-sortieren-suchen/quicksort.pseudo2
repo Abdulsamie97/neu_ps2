@@ -1,0 +1,29 @@
+// Die Aufteilung legt kleinere Werte vor den gewählten Vergleichswert.
+// Danach werden die beiden verbleibenden Bereiche getrennt sortiert.
+// Quelle: examples/quicksort.c.
+func swap(values[1..n], first, second)
+    var saved = values[first]
+    values[first] = values[second]
+    values[second] = saved
+
+func partition(values[1..n], first, last)
+    var pivot = values[last]
+    var boundary = first
+    // Vor boundary stehen nur Werte, die höchstens so groß wie das Pivot sind.
+    for i = first to last - 1
+        if values[i] <= pivot
+            swap(values, i, boundary)
+            boundary++
+    swap(values, boundary, last)
+    return boundary
+
+func quicksort(values[1..n], first, last)
+    if first < last
+        var middle = partition(values, first, last)
+        quicksort(values, first, middle - 1)
+        quicksort(values, middle + 1, last)
+
+var values = [5, 1, 5, -2, 3, 0]
+quicksort(values, 1, 6)
+for i = 1 to 6
+    print values[i]

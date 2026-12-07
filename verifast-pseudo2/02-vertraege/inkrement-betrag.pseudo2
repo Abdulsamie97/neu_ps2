@@ -1,0 +1,22 @@
+// Der Wert wird zuerst erhöht und danach in seinen Betrag umgewandelt.
+// Die Vorbedingungen schließen die beiden möglichen Ganzzahlüberläufe aus.
+// Quelle: examples/tutorial/solutions/basics_solution.c.
+//@ requires value < INT_MAX
+//@ ensures result == value + 1
+func increment(value)
+    value += 1
+    return value
+
+//@ requires INT_MIN < value
+//@ ensures result == (value >= 0 ? value : -value)
+func absolute(value)
+    if value >= 0
+        return value
+    else
+        return -value
+
+var value = -10
+value = increment(value)
+value = absolute(value)
+//@ assert value == 9
+print value

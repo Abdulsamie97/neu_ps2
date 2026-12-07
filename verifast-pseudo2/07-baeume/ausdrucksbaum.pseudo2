@@ -1,0 +1,47 @@
+// Ein gemeinsamer Knotentyp ersetzt die C-Typumwandlungen über void-Zeiger.
+// kind 0 ist eine Zahl, 1 eine Negation und 2 eine Addition.
+// Quelle: examples/expr.c.
+struct Expression
+    num kind
+    num value
+    Expression left
+    Expression right
+
+func literal(value)
+    var node = new Expression
+    node.kind = 0
+    node.value = value
+    return node
+
+func negate(operand)
+    var node = new Expression
+    node.kind = 1
+    node.left = operand
+    return node
+
+func add(left, right)
+    var node = new Expression
+    node.kind = 2
+    node.left = left
+    node.right = right
+    return node
+
+func evaluate(node)
+    if node == null
+        throw "Ein Ausdruck fehlt."
+    if node.kind == 0
+        return node.value
+    else
+        if node.kind == 1
+            var operand = evaluate(node.left)
+            return -operand
+        else
+            if node.kind == 2
+                var left = evaluate(node.left)
+                var right = evaluate(node.right)
+                return left + right
+            else
+                throw "Unbekannter Ausdruck."
+
+var expression = add(literal(1), negate(add(literal(5), literal(3))))
+print evaluate(expression)

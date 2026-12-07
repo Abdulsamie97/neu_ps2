@@ -1,0 +1,32 @@
+// Eine Zelle bündelt einen einzelnen veränderlichen Wert.
+// Quelle: examples/cell.c.
+struct Cell
+    num value
+
+func createCell()
+    var cell = new Cell
+    cell.value = 0
+    return cell
+
+func set(cell, value)
+    cell.value = value
+
+func increase(cell, amount)
+    cell.value += amount
+
+func get(cell)
+    return cell.value
+
+func swap(first, second)
+    var saved = get(first)
+    set(first, get(second))
+    set(second, saved)
+
+var first = createCell()
+var second = createCell()
+set(first, 5)
+set(second, 10)
+swap(first, second)
+increase(first, 2)
+print get(first)
+print get(second)

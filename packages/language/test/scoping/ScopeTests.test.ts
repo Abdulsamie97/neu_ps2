@@ -41,9 +41,40 @@ import {
 
 import { createPseudo2Services } from '../../src/pseudo2-module.js';
 import { Pseudo2ScopeProvider } from '../../src/scoping/pseudo2-scope.js';
+import { executePseudo2 } from '../helpers/runtime-test-utils.js';
 
 /** Scoping-Regressionssuite für Variablen- und Attributreferenzen. */
 describe('ScopeTests', () => {
+  test.each(['for i=1 to 2', 'while count < 2', 'if count == 0'])('locals shadow globals inside %s', async (control) => {
+    const repetitions = control.startsWith('if') ? 1 : 2;
+    expect(await executePseudo2(`
+      func calculate()
+          var count = 0
+          var value = 10
+          ${control}
+              value += 1
+              count += 1
+          return value
+      var value = calculate()
+      var count = 99
+      print value
+      print count
+    `)).toBe(`${10 + repetitions} 99`);
+  });
+
+  test('a declaration after a loop does not shadow a global inside the loop', async () => {
+    expect(await executePseudo2(`
+      func calculate()
+          for i=1 to 2
+              value += 1
+          var value = 100
+          return value
+      var value = 5
+      print calculate()
+      print value
+    `)).toBe('100 7');
+  });
+
   /** Fortlaufende Nummer für eindeutige Scope-Testdokumente. */
   let docCounter = 0;
 

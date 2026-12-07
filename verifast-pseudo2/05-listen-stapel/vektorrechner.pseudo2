@@ -1,0 +1,51 @@
+// Der Stapel speichert Vektoren innerhalb eines Kreises mit gegebenem Radius.
+// addTop ersetzt die beiden obersten Vektoren durch ihre Summe.
+// Quelle: tutorial_solutions/foreach.c und predctors.c; feste Aufrufe ersetzen die Eingabeschleife.
+struct Vector
+    num x
+    num y
+
+struct Node
+    Vector value
+    Node next
+
+struct Stack
+    Node head
+
+func createVector(x, y, limit)
+    if limit < 0 || limit > 1000 || x < -limit || x > limit || y < -limit || y > limit
+        throw "Die Koordinaten liegen außerhalb des erlaubten Bereichs."
+    if x * x + y * y > limit * limit
+        throw "Der Vektor überschreitet das Längenlimit."
+    var vector = new Vector
+    vector.x = x
+    vector.y = y
+    return vector
+
+func push(stack, vector)
+    var node = new Node
+    node.value = vector
+    node.next = stack.head
+    stack.head = node
+
+func pop(stack)
+    if stack.head == null
+        throw "Der Stapel ist leer."
+    var node = stack.head
+    stack.head = node.next
+    return node.value
+
+func addTop(stack, limit)
+    var first = pop(stack)
+    var second = pop(stack)
+    var sum = createVector(first.x + second.x, first.y + second.y, limit)
+    push(stack, sum)
+
+var stack = new Stack
+push(stack, createVector(3, 4, 10))
+push(stack, createVector(-1, 2, 10))
+addTop(stack, 10)
+var vector = pop(stack)
+print vector.x
+print vector.y
+print stack.head == null

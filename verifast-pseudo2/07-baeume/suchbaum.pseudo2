@@ -1,0 +1,76 @@
+// Kleinere Werte stehen links, größere rechts. Doppelte Werte werden ignoriert.
+// Beim Löschen mit zwei Kindern ersetzt der größte linke Wert den Knotenwert.
+// Quelle: examples/sorted_bintree.c.
+struct Node
+    num value
+    Node left
+    Node right
+
+func insert(root, value)
+    if root == null
+        var node = new Node
+        node.value = value
+        return node
+    else
+        if value < root.value
+            root.left = insert(root.left, value)
+        else
+            if value > root.value
+                root.right = insert(root.right, value)
+        return root
+
+func contains(root, value)
+    if root == null
+        return false
+    else
+        if value == root.value
+            return true
+        else
+            if value < root.value
+                return contains(root.left, value)
+            else
+                return contains(root.right, value)
+
+func maximum(root)
+    if root == null
+        throw "Der Baum ist leer."
+    while root.right != null
+        root = root.right
+    return root.value
+
+func removeValue(root, value)
+    if root == null
+        return null as Node
+    else
+        if value < root.value
+            root.left = removeValue(root.left, value)
+        else
+            if value > root.value
+                root.right = removeValue(root.right, value)
+            else
+                if root.left == null
+                    return root.right
+                else
+                    if root.right == null
+                        return root.left
+                    else
+                        root.value = maximum(root.left)
+                        root.left = removeValue(root.left, root.value)
+        return root
+
+func printInOrder(root)
+    if root != null
+        printInOrder(root.left)
+        print root.value
+        printInOrder(root.right)
+
+var root = null as Node
+var input = [4, 2, 6, 1, 3, 5, 7, 4]
+for i=1 to 8
+    root = insert(root, input[i])
+print contains(root, 3)
+print contains(root, 8)
+root = removeValue(root, 4)
+root = removeValue(root, 1)
+root = removeValue(root, 8)
+printInOrder(root)

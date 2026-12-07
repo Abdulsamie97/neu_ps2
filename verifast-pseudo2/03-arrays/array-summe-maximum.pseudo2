@@ -1,0 +1,23 @@
+// Für nichtnegative Werte ist die Summe höchstens Länge mal größter Wert.
+// Quelle: examples/vstte2010/problem1.c.
+struct Summary
+    num sum
+    num maximum
+
+func summarize(values[1..n])
+    var summary = new Summary
+    summary.sum = 0
+    summary.maximum = 0
+    for i = 1 to n
+        if values[i] < 0
+            throw "Die Werte dürfen nicht negativ sein."
+        summary.sum += values[i]
+        if values[i] > summary.maximum
+            summary.maximum = values[i]
+    return summary
+
+var values = [2, 8, 3, 4]
+var summary = summarize(values)
+print summary.sum
+print summary.maximum
+print summary.sum <= 4 * summary.maximum

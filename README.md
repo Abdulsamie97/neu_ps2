@@ -22,6 +22,14 @@ getrennten Beweisständen. Die vollständige Portierung ist noch in Arbeit.
 
 ## Pseudo2-Sprachversion
 
+Version 0.8.0 behandelt Potenzen wie Python, weiterhin mit dem Operator `^`:
+`-2 ^ 2` bedeutet `-(2 ^ 2)` und ergibt -4; `2 ^ 3 ^ 2` bedeutet
+`2 ^ (3 ^ 2)` und ergibt 512. Negative Exponenten wie `2 ^ -2` bleiben erlaubt.
+Wer eine negative Basis oder eine linke Gruppierung braucht, schreibt ausdrücklich
+`(-2) ^ 2` beziehungsweise `(2 ^ 3) ^ 2`. Die Bindung von `!` gegenüber
+Vergleichsoperatoren bleibt unverändert. Bestehende Programme mit ungeklammerten
+negativen Basen müssen bei Bedarf angepasst werden.
+
 Version 0.7.3 prüft Arrayindizes auch zur Laufzeit auf sichere Ganzzahlen.
 Bruchzahlen, NaN und unendliche Werte führen beim Lesen und Schreiben zu einer
 Fehlermeldung. Bereichsfehler nennen den einsbasierten Index und die Arraylänge.

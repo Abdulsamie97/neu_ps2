@@ -525,7 +525,7 @@ interface Comparison extends Expr { left: Expr op: string[] right: Expr[] }
 interface Addition extends Expr { left: Expr op: string[] right: Expr[] }
 /** AST-Knoten einer Multiplikations-, Divisions- oder Modulo-Kette. */
 interface Multiplication extends Expr { left: Expr op: string[] right: Expr[] }
-/** AST-Knoten einer Potenzkette. */
+/** AST-Knoten einer Potenz mit optionalem, rekursivem rechten Operanden. */
 interface Exponentiation extends Expr { left: Expr op: string[] right: Expr[] }
 
 /** AST-Knoten der logischen Negation. */
@@ -536,12 +536,7 @@ interface Neg extends Expr { value: Expr }
 /** Waehlt nach einer booleschen Bedingung genau einen der beiden Ergebniszweige. */
 interface ConditionalExpr extends Expr { condition: Expr thenExpr: Expr elseExpr: Expr }
 
-/** Einstiegspunkt fuer normale Pseudo2-Ausdruecke ohne VeriFast-Operatoren. 
- * Definiert wird: Or ist der Einstiegspunkt aller folgenden operatoren
- * durchläuft alle Operatoren wie folgtor -> and -> equality -> comparison -> addition -> multiplication -> exponentiation -> unary -> primary
- * auch wenn mann keinen || schhreibt wird geprüft, ob or steht und diese ruft die nächste rule (and) auf, bis man bei primary ist, so sichert mann, dass alle operatoren in der richtigen Reihenfolge geprüft werden und die AST-Struktur korrekt aufgebaut wird.
- * :? beginnt mit einer Bedingung, deswegen kann nicht direkt Expression anfangen, da sonst die Bedingung nicht korrekt erkannt wird. Deswegen wird Or als Einstiegspunkt gewählt, da es die höchste Präzedenzstufe hat und somit alle Operatoren korrekt aufruft.
- */
+/** Einstiegspunkt fuer normale Ausdruecke; ?: bindet schwaecher als Or. */
 Expression returns Expr:
   Or ({ConditionalExpr.condition=current} '?' thenExpr=Expression ':' elseExpr=Expression)?
 ;
@@ -579,19 +574,24 @@ Addition<spec> returns Addition:
 
 /** Liest Multiplikation, Division sowie `%` und `mod`. */
 Multiplication<spec> returns Multiplication:
-  left=Exponentiation<spec> ( op+=('*' | '/' | '%' | 'mod') right+=Exponentiation<spec> )*
+  left=Unary<spec> ( op+=('*' | '/' | '%' | 'mod') right+=Unary<spec> )*
 ;
 
-/** Liest Potenzen oberhalb der multiplikativen Präzedenzstufe. */
+/** Liest rechtsassoziative Potenzen und erlaubt negative Exponenten. */
 Exponentiation<spec> returns Exponentiation:
-  left=Unary<spec> ( op+=('^') right+=Unary<spec> )*
+  left=PowerBase<spec> ( op+='^' right+=Unary<spec> )?
 ;
 
-/** Wählt logische Negation, numerisches Vorzeichen oder einen Primärausdruck. */
+/** Ein Vorzeichen vor einer Potenz bezieht sich auf die gesamte Potenz. */
 Unary<spec> returns Expr:
-    <!spec> PrefixUpdateRule<spec>
-  | NotRule<spec>
+    NotRule<spec>
   | NegRule<spec>
+  | Exponentiation<spec>
+;
+
+/** Zugriffe und Updates bilden die Basis; geklammerte Ausdruecke bleiben erlaubt. */
+PowerBase<spec> returns Expr:
+    <!spec> PrefixUpdateRule<spec>
   | Primary<spec>
 ;
 

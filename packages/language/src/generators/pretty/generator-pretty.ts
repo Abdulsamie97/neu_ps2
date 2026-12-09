@@ -390,7 +390,7 @@ function printExpr(expr: Expr): string {
   }
 
   if (isNeg(expr)) {
-    return `-${printExpr(expr.value)}`;
+    return `(- ${printExpr(expr.value)})`;
   }
 
   if (isPrefixUpdate(expr)) {

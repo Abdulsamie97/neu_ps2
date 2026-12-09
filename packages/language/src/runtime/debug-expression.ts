@@ -60,12 +60,6 @@ function compile(expr: Expr): DebugExpression | undefined {
       if (!value) return undefined;
       operands.push(value);
     }
-    if (isExponentiation(expr)) {
-      // Der JavaScript-Generator verwendet rechtsassoziatives ** fuer ^.
-      let right = operands[operands.length - 1];
-      for (let i = operands.length - 2; i >= 0; i--) right = { kind: 'binary', op: '^', left: operands[i], right };
-      return right;
-    }
     let left = operands[0];
     for (let i = 0; i < expr.right.length; i++) {
       const symbol = isOr(expr) ? '||' : isAnd(expr) ? '&&' : expr.op[i];

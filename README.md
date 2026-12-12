@@ -22,12 +22,27 @@ getrennten Beweisständen. Die vollständige Portierung ist noch in Arbeit.
 
 ## Pseudo2-Sprachversion
 
-Version 0.8.0 behandelt Potenzen wie Python, weiterhin mit dem Operator `^`:
+Version 0.9.0 verlangt bei jeder `var`-Deklaration sofort einen Initialwert:
+`var a = 10`, `var A[4] = 0` oder `var A = [1, 2, 3, 4]`.
+Der dadurch bestimmte Variablentyp und der Elementtyp eines Arrays bleiben fest.
+`var a`, `var A[4]`, gemischte Arrayliterale und spätere Typwechsel sind nicht erlaubt.
+Ein leeres Zahlenarray entsteht mit `var A[0] = 0`; für Structreferenzen ist
+zum Beispiel `var E[6] = null as Edge` möglich.
+
+Logische Negation bindet jetzt zwischen Gleichheit und UND:
+`!x < 4` bedeutet `!(x < 4)`, und `!a == b && c` bedeutet `(!(a == b)) && c`.
+`!` erwartet weiterhin einen booleschen Ausdruck. Wer nur den linken Operanden
+negieren möchte, schreibt ausdrücklich `(!a) == b`.
+Eine Negation auf der rechten Seite eines stärker bindenden Operators braucht
+ebenfalls Klammern, zum Beispiel `a == (!b)` statt `a == !b`.
+Die Reihenfolge von stark nach schwach lautet: Zugriffe/Updates, Potenz `^`,
+unäres `-`, `* / % mod`, `+ -`, `< <= > >=`, `== !=`, `!`, `&&`, `||`, `?:`.
+
+Seit Version 0.8.0 gilt für Potenzen mit dem Operator `^`:
 `-2 ^ 2` bedeutet `-(2 ^ 2)` und ergibt -4; `2 ^ 3 ^ 2` bedeutet
 `2 ^ (3 ^ 2)` und ergibt 512. Negative Exponenten wie `2 ^ -2` bleiben erlaubt.
 Wer eine negative Basis oder eine linke Gruppierung braucht, schreibt ausdrücklich
-`(-2) ^ 2` beziehungsweise `(2 ^ 3) ^ 2`. Die Bindung von `!` gegenüber
-Vergleichsoperatoren bleibt unverändert. Bestehende Programme mit ungeklammerten
+`(-2) ^ 2` beziehungsweise `(2 ^ 3) ^ 2`. Bestehende Programme mit ungeklammerten
 negativen Basen müssen bei Bedarf angepasst werden.
 
 Version 0.7.3 prüft Arrayindizes auch zur Laufzeit auf sichere Ganzzahlen.
@@ -1109,10 +1124,10 @@ npm run build:standalone
 Der normale Gesamtbuild `npm run build` erzeugt diese Datei ebenfalls neu. Der
 separate Befehl ist fuer einen gezielten Standalone-Neubau ohne Vite-Bundle gedacht.
 
-Die fertige Datei liegt bei Version 0.7.1 danach hier:
+Die fertige Datei liegt bei Version 0.9.0 danach hier:
 
 ```text
-packages/standalone-web/dist/pseudo2-Editor_V-0.7.1.html
+packages/standalone-web/dist/pseudo2-Editor_V-0.9.0.html
 ```
 
 Der Dateiname `pseudo2-Editor_V-<Version>.html` wird automatisch aus der zentralen

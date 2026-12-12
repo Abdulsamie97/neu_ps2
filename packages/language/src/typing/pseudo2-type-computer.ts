@@ -60,6 +60,7 @@ import {
   isMethSelection,
   isFunctionCall,
   isFunctionDeclaration,
+  isForLoop,
   isReturnStmt,
   isVarDecl,
   isParameterDecl,
@@ -124,6 +125,8 @@ export class TypeComputationContext {
   readonly fns = new Set<FunctionDeclaration>();
   /** @brief Bereits verfolgte Ausdrucksknoten. */
   readonly exps = new Set<Expr>();
+  /** Tatsächliche Parametertypen des gerade untersuchten Aufrufs. */
+  readonly parameters = new Map<ParameterDecl, Pseudo2Type>();
 
   /**
    * @brief Markiert eine Deklaration im aktuellen Berechnungspfad als besucht.
@@ -170,6 +173,7 @@ export class TypeComputationContext {
     for (const v of this.vars) c.vars.add(v);
     for (const f of this.fns) c.fns.add(f);
     for (const e of this.exps) c.exps.add(e);
+    for (const [parameter, type] of this.parameters) c.parameters.set(parameter, type);
     return c;
   }
 }
@@ -179,7 +183,7 @@ export class TypeComputationContext {
  *
  * Literale und Operatoren besitzen direkte Regeln. Referenzen folgen ihren
  * Deklarationen, Funktionsaufrufe analysieren Rückgaben und untypisierte Parameter
- * können Struct- oder Arraytypen aus nichtrekursiven Aufrufstellen übernehmen.
+ * können Typen aus nichtrekursiven Aufrufstellen übernehmen.
  */
 export class Pseudo2TypeComputer {
   /**
@@ -286,20 +290,26 @@ export class Pseudo2TypeComputer {
   }
 
   /**
-   * @brief Leitet den Arraytyp aus dem ersten Element eines Arrayliterals ab.
+   * @brief Leitet den Arraytyp aus allen Elementen eines Arrayliterals ab.
    *
-   * Ein leeres Literal bleibt `Array(UNKNOWN)`. Bei vorhandenen Elementen wird der
-   * Typ des ersten Elements in einem kopierten Kontext bestimmt und um eine Dimension erweitert.
+   * Konkrete Elemente präzisieren leere Teilarrays und untypisiertes null.
+   * Unvereinbare Elemente werden zusätzlich vom Validator gemeldet.
    *
    * @param e Arrayliteral mit null oder mehr Elementausdrücken.
    * @param ctx Aktueller Berechnungskontext.
-   * @return Arraytyp des ersten Elements oder unbekannter Arraytyp.
+   * @return Möglichst konkreter Arraytyp oder unbekannter Arraytyp.
    */
   private handleArrayLiteral(e: ArrayLiteral, ctx: TypeComputationContext): Pseudo2Type {
     const elems = e.elems ?? [];
     if (elems.length === 0) return TYPE_ARRAY_UNKNOWN;
-    const firstType = this.typeFor(elems[0], ctx.copy());
-    return firstType.asArrayType();
+    let elementType = TYPE_UNKNOWN;
+    for (const element of elems) {
+      const type = this.typeFor(element, ctx.copy());
+      if (elementType.isUnknown() || (elementType.isPartiallyUnknown() && type.name)) {
+        elementType = type;
+      }
+    }
+    return elementType.asArrayType();
   }
 
   /**
@@ -354,6 +364,7 @@ export class Pseudo2TypeComputer {
 
     if (isVarDecl(target)) {
       if (this.isLengthParameterDecl(target)) return TYPE_NUM;
+      if (isForLoop(target.$container) && target.$container.iterator === target) return TYPE_NUM;
       if (ctx.hasVar(target)) return TYPE_UNKNOWN;
 
       const c2 = ctx.copy();
@@ -402,18 +413,19 @@ export class Pseudo2TypeComputer {
   }
 
   /**
-   * @brief Inferiert Struct- und Arraytypen untypisierter Parameter aus realen Aufrufstellen.
+   * @brief Inferiert Parametertypen aus dem aktuellen oder übereinstimmenden Aufrufen.
    *
-   * Ermittelt Position und besitzende Funktion beziehungsweise Methode, durchsucht
-   * anschließend das gesamte Dokument nach passenden Aufrufen und ignoriert rekursive
-   * Aufrufe innerhalb derselben Deklaration. Nur konkrete Struct- oder Arrayargumente
-   * werden übernommen; für Skalare und fehlende Aufrufe bleibt der passende Unknown-Typ.
+   * Ermittelt Position und besitzende Funktion beziehungsweise Methode.
+   * Unterschiedliche Aufrufargumente bleiben ohne Aufrufkontext offen. Damit kann
+   * dieselbe Funktion zum Beispiel Zahlen und Strings unverändert zurückgeben.
    *
    * @param p Zu inferierender Funktions- oder Methodenparameter.
    * @param ctx Aktueller Berechnungskontext.
-   * @return Gefundener Struct-/Arraytyp oder unbekannter Skalar-/Arraytyp des Parameters.
+   * @return Konkreter Parametertyp oder unbekannter Skalar-/Arraytyp.
    */
   private handleParameter(p: ParameterDecl, ctx: TypeComputationContext): Pseudo2Type {
+    const bound = ctx.parameters.get(p);
+    if (bound) return bound;
     const defaultUnknown = p.isArray ? TYPE_ARRAY_UNKNOWN : TYPE_UNKNOWN;
 
     if (ctx.hasVar(p)) {
@@ -433,52 +445,18 @@ export class Pseudo2TypeComputer {
     const c2 = ctx.copy();
     c2.addVar(p);
 
-    const owningStruct = AstUtils.getContainerOfType(parentFn, isStructDeclaration);
-
+    const method = isStructDeclaration(parentFn.$container);
+    let inferred = defaultUnknown;
     for (const n of relatedPrograms(parentFn).flatMap(root => [...AstUtils.streamAllContents(root)])) {
-      if (!owningStruct) {
-        if (!isFunctionCall(n) || n.f?.ref !== parentFn) {
-          continue;
-        }
-
-        // Rekursive Aufrufe innerhalb derselben Funktion ignorieren
-        if (this.isInsideFunction(n, parentFn)) {
-          continue;
-        }
-
-        const arg = (n.params ?? [])[idx];
-        if (!arg) continue;
-
-        const t = this.typeFor(arg, c2.copy());
-        if (t.isUnknown()) continue;
-
-        // Nur Struct-/Array-Typen aus Aufrufen übernehmen
-        if (t.isStructType() || t.isArrayType()) {
-          return t;
-        }
-      } else {
-        if (!isMethRef(n) || n.f?.ref !== parentFn) {
-          continue;
-        }
-
-        // Rekursive Methodenaufrufe innerhalb derselben Methode ignorieren
-        if (this.isInsideFunction(n, parentFn)) {
-          continue;
-        }
-
-        const arg = (n.params ?? [])[idx];
-        if (!arg) continue;
-
-        const t = this.typeFor(arg, c2.copy());
-        if (t.isUnknown()) continue;
-
-        if (t.isStructType() || t.isArrayType()) {
-          return t;
-        }
-      }
+      if (method ? !isMethRef(n) : !isFunctionCall(n)) continue;
+      if ((!isFunctionCall(n) && !isMethRef(n)) || n.f?.$refText !== parentFn.name || this.isInsideFunction(n, parentFn)) continue;
+      if (n.f.ref !== parentFn) continue;
+      const type = this.typeFor(n.params[idx], c2.copy());
+      if (type.isUnknown()) continue;
+      if (!inferred.isConformingTo(type)) return defaultUnknown;
+      if (inferred.isUnknown() || (inferred.isPartiallyUnknown() && type.name)) inferred = type;
     }
-
-    return defaultUnknown;
+    return inferred;
   }
 
   /**
@@ -509,7 +487,7 @@ export class Pseudo2TypeComputer {
   private handleFunctionCall(fc: FunctionCall, ctx: TypeComputationContext): Pseudo2Type {
     const fd = fc.f?.ref;
     if (!fd) return TYPE_UNKNOWN;
-    return this.typeForFunctionDeclaration(fd, ctx);
+    return this.typeForFunctionDeclaration(fd, this.contextForCall(fd, fc.params, ctx));
   }
 
   /**
@@ -521,7 +499,16 @@ export class Pseudo2TypeComputer {
   private handleMethSelection(ms: MethSelection, ctx: TypeComputationContext): Pseudo2Type {
     const fd = ms.methref.f?.ref;
     if (!fd) return TYPE_UNKNOWN;
-    return this.typeForFunctionDeclaration(fd, ctx);
+    return this.typeForFunctionDeclaration(fd, this.contextForCall(fd, ms.methref.params, ctx));
+  }
+
+  /** Bindet Parametertypen nur für diesen Aufruf, ohne andere Aufrufe festzulegen. */
+  contextForCall(fd: FunctionDeclaration, args: Expr[], ctx = new TypeComputationContext()): TypeComputationContext {
+    const bound = ctx.copy();
+    for (let index = 0; index < fd.params.length; index++) {
+      bound.parameters.set(fd.params[index], this.typeFor(args[index], ctx.copy()));
+    }
+    return bound;
   }
 
   /**
@@ -552,13 +539,13 @@ export class Pseudo2TypeComputer {
   /**
    * @brief Wählt aus mehreren Rückgabetypen den ersten vollständig bekannten Typ.
    * @param types Berechnete Rückgabetypen in Quellreihenfolge.
-   * @return Erster weder vollständig noch teilweise unbekannter Typ, sonst `TYPE_UNKNOWN`.
+   * @return Erster konkreter Typ, andernfalls die bekannte Typform oder `TYPE_UNKNOWN`.
    */
   private firstConcreteReturnType(types: Pseudo2Type[]): Pseudo2Type {
     for (const t of types) {
       if (!t.isUnknown() && !t.isPartiallyUnknown()) return t;
     }
-    return TYPE_UNKNOWN;
+    return types.find(type => !type.isUnknown()) ?? TYPE_UNKNOWN;
   }
 
   /**
@@ -615,9 +602,8 @@ export class Pseudo2TypeComputer {
    * @return `true`, wenn ein Parameter der umgebenden Funktion `v` als Längendeklaration referenziert.
    */
   private isLengthParameterDecl(v: VarDecl): boolean {
-    const parent: any = v.$container;
-    if (!parent || !isFunctionDeclaration(parent)) return false;
-    return (parent.params ?? []).some((p: any) => p.len === v);
+    const parent = v.$container;
+    return isParameterDecl(parent) && parent.len === v;
   }
 
   /**

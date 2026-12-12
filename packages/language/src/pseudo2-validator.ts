@@ -78,6 +78,7 @@ import {
   isAttSelection,
   isIndexSelection,
   isVarDecl,
+  isAssignment,
   isParameterDecl,
   isReturnStmt,
   isBracedBlock,
@@ -113,7 +114,7 @@ import {
   //isNeg
 } from './generated/ast.js';
 
-import { Pseudo2TypeComputer, additionResultType } from './typing/pseudo2-type-computer.js';
+import { Pseudo2TypeComputer, TypeComputationContext, additionResultType } from './typing/pseudo2-type-computer.js';
 import { importError, programModule, visibleInstructions } from './workspace/program-imports.js';
 import { canonicalSpecPredicateKind } from './spec-predicates.js';
 import { TYPE_NUM, TYPE_BOOL, TYPE_STRING, TYPE_ARRAY_UNKNOWN, TYPE_UNKNOWN, TYPE_STRUCT } from './typing/pseudo2-type.js';
@@ -148,6 +149,8 @@ export const METHODCALLS_WO_RETURN_ONLY_AS_INSTRUCTION = 'METHODCALLS_WO_RETURN_
 export const VAR_DECL_NO_INIT_WITH_EMPTY_ARRAY = 'VAR_DECL_NO_INIT_WITH_EMPTY_ARRAY';
 /** Diagnosecode für eine Variablendeklaration mit `null` als Initialwert. */
 export const VAR_DECL_NO_INIT_WITH_NULL = 'VAR_DECL_NO_INIT_WITH_NULL';
+/** Diagnosecode für einen bei der Deklaration nicht festgelegten Arrayelementtyp. */
+export const ARRAY_ELEMENT_TYPE_REQUIRED = 'ARRAY_ELEMENT_TYPE_REQUIRED';
 /** Diagnosecode für eine Zuweisung an den unveränderlichen Iterator einer for-Schleife. */
 export const ASSIGNED_TO_LOOPVAR = 'ASSIGNED_TO_LOOPVAR';
 /** Diagnosecode für eine Zuweisung an den speziellen Ausdruck `this`. */
@@ -583,16 +586,13 @@ export class Pseudo2Validator {
 
     // 4. Rückgabetypen prüfen
     if (returnsWithValue.length > 1) {
-      const firstType = this.types.typeFor(returnsWithValue[0].retExpr);
+      const returnTypes = returnsWithValue.map(node => this.types.typeFor(node.retExpr));
+      const firstType = returnTypes.find(type => !type.isUnknown() && !type.isPartiallyUnknown()) ?? returnTypes[0];
 
-      for (let i = 1; i < returnsWithValue.length; i++) {
-        const currentType = this.types.typeFor(returnsWithValue[i].retExpr);
+      for (let i = 0; i < returnsWithValue.length; i++) {
+        const currentType = returnTypes[i];
 
-        if (
-          !currentType.isSameAsIgnoringUnknown(firstType) &&
-          !firstType.isUnknown() &&
-          !currentType.isUnknown()
-        ) {
+        if (!currentType.isConformingTo(firstType)) {
           accept(
             'error',
             `Inkonsistente Rückgabetypen in Funktion '${node.name}': '${firstType.asString()}' und '${currentType.asString()}'.`,
@@ -841,6 +841,23 @@ export class Pseudo2Validator {
       });
     }
 
+    const initializerType = this.types.typeFor(node.initializer);
+    const dependsOnParameter = enclosingFn && node.initializer
+      && [...AstUtils.streamAllContents(node.initializer)].some(expr => isVarRef(expr) && isParameterDecl(expr.ref?.ref));
+    if (initializerType.isStructType() && !initializerType.isArrayType() && initializerType.isPartiallyUnknown()
+      && !dependsOnParameter && !(initCore && isNullLiteral(initCore))) {
+      accept('error', "Der Structtyp muss beim Anlegen feststehen. Verwende 'null as Structname'.", {
+        node, property: 'initializer', code: VAR_DECL_NO_INIT_WITH_NULL
+      });
+    }
+    if (initializerType.isArrayType() && initializerType.isPartiallyUnknown()
+      && !dependsOnParameter
+      && !(initCore && isArrayLiteral(initCore) && initCore.elems.length === 0)) {
+      accept('error', "Der Elementtyp des Arrays muss beim Anlegen feststehen. Verwende einen konkreten Initialwert oder 'null as Structname'.", {
+        node, property: 'initializer', code: ARRAY_ELEMENT_TYPE_REQUIRED
+      });
+    }
+
     const isArrayVar = (node as any).isArrayVariable === true;
 
     if (!isArrayVar) {
@@ -943,32 +960,33 @@ export class Pseudo2Validator {
       return;
     }
 
-    const leftType = this.types.typeFor(leftExpr);
-    const rightType = this.types.typeFor(node.value);
+    const error = this.assignmentTypeError(node);
+    if (error) {
+      accept('error', error, {
+        node, property: node.operator === '=' ? 'value' : 'operator', code: INCOMPATIBLE_TYPES
+      });
+    }
+  }
+
+  /** Prüft denselben festen Zuweisungstyp auch mit den Parametern eines konkreten Aufrufs. */
+  private assignmentTypeError(node: Assignment, context = new TypeComputationContext()): string | undefined {
+    const leftType = this.types.typeFor(node.sel, context.copy());
+    const rightType = this.types.typeFor(node.value, context.copy());
 
     if (node.operator !== '=') {
       const numeric = (type: typeof leftType) => type.isSameAs(TYPE_NUM) || type.isUnknown();
       const stringConcat = node.operator === '+=' && leftType.isSameAs(TYPE_STRING)
         && !rightType.isArrayType() && !rightType.isStructType();
       if (!stringConcat && (!numeric(leftType) || !numeric(rightType))) {
-        accept('error', `Operator '${node.operator}' erwartet numerische Operanden oder eine Stringverkettung mit +=.`, {
-          node, property: 'operator', code: INCOMPATIBLE_TYPES
-        });
+        return `Operator '${node.operator}' erwartet numerische Operanden oder eine Stringverkettung mit +=.`;
       }
-      return;
+      return undefined;
     }
 
     if (!this.isAssignable(rightType, leftType)) {
-      accept(
-        'error',
-        `Typfehler bei Zuweisung: '${rightType.asString()}' ist nicht zuweisbar zu '${leftType.asString()}'.`,
-        { node, 
-          property: 'value',
-          code: INCOMPATIBLE_TYPES
-        }
-        
-      );
+      return `Typfehler bei Zuweisung: '${rightType.asString()}' ist nicht zuweisbar zu '${leftType.asString()}'. Der Typ bleibt durch den Initialwert festgelegt.`;
     }
+    return undefined;
   }
 
   /** Prueft verändernde Praefix- und Postfixausdruecke auf eine numerische Variable. */
@@ -1427,12 +1445,12 @@ export class Pseudo2Validator {
       return;
     }
 
-    const firstType = this.types.typeFor(elems[0]);
+    const elementType = this.types.typeFor(node).asBaseType();
 
-    for (let i = 1; i < elems.length; i++) {
+    for (let i = 0; i < elems.length; i++) {
       const currentType = this.types.typeFor(elems[i]);
 
-      if (!currentType.isSameAsIgnoringUnknown(firstType)) {
+      if (!currentType.isConformingTo(elementType)) {
         accept('error', 'Alle Elemente eines Array-Literals müssen denselben Typ haben.', {
           node,
           property: 'elems',
@@ -1495,6 +1513,8 @@ export class Pseudo2Validator {
     const params = target.params ?? [];
     const count = Math.min(params.length, args.length);
 
+    this.checkCallBodyTypes(callNode, target, args, accept);
+
     for (let i = 0; i < count; i++) {
       const param = params[i];
       const arg = args[i];
@@ -1555,6 +1575,61 @@ export class Pseudo2Validator {
         );
       }
     }
+  }
+
+  /** Prüft offene Typen im Funktionsrumpf mit den tatsächlichen Argumenttypen. */
+  private checkCallBodyTypes(callNode: FunctionCall | MethRef, target: FunctionDeclaration, args: Expr[], accept: ValidationAcceptor): void {
+    if (args.length !== target.params.length || args.length === 0) return;
+    const error = this.callBodyTypeError(target, this.types.contextForCall(target, args), new Set());
+    if (error) {
+      accept('error', `Aufruf von '${target.name}': ${error}`, {
+        node: callNode, property: 'params', code: INCOMPATIBLE_TYPES
+      });
+    }
+  }
+
+  /** Verfolgt weitergereichte Argumente; rekursive Aufrufzyklen werden nur einmal geprüft. */
+  private callBodyTypeError(target: FunctionDeclaration, context: TypeComputationContext, visited: Set<FunctionDeclaration>): string | undefined {
+    if (visited.has(target)) return undefined;
+    const next = new Set(visited).add(target);
+    for (const node of AstUtils.streamAllContents(target.body)) {
+      let error: string | undefined;
+      if (isAssignment(node) && !this.assignmentTypeError(node)) {
+        error = this.assignmentTypeError(node, context);
+      } else if (isArrayLiteral(node)) {
+        const elementType = this.types.typeFor(node, context.copy()).asBaseType();
+        if (node.elems.some(element => !this.types.typeFor(element, context.copy()).isConformingTo(elementType))) {
+          error = 'Alle Elemente eines Arrays müssen denselben Typ haben.';
+        }
+      } else if (isVarDecl(node) && node.initializer
+        && target.params.every(parameter => {
+          const type = context.parameters.get(parameter);
+          return type && !type.isUnknown() && !type.isPartiallyUnknown();
+        })) {
+        const type = this.types.typeFor(node.initializer, context.copy());
+        if (type.isArrayType() && type.isPartiallyUnknown()) {
+          error = `Der Elementtyp von '${node.name}' muss beim Anlegen feststehen.`;
+        }
+      } else if ((isFunctionCall(node) || isMethRef(node)) && node.f.ref) {
+        error = this.callBodyTypeError(node.f.ref, this.types.contextForCall(node.f.ref, node.params, context), next);
+      } else if (isPrefixUpdate(node) || isPostfixUpdate(node)) {
+        const type = this.types.typeFor(node.target, context.copy());
+        if (!type.isUnknown() && !type.isSameAs(TYPE_NUM)) {
+          error = `Operator '${node.op}' erwartet eine numerische Variable.`;
+        }
+      }
+      if (error) {
+        const line = (node.$cstNode?.range.start.line ?? 0) + 1;
+        return `${error} (Funktion '${target.name}', Zeile ${line}.)`;
+      }
+    }
+    const returnTypes = this.allReturns(target).filter(node => node.retExpr)
+      .map(node => this.types.typeFor(node.retExpr, context.copy()));
+    const knownType = returnTypes.find(type => !type.isUnknown() && !type.isPartiallyUnknown());
+    if (knownType && returnTypes.some(type => !type.isConformingTo(knownType))) {
+      return `Die Rückgaben von '${target.name}' müssen bei diesem Aufruf denselben Typ haben.`;
+    }
+    return undefined;
   }
 ///
   /**

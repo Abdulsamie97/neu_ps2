@@ -19,6 +19,6 @@ func notTrue()
   return !true
 
 @requires x >= INT_MIN
-@ensures (result == true) == !!x
+@ensures (result == true) == (!!x)
 func normalizeTruthiness(x)
   return !(!x)

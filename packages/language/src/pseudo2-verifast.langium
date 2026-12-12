@@ -23,7 +23,7 @@ VerificationOr returns Or:
 
 /** Liest sowohl logisches als auch separierendes UND in VeriFast-Spezifikationen. */
 VerificationAnd returns And:
-  left=Equality<spec=true> ( op+=('&&' | SeparatingConjunction) right+=Equality<spec=true> )*
+  left=NotExpression<spec=true> ( op+=('&&' | SeparatingConjunction) right+=NotExpression<spec=true> )*
 ;
 
 /** Liest die räumliche Konjunktion aus VeriFast als booleschen Operator. */

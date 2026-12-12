@@ -30,7 +30,7 @@ async function valid(source: string) {
   return parsed.model;
 }
 
-describe('Python-style exponentiation', () => {
+describe('Bindung und Rechtsassoziativität der Potenz', () => {
   test.each(cases)('preserves %s = %s in execution, printers and Watches', async (expression, expected) => {
     const source = `print ${expression}`;
     const model = await valid(source);
@@ -83,9 +83,10 @@ print x`;
     expect(() => generateDirectCProgram(executable)).toThrow();
   });
 
-  test('does not change boolean negation or conditional precedence', async () => {
+  test('erhält Potenzen und den bedingten Ausdruck bei der neuen Negationsbindung', async () => {
     expect(await executePseudo2('print !false && -2 ^ 2 < 0\nprint -2 ^ 2 < 0 ? 1 : 0')).toBe('true 1');
-    const { document } = await parseRuntimeProgram('var x = 3\nprint !x < 4');
+    expect(await executePseudo2('var x = 3\nprint !x < 4')).toBe('false');
+    const { document } = await parseRuntimeProgram('var x = 3\nprint !x');
     expect(document.diagnostics?.some(item => item.severity === 1 && getDiagnosticMessage(item).includes("'!' erwartet bool"))).toBe(true);
   });
 });

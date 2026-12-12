@@ -98,7 +98,7 @@ interface Variable {
 
 /** AST-Schnittstelle einer lokalen oder globalen Variablendeklaration einschließlich Arraymetadaten. */
 interface VarDecl extends Variable {
-  /** Optionaler Ausdruck, mit dem die Variable initialisiert wird. */
+  /** Initialwert einer var-Deklaration; bei impliziten Schleifen- und Längenvariablen nicht vorhanden. */
   initializer?: Expr
   /** Kennzeichnet die Deklarationsform `var name[size]`. */
   isArrayVariable: boolean
@@ -128,13 +128,13 @@ interface StructAttDeclaration extends Variable {
 // =====================================================
 
 /**
- * Liest `var`, einen Namen, eine optionale Arraygröße und einen optionalen Initialisierer.
+ * Liest `var`, einen Namen, eine optionale Arraygröße und einen verpflichtenden Initialisierer.
  * Die Regel erzeugt direkt einen VarDecl-Knoten.
  */
 VarDeclaration returns VarDecl:
   'var' name=Identifier
   (isArrayVariable?='[' size=Expression ']')?
-  ('=' initializer=Expression)?
+  '=' initializer=Expression
 ;
 
 /** Liest einfache und zusammengesetzte Zuweisungen an eine Selection. */
@@ -554,7 +554,13 @@ Or returns Or:
 
 /** Liest beliebig viele logische UND-Verknuepfungen, etwa `a && b && c`. */
 And returns And:
-  left=Equality<spec=false> ( op+='&&' right+=Equality<spec=false> )*
+  left=NotExpression<spec=false> ( op+='&&' right+=NotExpression<spec=false> )*
+;
+
+/** Die Negation bindet stärker als UND, aber schwächer als Gleichheit und Vergleiche. */
+NotExpression<spec> returns Expr:
+    NotRule<spec>
+  | Equality<spec>
 ;
 
 /** Liest hoechstens einen Gleichheitsoperator; weitere sind Syntaxfehler. */
@@ -584,8 +590,7 @@ Exponentiation<spec> returns Exponentiation:
 
 /** Ein Vorzeichen vor einer Potenz bezieht sich auf die gesamte Potenz. */
 Unary<spec> returns Expr:
-    NotRule<spec>
-  | NegRule<spec>
+    NegRule<spec>
   | Exponentiation<spec>
 ;
 
@@ -602,7 +607,7 @@ PrefixUpdateRule<spec> returns PrefixUpdate:
 
 /** Liest eine rekursive logische Negation. */
 NotRule<spec> returns Not:
-  {Not} '!' value=Unary<spec>
+  {Not} '!' value=NotExpression<spec>
 ;
 
 /** Liest ein rekursives unäres Minus. */

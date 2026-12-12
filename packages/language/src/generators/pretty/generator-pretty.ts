@@ -386,7 +386,7 @@ function printExpr(expr: Expr): string {
   }
 
   if (isNot(expr)) {
-    return `!${printExpr(expr.value)}`;
+    return `(! ${printExpr(expr.value)})`;
   }
 
   if (isNeg(expr)) {

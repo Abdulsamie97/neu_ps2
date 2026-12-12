@@ -191,7 +191,7 @@ describe('PrettyPseudo2Generator', () => {
       '@requires vf_number(x)',
       '@ensures (vf_bool(result) == vf_truthy(x))',
       'func normalize(x) {',
-      '  return !(!x)',
+      '  return (! ((! x)))',
       '}',
       ''
     ].join('\n'));

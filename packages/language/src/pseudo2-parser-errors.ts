@@ -33,7 +33,7 @@ export class Pseudo2ParserErrorMessageProvider extends LangiumParserErrorMessage
   override buildNoViableAltMessage(options: AlternativeError): string {
     const rule = options.ruleName.replace(/\u200b/g, '');
     let expected: string;
-    if (rule === 'Unary' || rule === 'Primary') expected = 'Ausdruck';
+    if (['Unary', 'Primary', 'PowerBase', 'NotExpression'].includes(rule)) expected = 'Ausdruck';
     else if (rule === 'Identifier') expected = 'Bezeichner';
     else if (rule === 'Block') expected = 'einger\u00fcckter Block oder Block in geschweiften Klammern';
     else {
@@ -44,6 +44,9 @@ export class Pseudo2ParserErrorMessageProvider extends LangiumParserErrorMessage
   }
 
   override buildMismatchTokenMessage(options: Parameters<LangiumParserErrorMessageProvider['buildMismatchTokenMessage']>[0]): string {
+    if (options.ruleName.replace(/\u200b/g, '') === 'VarDeclaration' && expectedToken(options.expected) === '"="') {
+      return "Variablen und Arrays brauchen direkt einen Initialwert: 'var name = Wert' oder 'var name[Größe] = Wert'.";
+    }
     return `${expectedToken(options.expected)} erwartet. Gefunden: ${actualToken(options.actual)}.`;
   }
 

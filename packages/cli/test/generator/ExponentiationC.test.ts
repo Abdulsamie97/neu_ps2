@@ -20,10 +20,16 @@ var x = 2
 print ++x ^ 2
 print x++ ^ 2
 print - --x ^ 2
-print x`;
-const expected = '-4\n4\n512\n64\n0.25\n0.0625\n-0.25\n16\n4\n0\n-12\n9\n9\n-9\n3\n';
+print x
+print !3 < 4
+print !3 == 4
+print !!3 < 4
+print !3 < 4 && false
+print !-2 ^ 2 < 0
+print !3 < 4 ? 1 : 2`;
+const expected = '-4\n4\n512\n64\n0.25\n0.0625\n-0.25\n16\n4\n0\n-12\n9\n9\n-9\n3\nfalse\ntrue\ntrue\nfalse\nfalse\n2\n';
 
-test.skipIf(!compiler)('both compiled C variants agree with Python-style powers', async () => {
+test.skipIf(!compiler)('beide C-Varianten erhalten Potenz- und Negationsbindung', async () => {
   const services = createPseudo2Services(EmptyFileSystem);
   const document = services.shared.workspace.LangiumDocumentFactory.fromString(source, URI.parse('memory:/power-c.pseudo2'));
   await services.shared.workspace.DocumentBuilder.build([document], { validation: true });

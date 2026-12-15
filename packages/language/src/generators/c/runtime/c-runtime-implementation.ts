@@ -108,6 +108,7 @@ static Ps2Value* ps2_null(void) {
 }
 
 static Ps2Value* ps2_num(double number) {
+  if (!isfinite(number)) return ps2_undefined();
   Ps2Value* value = ps2_value(PS2_NUM);
   value->number = number;
   return value;
@@ -167,7 +168,7 @@ static Ps2Value* ps2_copy_value(Ps2Value* value) {
 
 static double ps2_as_num(Ps2Value* value) {
   if (value == 0 || value->kind == PS2_NULL || value->kind == PS2_UNDEFINED) {
-    return 0;
+    ps2_panic("Eine Zahl muss definiert sein.");
   }
   if (value->kind == PS2_NUM) {
     return value->number;
@@ -199,13 +200,18 @@ static int ps2_truthy(Ps2Value* value) {
   return 1;
 }
 
+static int ps2_condition(Ps2Value* value) {
+  if (value == 0 || value->kind != PS2_BOOL) ps2_panic("Eine Bedingung muss einen definierten bool-Wert haben.");
+  return value->boolean;
+}
+
 static char* ps2_to_cstring(Ps2Value* value) {
   char buffer[64];
   if (value == 0 || value->kind == PS2_NULL) {
     return ps2_strdup("null");
   }
   if (value->kind == PS2_UNDEFINED) {
-    return ps2_strdup("undefined");
+    return ps2_strdup("undef");
   }
   if (value->kind == PS2_BOOL) {
     return ps2_strdup(value->boolean ? "true" : "false");
@@ -408,6 +414,7 @@ static Ps2Value* ps2_concat(Ps2Value* left, Ps2Value* right) {
 }
 
 static Ps2Value* ps2_binary_op(const char* op, Ps2Value* left, Ps2Value* right) {
+  if (left->kind == PS2_UNDEFINED || right->kind == PS2_UNDEFINED) return ps2_undefined();
   if (strcmp(op, "+") == 0) {
     if ((left != 0 && left->kind == PS2_STRING) || (right != 0 && right->kind == PS2_STRING)) {
       return ps2_concat(left, right);
@@ -416,8 +423,8 @@ static Ps2Value* ps2_binary_op(const char* op, Ps2Value* left, Ps2Value* right) 
   }
   if (strcmp(op, "-") == 0) return ps2_num(ps2_as_num(left) - ps2_as_num(right));
   if (strcmp(op, "*") == 0) return ps2_num(ps2_as_num(left) * ps2_as_num(right));
-  if (strcmp(op, "/") == 0) return ps2_num(ps2_as_num(left) / ps2_as_num(right));
-  if (strcmp(op, "%") == 0 || strcmp(op, "mod") == 0) return ps2_num(fmod(ps2_as_num(left), ps2_as_num(right)));
+  if (strcmp(op, "/") == 0) return ps2_as_num(right) == 0 ? ps2_undefined() : ps2_num(ps2_as_num(left) / ps2_as_num(right));
+  if (strcmp(op, "%") == 0 || strcmp(op, "mod") == 0) return ps2_as_num(right) == 0 ? ps2_undefined() : ps2_num(fmod(ps2_as_num(left), ps2_as_num(right)));
   if (strcmp(op, "^") == 0) return ps2_num(pow(ps2_as_num(left), ps2_as_num(right)));
   ps2_panic("unknown operator");
   return ps2_null();

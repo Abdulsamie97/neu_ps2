@@ -79,7 +79,7 @@ print x`;
     expect(generateCProgram(model)).toContain('ps2_model_power(2, ps2_model_power(3, 2))');
     const executable = await valid('print -2 ^ 3 ^ 2');
     expect(generateDirectCProgram(executable, { runtime: 'implementation' }))
-      .toContain('(-pow(2.0, pow(3.0, 2.0)))');
+      .toContain('(-ps2_checked_number(pow(2.0, ps2_checked_number(pow(3.0, 2.0)))))');
     expect(() => generateDirectCProgram(executable)).toThrow();
   });
 

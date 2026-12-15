@@ -67,7 +67,7 @@ export function directCOptionalPrintRuntime(
     return [
       `static void ${name}(bool defined, ${type} value) {`,
       '  if (!defined) {',
-      '    puts("null");',
+      '    puts("undef");',
       '    return;',
       '  }',
       output,
@@ -75,7 +75,7 @@ export function directCOptionalPrintRuntime(
       '',
       `static void ${endName}(bool defined, ${type} value, const char *ending) {`,
       '  if (!defined) {',
-      '    fputs("null", stdout);',
+      '    fputs("undef", stdout);',
       '    fputs(ending, stdout);',
       '    return;',
       '  }',

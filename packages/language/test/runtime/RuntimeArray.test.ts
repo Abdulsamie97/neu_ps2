@@ -113,8 +113,8 @@ describe('RuntimeTestsArray', () => {
     `, '12345');
   });
 
-  test('empty array literal has length zero', async () => {
-    await assertExecResult(`
+  test('empty arrays cannot be passed to a parameter starting at one', async () => {
+    await assertExecThrows(`
       var A = [1,2]
 
       func printLen(X[1..n])
@@ -123,7 +123,7 @@ describe('RuntimeTestsArray', () => {
       printLen(A)
       A = []
       printLen(A)
-    `, '2 0');
+    `);
   });
 
   test('nested arrays support chained reads and writes', async () => {

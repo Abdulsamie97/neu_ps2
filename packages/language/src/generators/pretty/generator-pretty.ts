@@ -48,6 +48,7 @@ import {
   isNewExpr,
   isNot,
   isNullLiteral,
+  isUndefLiteral,
   isNumType,
   isOr,
   isPrintCommand,
@@ -424,6 +425,7 @@ function printExpr(expr: Expr): string {
   if (isNullLiteral(expr)) {
     return expr.type ? `null as ${expr.type.ref?.name ?? expr.type.$refText}` : 'null';
   }
+  if (isUndefLiteral(expr)) return expr.type ? `undef as ${printType(expr.type)}` : 'undef';
 
   if (isResultExpr(expr)) {
     return 'result';

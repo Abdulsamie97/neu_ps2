@@ -468,6 +468,8 @@ interface NullLiteral extends Expr {
   /** Optionaler Struct-Typ fuer einen typisierten Nullwert, etwa `null as Edge`. */
   type?: @StructDeclaration
 }
+/** Nicht definierter Wert eines primitiven Typs oder eines Arrays. */
+interface UndefLiteral extends Expr { type?: TypeRef }
 /** AST-Knoten der Konstruktion einer referenzierten Struct-Deklaration. */
 interface NewExpr extends Expr { type: @StructDeclaration }
 /** AST-Knoten eines gegebenenfalls leeren Arrayliterals. */
@@ -496,6 +498,11 @@ StringLit returns StringLiteral:
 /** Liest den Nullwert. Eine optionale Struct-Angabe bestimmt nur seinen statischen Typ. */
 NullLit returns NullLiteral:
   {NullLiteral} 'null' ('as' type=[StructDeclaration:Identifier])?
+;
+
+/** Eine Typangabe erlaubt die Deklaration eines zunächst nicht definierten Werts. */
+UndefLit returns UndefLiteral:
+  {UndefLiteral} 'undef' ('as' type=TypeRef)?
 ;
 
 /** Liest `new` und löst den folgenden Namen auf eine Struct-Deklaration auf. */
@@ -625,6 +632,7 @@ Primary<spec> returns Expr:
   | BoolLit
   | StringLit
   | NullLit
+  | UndefLit
   | UndefinedSpecRule
   | SpecPredicateRule<spec>
   | SpecConstantRule

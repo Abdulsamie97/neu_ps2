@@ -43,6 +43,7 @@ test('uses the JavaScript generator semantics for pure numeric, text and boolean
   const sources = [
     '2 + 3 * 4', '(2 + 3) * 4', '2 ^ 3 ^ 2', '(2 ^ 3) ^ 2', '-2 ^ 2', '2 ^ -2',
     '7 / 2', '8 / 2 / 2', '7 - 3 - 2', '-7 mod 3', '7 % 3', '1 / 0', '0 / 0',
+    'undef as num', '-(undef as num)', '2 ^ 1023 * 2', 'undef == undef',
     '"i=" + 3 + true', '!(1 <= 2) || 3 >= 3', 'null == null', 'false && true || true',
     'true ? 1 : 2', 'false ? "links" : "rechts"', 'false ? 1 : true ? 2 : 3'
   ];
@@ -56,7 +57,8 @@ test('uses the JavaScript generator semantics for pure numeric, text and boolean
   const output: unknown[] = [];
   const capture = (value: unknown) => output.push(value);
   runInNewContext(generateProgram(program), { console: { log: capture, __ps2_write: capture } });
-  expect(sources.map(source => evaluate(expression(source), new Map(), new Map(), {}))).toEqual(output);
+  expect(sources.map(source => evaluate(expression(source), new Map(), new Map(), {}))
+    .map(value => value === undefined ? 'undef' : value)).toEqual(output);
 });
 
 test('short-circuits missing values and rejects invalid operand types', () => {

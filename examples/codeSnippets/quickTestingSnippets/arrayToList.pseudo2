@@ -26,7 +26,8 @@ newStart = toEdgeList([7,8])
 
 print edgeListToString(newStart)  // OK   
 print edgeListToString(toEdgeList([3,23,67]))   //OK
-print edgeListToString(toEdgeList([]))   //OK
+var emptyEdges = null as edgeElem
+print edgeListToString(emptyEdges)
 //print edgeListToString(toEdgeList(null))   //null is converted to [] ?!
    
 //
@@ -42,8 +43,6 @@ func edgeListToString(first)
 
 func toEdgeList(A[1..n])
 	// print "DEB: n is " + n
-	if n==0
-		return null
 	var start=new edgeElem
 	start.vid = A[1]
 	//print "DEB: start.vid is " + start.vid

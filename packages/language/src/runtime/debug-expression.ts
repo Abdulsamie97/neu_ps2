@@ -8,8 +8,10 @@ import type { LangiumParser } from 'langium';
 import {
   isAddition, isAnd, isAttSelection, isBoolLiteral, isComparison, isEquality, isExponentiation,
   isGrouping, isIndexSelection, isIntLiteral, isMultiplication, isNeg, isNot, isNullLiteral,
+  isUndefLiteral,
   isOr, isStringLiteral, isVarRef, isConditionalExpr, type Expr
 } from '../generated/ast.js';
+import { PSEUDO2_PRIMITIVE_VALUES } from './primitive-values.js';
 
 export const MAX_DEBUG_EXPRESSION_LENGTH = 200;
 const booleanOperators = ['&&', '||', '==', '!=', '<', '<=', '>', '>='] as const;
@@ -18,7 +20,7 @@ type BinaryOperator = typeof binaryOperators[number];
 
 /** Uebertragbarer AST, der keine Aufrufe, Allokationen oder Schreiboperationen enthaelt. */
 export type DebugExpression =
-  | { kind: 'literal'; value: string | number | boolean | null }
+  | { kind: 'literal'; value: string | number | boolean | null | undefined }
   | { kind: 'variable'; name: string }
   | { kind: 'field'; receiver: DebugExpression; name: string }
   | { kind: 'index'; receiver: DebugExpression; index: DebugExpression }
@@ -37,6 +39,7 @@ function compile(expr: Expr): DebugExpression | undefined {
   if (isGrouping(expr)) return compile(expr.value);
   if (isBoolLiteral(expr)) return { kind: 'literal', value: expr.value === 'true' };
   if (isNullLiteral(expr)) return { kind: 'literal', value: null };
+  if (isUndefLiteral(expr)) return { kind: 'literal', value: undefined };
   if (isStringLiteral(expr) || isIntLiteral(expr)) return { kind: 'literal', value: expr.value };
   if (isNot(expr) || isNeg(expr)) {
     const value = compile(expr.value);
@@ -124,7 +127,7 @@ export function collectDebugNames(expression: DebugExpression): Set<string> {
 }
 
 /** Interpreter fuer die uebertragbaren Knoten, ohne eval oder new Function fuer Debug-Ausdruecke. */
-export const DEBUG_EXPRESSION_SCRIPT = String.raw`
+export const DEBUG_EXPRESSION_SCRIPT = PSEUDO2_PRIMITIVE_VALUES + String.raw`
 function requireDebugBoolean(value) {
   if (typeof value !== 'boolean') throw new Error('Ein boolescher Wert ist erforderlich.');
   return value;
@@ -187,6 +190,7 @@ function evaluateDebugExpression(expression, locals, globals, fieldNames, bindin
     var right = read(node.right);
     if (node.op === '==') return left === right;
     if (node.op === '!=') return left !== right;
+    if (left === undefined || right === undefined) return __ps2_binary(node.op, left, right);
     if (node.op === '+' && (typeof left === 'string' || typeof right === 'string') && concatScalar(left) && concatScalar(right)) {
       return String(left) + String(right);
     }
@@ -194,19 +198,7 @@ function evaluateDebugExpression(expression, locals, globals, fieldNames, bindin
       throw new Error(node.op === '+' ? 'Operator + erwartet zwei Zahlen oder Text mit einem skalaren Wert.'
         : 'Operator ' + node.op + ' erwartet zwei Zahlen.');
     }
-    switch (node.op) {
-      case '+': return left + right;
-      case '-': return left - right;
-      case '*': return left * right;
-      case '/': return left / right;
-      case '%': case 'mod': return left % right;
-      case '^': return left ** right;
-      case '<': return left < right;
-      case '<=': return left <= right;
-      case '>': return left > right;
-      case '>=': return left >= right;
-    }
-    throw new Error('Unbekannter Operator: ' + node.op + '.');
+    return __ps2_binary(node.op, left, right);
   }
 
   function read(node) {
@@ -219,8 +211,9 @@ function evaluateDebugExpression(expression, locals, globals, fieldNames, bindin
       case 'conditional': return requireDebugBoolean(read(node.condition)) ? read(node.thenExpr) : read(node.elseExpr);
       case 'unary':
         var value = read(node.value);
+        if (value === undefined && node.op !== '!') return undefined;
         if (node.op === '!') return !requireDebugBoolean(value);
-        if (node.op === '-' && typeof value === 'number') return -value;
+        if (node.op === '-' && typeof value === 'number') return __ps2_unary('-', value);
         throw new Error('Das Vorzeichen - erwartet eine Zahl.');
     }
     throw new Error('Unbekannter Debug-Ausdruck.');

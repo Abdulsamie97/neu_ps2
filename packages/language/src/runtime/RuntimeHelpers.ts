@@ -43,7 +43,12 @@ function __ps2_arraySet(array, index, value) {
 }
 
 function __ps2_arrayLength(array) {
+  if (array === undefined) throw new Error('Die Länge eines undef-Arrays ist nicht definiert.');
   return array instanceof ObservableArray ? array.length() : array.length;
+}
+
+function __ps2_requireArrayParameter(array, name) {
+  if (__ps2_arrayLength(array) < 1) throw new Error('Arrayparameter ' + name + ' braucht mindestens ein Element.');
 }
 
 function __ps2_struct(fields) {
@@ -83,9 +88,10 @@ function __ps2_wrapValue(value, kind) {
 }
 
 function __ps2_structRef(value) {
-  if (value === null || value === undefined) {
+  if (value === null) {
     return null;
   }
+  if (value === undefined) throw new Error('undef ist keine Structreferenz.');
   return value instanceof ObservableStruct ? value.getRef() : value;
 }
 
@@ -101,6 +107,7 @@ function __ps2_asStruct(value) {
 }
 
 function __ps2_write(value, ending) {
+  value = __ps2_display(value);
   if (typeof console !== "undefined" && typeof console.__ps2_write === "function") {
     console.__ps2_write(value, ending);
     return;

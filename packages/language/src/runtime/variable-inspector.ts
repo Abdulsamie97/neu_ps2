@@ -137,7 +137,7 @@ ${DEBUG_BREAKPOINT_SCRIPT}
 
 function formatValue(value) {
   if (typeof value === 'string') return value;
-  if (typeof value === 'undefined') return 'undefined';
+  if (typeof value === 'undefined') return 'undef';
   if (typeof value === 'bigint') return String(value) + 'n';
   if (value instanceof Error) return value.name + ': ' + value.message;
   try {
@@ -150,9 +150,10 @@ function formatValue(value) {
 
 function formatVariable(value, fieldNames, depth, path) {
   if (value === null) return 'null';
-  if (value === undefined) return 'undefined';
+  if (value === undefined) return 'undef';
   if (typeof value === 'string') return JSON.stringify(value);
   if (typeof value !== 'object') return String(value);
+  if (Object.prototype.hasOwnProperty.call(value, 'ref') && value.ref === undefined) return 'undef';
   if (path.has(value)) return '[Zyklus]';
   if (depth >= 4) return '...';
   path.add(value);

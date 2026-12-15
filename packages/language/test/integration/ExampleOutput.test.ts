@@ -31,11 +31,11 @@ const exampleOutputs: Array<[string, string]> = [
   ],
   [
     'serverExamples/basicLanguageConcepts/022_datastructure_array.pseudo2',
-    '43 a 6 14 23 24 24 58 58 111 111 3 false 0 true finished'
+    '43 a 6 14 23 24 24 58 58 111 111 3 0 finished'
   ],
   [
     'serverExamples/basicLanguageConcepts/023_datastructure_struct.pseudo2',
-    '1 2 3 28 28 28 28 30 30 30 null 25 null finished'
+    '1 2 3 28 28 28 28 30 30 30 undef 25 undef finished'
   ],
   [
     'serverExamples/basicLanguageConcepts/031_loop_for.pseudo2',

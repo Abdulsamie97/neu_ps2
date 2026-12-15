@@ -13,7 +13,7 @@ import { assertExecResult, assertExecThrows } from '../helpers/runtime-test-util
 
 /** Ausführungsbasierte Regressionstests der Pseudo2-Struct- und Methodensemantik. */
 describe('RuntimeTestsStruct', () => {
-  test('all declared field kinds start at null without making the new object null', async () => {
+  test('primitive Felder starten mit undef, Structreferenzen mit null', async () => {
     await assertExecResult(`
       struct Link
         num key
@@ -29,10 +29,10 @@ describe('RuntimeTestsStruct', () => {
       print L.active
       print L.values
       print L.next
-      print L.key == null
-      print L.label == null
-      print L.active == null
-      print L.values == null
+      print L.key == undef
+      print L.label == undef
+      print L.active == undef
+      print L.values == undef
       print L.next == null
       print L.key == 0
       print L.active == false
@@ -40,11 +40,11 @@ describe('RuntimeTestsStruct', () => {
       L.active = false
       L.label = ""
       L.values = []
-      print L.key == null
-      print L.active == null
-      print L.label == null
-      print L.values == null
-    `, 'false null null null null null true true true true true false false false false false false');
+      print L.key == undef
+      print L.active == undef
+      print L.label == undef
+      print L.values == undef
+    `, 'false undef undef undef undef null true true true true true false false false false false false');
   });
 
   test('linked-list traversal stops at the default null next field', async () => {
@@ -63,7 +63,7 @@ describe('RuntimeTestsStruct', () => {
       print count(L)
       print tail.key
       print tail.next == null
-    `, '2 null true');
+    `, '2 undef true');
   });
 
   test('simple struct attribute access', async () => {
@@ -112,7 +112,7 @@ describe('RuntimeTestsStruct', () => {
         var pi = arrDiffPerson[i]
         print i
         print pi.age
-    `, '1 null 2 25 3 null');
+    `, '1 undef 2 25 3 undef');
   });
 
   test('struct array element can replace an existing struct variable', async () => {
@@ -133,7 +133,7 @@ describe('RuntimeTestsStruct', () => {
         var pi = arrDiffPerson[i]
         print i
         print pi.age
-    `, '1 null 2 25 3 null');
+    `, '1 undef 2 25 3 undef');
   });
 
   test('struct variables compare by reference and support null', async () => {

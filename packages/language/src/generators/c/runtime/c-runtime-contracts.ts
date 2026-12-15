@@ -52,6 +52,12 @@ fixpoint int ps2_model_array_length(Ps2Value* value);
 fixpoint int ps2_model_int(Ps2Value* value);
 fixpoint real ps2_model_real(Ps2Value* value);
 fixpoint bool ps2_model_integral(Ps2Value* value);
+fixpoint bool ps2_model_zero(Ps2Value* value) {
+    return ps2_model_integral(value) ? ps2_model_int(value) == 0 : ps2_model_real(value) == 0;
+}
+fixpoint bool ps2_model_negative(Ps2Value* value) {
+    return ps2_model_integral(value) ? ps2_model_int(value) < 0 : ps2_model_real(value) < 0;
+}
 fixpoint real ps2_model_real_divide(real left, real right);
 fixpoint Ps2Value* ps2_model_array_item(Ps2Value* value, int index);
 fixpoint Ps2Value* ps2_model_struct_field(Ps2Value* value, int field);
@@ -89,6 +95,10 @@ lemma void ps2_repeat_update_prefix(list<Ps2Value*> items, int index, Ps2Value* 
     }
 }
 predicate ps2_array_state(Ps2Value* value; list<Ps2Value*> items);
+// Die Zustandsliste enthält genau die Elemente des modellierten Arrays.
+lemma void ps2_array_state_length(Ps2Value* value);
+    requires ps2_array_state(value, ?items);
+    ensures ps2_array_state(value, items) &*& ps2_model_array_length(value) == length(items);
 predicate ps2_struct_builder_state(Ps2Struct* value; int capacity, list<pair<int, Ps2Value*> > fields);
 predicate ps2_struct_state(Ps2Value* value; list<pair<int, Ps2Value*> > fields);
 fixpoint Ps2Value* ps2_struct_field_lookup(int field, list<pair<int, Ps2Value*> > fields) {
@@ -222,29 +232,33 @@ void ps2_struct_set_model(Ps2Value* value, const char* field, int field_id, Ps2V
     //@ requires ps2_struct_state(value, ?fields);
     //@ ensures ps2_struct_state(value, ps2_struct_field_update(field_id, new_value, fields)) &*& ps2_struct_field_lookup(field_id, ps2_struct_field_update(field_id, new_value, fields)) == new_value;
 
+int ps2_condition(Ps2Value* value);
+    //@ requires true;
+    //@ ensures ps2_model_kind(value) == ps2_bool_kind &*& result == (ps2_model_bool(value) ? 1 : 0);
+
 Ps2Value* ps2_add(Ps2Value* left, Ps2Value* right);
     //@ requires true;
-    //@ ensures result != 0 &*& ps2_model_value(result) == true &*& (ps2_model_kind(left) == ps2_string_kind || ps2_model_kind(right) == ps2_string_kind ? ps2_model_kind(result) == ps2_string_kind &*& ps2_model_string(result) == true &*& ps2_model_string_content(result) == append(ps2_model_to_string_content(left), ps2_model_to_string_content(right)) &*& ps2_model_to_string_content(result) == ps2_model_string_content(result) : ps2_model_kind(result) == ps2_number_kind &*& ps2_model_integral(result) == (ps2_model_integral(left) && ps2_model_integral(right)) &*& (ps2_model_integral(left) && ps2_model_integral(right) ? ps2_model_int(result) == ps2_model_int(left) + ps2_model_int(right) : true) &*& ps2_model_real(result) == ps2_model_real(left) + ps2_model_real(right));
+    //@ ensures result != 0 &*& ps2_model_value(result) == true &*& (ps2_model_kind(left) == ps2_undefined_kind || ps2_model_kind(right) == ps2_undefined_kind ? ps2_model_kind(result) == ps2_undefined_kind &*& ps2_model_undefined(result) == true : ((ps2_model_kind(left) == ps2_string_kind || ps2_model_kind(right) == ps2_string_kind ? ps2_model_kind(result) == ps2_string_kind &*& ps2_model_string(result) == true &*& ps2_model_string_content(result) == append(ps2_model_to_string_content(left), ps2_model_to_string_content(right)) &*& ps2_model_to_string_content(result) == ps2_model_string_content(result) : ps2_model_kind(result) == ps2_number_kind &*& ps2_model_integral(result) == (ps2_model_integral(left) && ps2_model_integral(right)) &*& (ps2_model_integral(left) && ps2_model_integral(right) ? ps2_model_int(result) == ps2_model_int(left) + ps2_model_int(right) : true) &*& ps2_model_real(result) == ps2_model_real(left) + ps2_model_real(right))));
 
 Ps2Value* ps2_subtract(Ps2Value* left, Ps2Value* right);
     //@ requires true;
-    //@ ensures result != 0 &*& ps2_model_value(result) == true &*& ps2_model_kind(result) == ps2_number_kind &*& ps2_model_integral(result) == (ps2_model_integral(left) && ps2_model_integral(right)) &*& (ps2_model_integral(left) && ps2_model_integral(right) ? ps2_model_int(result) == ps2_model_int(left) - ps2_model_int(right) : true) &*& ps2_model_real(result) == ps2_model_real(left) - ps2_model_real(right);
+    //@ ensures result != 0 &*& ps2_model_value(result) == true &*& (ps2_model_kind(left) == ps2_undefined_kind || ps2_model_kind(right) == ps2_undefined_kind ? ps2_model_kind(result) == ps2_undefined_kind &*& ps2_model_undefined(result) == true : (ps2_model_kind(result) == ps2_number_kind &*& ps2_model_integral(result) == (ps2_model_integral(left) && ps2_model_integral(right)) &*& (ps2_model_integral(left) && ps2_model_integral(right) ? ps2_model_int(result) == ps2_model_int(left) - ps2_model_int(right) : true) &*& ps2_model_real(result) == ps2_model_real(left) - ps2_model_real(right)));
 
 Ps2Value* ps2_multiply(Ps2Value* left, Ps2Value* right);
     //@ requires true;
-    //@ ensures result != 0 &*& ps2_model_value(result) == true &*& ps2_model_kind(result) == ps2_number_kind &*& ps2_model_integral(result) == (ps2_model_integral(left) && ps2_model_integral(right)) &*& (ps2_model_integral(left) && ps2_model_integral(right) ? ps2_model_int(result) == ps2_model_int(left) * ps2_model_int(right) : true) &*& ps2_model_real(result) == ps2_model_real(left) * ps2_model_real(right);
+    //@ ensures result != 0 &*& ps2_model_value(result) == true &*& (ps2_model_kind(left) == ps2_undefined_kind || ps2_model_kind(right) == ps2_undefined_kind ? ps2_model_kind(result) == ps2_undefined_kind &*& ps2_model_undefined(result) == true : (ps2_model_kind(result) == ps2_number_kind &*& ps2_model_integral(result) == (ps2_model_integral(left) && ps2_model_integral(right)) &*& (ps2_model_integral(left) && ps2_model_integral(right) ? ps2_model_int(result) == ps2_model_int(left) * ps2_model_int(right) : true) &*& ps2_model_real(result) == ps2_model_real(left) * ps2_model_real(right)));
 
 Ps2Value* ps2_divide(Ps2Value* left, Ps2Value* right);
     //@ requires true;
-    //@ ensures result != 0 &*& ps2_model_value(result) == true &*& ps2_model_kind(result) == ps2_number_kind &*& ps2_model_integral(result) == (ps2_model_integral(left) && ps2_model_integral(right) && ps2_model_int(right) != 0 && ps2_model_int(left) % ps2_model_int(right) == 0) &*& ps2_model_real(result) == ps2_model_real_divide(ps2_model_real(left), ps2_model_real(right)) &*& (ps2_model_integral(result) ? ps2_model_int(result) == ps2_model_int(left) / ps2_model_int(right) : true);
+    //@ ensures result != 0 &*& ps2_model_value(result) == true &*& (ps2_model_kind(left) == ps2_undefined_kind || ps2_model_kind(right) == ps2_undefined_kind || ps2_model_zero(right) ? ps2_model_kind(result) == ps2_undefined_kind &*& ps2_model_undefined(result) == true : (ps2_model_kind(result) == ps2_number_kind &*& ps2_model_integral(result) == (ps2_model_integral(left) && ps2_model_integral(right) && ps2_model_int(right) != 0 && ps2_model_int(left) % (ps2_model_int(right) == 0 ? 1 : ps2_model_int(right)) == 0) &*& ps2_model_real(result) == ps2_model_real_divide(ps2_model_real(left), ps2_model_real(right)) &*& (ps2_model_integral(result) ? ps2_model_int(result) == ps2_model_int(left) / (ps2_model_int(right) == 0 ? 1 : ps2_model_int(right)) : true)));
 
 Ps2Value* ps2_modulo(Ps2Value* left, Ps2Value* right);
     //@ requires true;
-    //@ ensures result != 0 &*& ps2_model_value(result) == true &*& ps2_model_kind(result) == ps2_number_kind &*& ps2_model_integral(result) == (ps2_model_integral(left) && ps2_model_integral(right) && ps2_model_int(right) != 0) &*& (ps2_model_integral(result) ? ps2_model_int(result) == ps2_model_int(left) % ps2_model_int(right) &*& ps2_model_real(result) == real_of_int(ps2_model_int(result)) : true);
+    //@ ensures result != 0 &*& ps2_model_value(result) == true &*& (ps2_model_kind(left) == ps2_undefined_kind || ps2_model_kind(right) == ps2_undefined_kind || ps2_model_zero(right) ? ps2_model_kind(result) == ps2_undefined_kind &*& ps2_model_undefined(result) == true : (ps2_model_kind(result) == ps2_number_kind &*& ps2_model_integral(result) == (ps2_model_integral(left) && ps2_model_integral(right) && ps2_model_int(right) != 0) &*& (ps2_model_integral(result) ? ps2_model_int(result) == ps2_model_int(left) % (ps2_model_int(right) == 0 ? 1 : ps2_model_int(right)) &*& ps2_model_real(result) == real_of_int(ps2_model_int(result)) : true)));
 
 Ps2Value* ps2_power(Ps2Value* left, Ps2Value* right);
     //@ requires true;
-    //@ ensures result != 0 &*& ps2_model_value(result) == true &*& ps2_model_kind(result) == ps2_number_kind &*& ps2_model_integral(result) == (ps2_model_integral(left) && ps2_model_integral(right) && 0 <= ps2_model_int(right)) &*& (ps2_model_integral(result) ? ps2_model_int(result) == ps2_model_power(ps2_model_int(left), ps2_model_int(right)) &*& ps2_model_real(result) == real_of_int(ps2_model_int(result)) : true);
+    //@ ensures result != 0 &*& ps2_model_value(result) == true &*& (ps2_model_kind(left) == ps2_undefined_kind || ps2_model_kind(right) == ps2_undefined_kind || (ps2_model_zero(left) && ps2_model_negative(right)) || (ps2_model_negative(left) && !ps2_model_integral(right)) ? ps2_model_kind(result) == ps2_undefined_kind &*& ps2_model_undefined(result) == true : (ps2_model_kind(result) == ps2_number_kind &*& ps2_model_integral(result) == (ps2_model_integral(left) && ps2_model_integral(right) && 0 <= ps2_model_int(right)) &*& (ps2_model_integral(result) ? ps2_model_int(result) == ps2_model_power(ps2_model_int(left), ps2_model_int(right)) &*& ps2_model_real(result) == real_of_int(ps2_model_int(result)) : true)));
 
 int ps2_less(Ps2Value* left, Ps2Value* right);
     //@ requires true;

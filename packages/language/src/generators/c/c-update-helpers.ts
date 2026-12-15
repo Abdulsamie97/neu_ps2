@@ -26,10 +26,11 @@ export function generateCUpdateHelpers(): string {
 function generateUpdateHelper(position: 'pre' | 'post', direction: 'inc' | 'dec', offset: string, returnNew: boolean): string {
   const delta = direction === 'inc' ? '+ 1' : '- 1';
   const oldResult = `ps2_model_kind(result) == ps2_model_kind(before) &*& ps2_model_integral(result) == ps2_model_integral(before) &*& ps2_model_int(result) == ps2_model_int(before) &*& ps2_model_real(result) == ps2_model_real(before)`;
-  const newResult = `ps2_model_kind(result) == ps2_number_kind &*& ps2_model_integral(result) == ps2_model_integral(before) &*& (ps2_model_integral(before) && ps2_model_kind(before) == ps2_number_kind ? ps2_model_int(result) == ps2_model_int(before) ${delta} : true)`;
+  const updated = (value: string) => `(ps2_model_kind(before) == ps2_undefined_kind ? ps2_model_kind(${value}) == ps2_undefined_kind &*& ps2_model_undefined(${value}) == true : ps2_model_kind(${value}) == ps2_number_kind &*& ps2_model_integral(${value}) == ps2_model_integral(before) &*& (ps2_model_integral(before) && ps2_model_kind(before) == ps2_number_kind ? ps2_model_int(${value}) == ps2_model_int(before) ${delta} : true))`;
+  const newResult = updated('result');
   return `static Ps2Value* ps2_${position}_${direction}(Ps2Value** slot)
     //@ requires *slot |-> ?before;
-    //@ ensures *slot |-> ?after &*& after != 0 &*& ps2_model_value(after) == true &*& ps2_model_kind(after) == ps2_number_kind &*& ps2_model_integral(after) == ps2_model_integral(before) &*& (ps2_model_integral(before) && ps2_model_kind(before) == ps2_number_kind ? ps2_model_int(after) == ps2_model_int(before) ${delta} : true) &*& result != 0 &*& ps2_model_value(result) == true &*& ${returnNew ? newResult : oldResult};
+    //@ ensures *slot |-> ?after &*& after != 0 &*& ps2_model_value(after) == true &*& ${updated('after')} &*& result != 0 &*& ps2_model_value(result) == true &*& ${returnNew ? newResult : oldResult};
 {
   Ps2Value* old_value = ps2_copy_value(*slot);
   Ps2Value* next_value = ps2_subtract(old_value, ps2_int(${offset}));

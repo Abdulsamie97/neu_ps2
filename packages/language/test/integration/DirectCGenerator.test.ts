@@ -159,7 +159,7 @@ print inc(2)`;
     expect((document.diagnostics ?? []).filter(d => d.severity === 1).map(d => d.message)).toEqual([]);
     const c = generateDirectCProgram(model, { runtime: 'implementation' });
     expect(c).toContain('double half(double a)');
-    expect(c).toContain('return (a / 2.0);');
+    expect(c).toContain('return ps2_checked_number((a / 2.0));');
   });
 
   test('emits floating literals for both operands of native division', async () => {
@@ -169,7 +169,7 @@ print inc(2)`;
     `);
     expect((document.diagnostics ?? []).filter(d => d.severity === 1).map(d => d.message)).toEqual([]);
     const c = generateDirectCProgram(model, { runtime: 'implementation' });
-    expect(c).toContain('double value = (3.0 / 2.0);');
+    expect(c).toContain('double value = ps2_checked_number((3.0 / 2.0));');
     expect(c).toContain('printf("%.15g\\n", value);');
   });
 

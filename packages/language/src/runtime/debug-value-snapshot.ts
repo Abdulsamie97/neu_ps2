@@ -21,6 +21,7 @@ function unwrapDebugValue(value) {
     if (typeof value.get === 'function' && Object.prototype.hasOwnProperty.call(value, 'value')) return value.get();
     if (typeof value.getRef === 'function') return value.getRef();
     if (Array.isArray(value.ref)) return value.ref;
+    if (Object.hasOwn(value, 'ref') && value.ref === undefined) return undefined;
   }
   return value;
 }
@@ -41,7 +42,7 @@ function describeDebugValue(value, fieldNames, budget) {
       var preview = content.slice(0, 240);
       return { text: JSON.stringify(preview) + (preview.length < content.length ? '...' : '') };
     }
-    if (content === null || typeof content !== 'object') return { text: String(content) };
+    if (content === null || typeof content !== 'object') return { text: content === undefined ? 'undef' : String(content) };
     // Die Referenz hinter dem Wrapper erkennt auch Zyklen ueber Alias-Variablen.
     if (ancestors.has(content)) return { text: '[Zyklus]' };
 

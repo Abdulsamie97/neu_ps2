@@ -52,6 +52,7 @@ import {
   isNewExpr,
   isNot,
   isNullLiteral,
+  isUndefLiteral,
   isOr,
   isPrintCommand,
   isPostfixUpdate,
@@ -83,6 +84,7 @@ export function printExpr(expr: Expr): string {
   if (isBoolLiteral(expr)) return String(expr.value);
   if (isStringLiteral(expr)) return JSON.stringify(expr.value);
   if (isNullLiteral(expr)) return expr.type ? `null as ${expr.type.ref?.name ?? expr.type.$refText}` : 'null';
+  if (isUndefLiteral(expr)) return expr.type ? `undef as ${expr.type.$cstNode?.text ?? '?'}` : 'undef';
   if (isResultExpr(expr)) return 'result';
   if (isSpecPredicateExpr(expr)) return `${expr.kind}(${(expr.args ?? []).map(printExpr).join(',')})`;
   if (isGrouping(expr)) return `(${printExpr(expr.value)})`;

@@ -2329,7 +2329,7 @@ function formatValue(value: unknown): string {
         return `${value.name}: ${value.message}`;
     }
     if (value === undefined) {
-        return 'undefined';
+        return 'undef';
     }
 
     try {

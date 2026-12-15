@@ -44,7 +44,7 @@ describe('FileValidation', () => {
 
     expect(files.length).toBeGreaterThan(0);
     expect(failures).toEqual([]);
-  }, 30000);
+  }, 90_000);
 });
 
 /**

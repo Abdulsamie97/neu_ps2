@@ -22,8 +22,8 @@ export const OBSERVABLE_ARRAY_RUNTIME = String.raw`var ObservableArray = functio
     this.ref = val.get();
   } else if (val instanceof Array) {
     this.ref = val;
-  } else if (val === null || val === undefined) {
-    this.ref = new Array();
+  } else if (val === undefined) {
+    this.ref = undefined;
   } else {
     throw new Error("ObservableArray- Constructor: Incompatible type" + val);
   }
@@ -31,6 +31,7 @@ export const OBSERVABLE_ARRAY_RUNTIME = String.raw`var ObservableArray = functio
 
 ObservableArray.prototype.get = function (index) {
   if (index !== undefined && index !== null) {
+    if (this.ref === undefined) throw new Error('Zugriff auf ein undef-Array.');
     if (index > this.ref.length - 1 || index < 0) {
       throw new Error("Arrayindex " + (index + 1) + " liegt au\u00dferhalb des Arrays (L\u00e4nge " + this.ref.length + ").");
     }
@@ -45,10 +46,13 @@ ObservableArray.prototype.set = function (val, index) {
       this.ref = val.get();
     } else if (val instanceof Array) {
       this.ref = val;
+    } else if (val === undefined) {
+      this.ref = undefined;
     } else {
       throw new Error(this.name + " - Setter: Incompatible type");
     }
   } else {
+    if (this.ref === undefined) throw new Error('Zugriff auf ein undef-Array.');
     if (index > this.ref.length - 1 || index < 0) {
       throw new Error("Arrayindex " + (index + 1) + " liegt au\u00dferhalb des Arrays (L\u00e4nge " + this.ref.length + ").");
     }
@@ -57,5 +61,6 @@ ObservableArray.prototype.set = function (val, index) {
 };
 
 ObservableArray.prototype.length = function () {
-  return this.ref === null ? 0 : this.ref.length;
+  if (this.ref === undefined) throw new Error('Die Länge eines undef-Arrays ist nicht definiert.');
+  return this.ref.length;
 };`;

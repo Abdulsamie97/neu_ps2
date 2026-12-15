@@ -117,7 +117,7 @@ const KEYWORDS = new Set([
   'as', 'assert', 'assume', 'bool', 'by', 'close', 'decreases', 'do', 'downto',
   'else', 'end', 'ensures', 'false', 'for', 'func', 'if', 'import', 'INT_MAX', 'INT_MIN', 'invariant',
   'leak', 'length', 'mod', 'new', 'null', 'num', 'open', 'print', 'requires', 'result',
-  'return', 'string', 'struct', 'terminates', 'this', 'throw', 'to', 'true', 'undefined',
+  'return', 'string', 'struct', 'terminates', 'this', 'throw', 'to', 'true', 'undef', 'undefined',
   'var', 'while'
 ]);
 

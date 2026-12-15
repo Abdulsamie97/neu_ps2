@@ -70,12 +70,12 @@ func printGraph(A[1..n])
 func init(A[1..n])
     A[1]=toEdgeList([2,3])
     //A[2]=toEdgeList([4])
-    A[2]=toEdgeList([])
+    A[2]=null
     A[3]=toEdgeList([4])
     A[4]=toEdgeList([5])
     //A[5]=toEdgeList([2])
-    A[5]=toEdgeList([])
-    A[6]=toEdgeList([])
+    A[5]=null
+    A[6]=null
 //*/
 /*
 // example of directed binary tree 
@@ -96,8 +96,6 @@ func edgeListToString(first)
     
 
 func toEdgeList(A[1..n])
-    if n==0
-        return null
     var start=new edgeElem
     start.vid = A[1]
     start.next=null
@@ -109,4 +107,4 @@ func toEdgeList(A[1..n])
         e.next=null
         last.next=e
         last=e
-    return start    
+    return start

@@ -110,7 +110,7 @@ print peek(head)
   expect(child(head, 'key')?.text).toBe('5');
   expect(child(child(head, 'items'), '[1]')?.text).toBe('2');
   expect(child(child(head, 'items'), '[2]')?.text).toBe('4');
-  expect(child(child(head, 'next'), 'items')?.text).toBe('null');
+  expect(child(child(head, 'next'), 'items')?.text).toBe('undef');
   expect(child(child(head, 'next'), 'next')).toEqual({ text: '[Zyklus]' });
   expect(pause?.globals.find(value => value.name === 'empty')?.debugValue).toEqual({ text: 'Array (0)' });
 

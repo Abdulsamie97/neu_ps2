@@ -22,6 +22,15 @@ getrennten Beweisständen. Die vollständige Portierung ist noch in Arbeit.
 
 ## Pseudo2-Sprachversion
 
+Version 0.10.0 trennt fehlende Structreferenzen von undefinierten Werten:
+Structreferenzen verwenden `null`, primitive Typen und Arrays `undef`.
+Beispiele sind `var e = null as Edge`, `var a = undef as num` und
+`var A = undef as num[]`. Neue primitive Structfelder sind zunächst `undef`;
+Structreferenzfelder sind `null`. Eine Division durch null ergibt `undef`.
+Arrayparameter wie `A[1..n]` verlangen mindestens ein Element. Leere Arrays
+bleiben möglich, dürfen aber nicht an solche Parameter übergeben werden.
+[Sprachregeln, C-Grenzen und Stack-Beweis](docs/sprachmodell/README.md).
+
 Version 0.9.0 verlangt bei jeder `var`-Deklaration sofort einen Initialwert:
 `var a = 10`, `var A[4] = 0` oder `var A = [1, 2, 3, 4]`.
 Der dadurch bestimmte Variablentyp und der Elementtyp eines Arrays bleiben fest.
@@ -1124,10 +1133,10 @@ npm run build:standalone
 Der normale Gesamtbuild `npm run build` erzeugt diese Datei ebenfalls neu. Der
 separate Befehl ist fuer einen gezielten Standalone-Neubau ohne Vite-Bundle gedacht.
 
-Die fertige Datei liegt bei Version 0.9.0 danach hier:
+Die fertige Datei liegt bei Version 0.10.0 danach hier:
 
 ```text
-packages/standalone-web/dist/pseudo2-Editor_V-0.9.0.html
+packages/standalone-web/dist/pseudo2-Editor_V-0.10.0.html
 ```
 
 Der Dateiname `pseudo2-Editor_V-<Version>.html` wird automatisch aus der zentralen

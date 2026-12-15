@@ -52,6 +52,7 @@ import {
   isBoolLiteral,
   isStringLiteral,
   isNullLiteral,
+  isUndefLiteral,
   isNewExpr,
   isThisExpr,
   isVarRef,
@@ -240,6 +241,7 @@ export class Pseudo2TypeComputer {
       if (!e.type) return TYPE_STRUCT_UNKNOWN;
       return e.type.ref ? TYPE_STRUCT(e.type.ref.name) : TYPE_UNKNOWN;
     }
+    if (isUndefLiteral(e)) return e.type ? this.typeForTypeRef(e.type) : TYPE_UNKNOWN;
     if (isArrayLiteral(e)) return this.handleArrayLiteral(e, ctx);
     if (isSpecPredicateExpr(e)) return this.handleSpecPredicate(e);
 

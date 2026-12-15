@@ -174,8 +174,8 @@ structWorker.onmessage({ data: {
   fieldNames: collectStructFieldNames(structProgram, structContext)
 } });
 assert.equal(structMessages.at(-1).error, undefined);
-assert.equal(structMessages.at(-1).variables.find(item => item.name === 'L1').value, '{key: null, next: null}');
-assert.equal(structMessages.at(-1).variables.find(item => item.name === 'L').value, '{key: 5, next: {key: null, next: null}}');
+assert.equal(structMessages.at(-1).variables.find(item => item.name === 'L1').value, '{key: undef, next: null}');
+assert.equal(structMessages.at(-1).variables.find(item => item.name === 'L').value, '{key: 5, next: {key: undef, next: null}}');
 
 const stepJavaScript = generateProgram(tracedProgram, Pseudo2GeneratorContext.fromProgram(tracedProgram, true, true));
 assert.ok(stepJavaScript.includes('__ps2_step(5)'), 'Debug output must retain the Pseudo2 source line.');

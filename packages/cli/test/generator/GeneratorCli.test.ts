@@ -75,7 +75,7 @@ print check()
     }
   }, 120_000);
 
-  test('both C generators preserve null defaults and linked-list termination', async () => {
+  test('both C generators distinguish undef fields from null struct references', async () => {
     if (!resolveCCompiler()) return;
     const destination = fs.mkdtempSync(path.join(os.tmpdir(), 'pseudo2-null-defaults-'));
     const sourcePath = path.join(destination, 'defaults.pseudo2');
@@ -96,10 +96,10 @@ print L.label
 print L.active
 print L.values
 print L.next
-print L.key == null
-print L.label == null
-print L.active == null
-print L.values == null
+print L.key == undef
+print L.label == undef
+print L.active == undef
+print L.values == undef
 print L.next == null
 print L.key == 0
 print L.active == false
@@ -107,15 +107,15 @@ L.key = 0
 L.active = false
 L.label = ""
 L.values = []
-print L.key == null
-print L.active == null
-print L.label == null
-print L.values == null
+print L.key == undef
+print L.active == undef
+print L.label == undef
+print L.values == undef
 L.next = new Link
 print count(L)
 `, 'utf8');
     const expected = [
-      'false', 'null', 'null', 'null', 'null', 'null',
+      'false', 'undef', 'undef', 'undef', 'undef', 'null',
       'true', 'true', 'true', 'true', 'true', 'false', 'false',
       'false', 'false', 'false', 'false', '2'
     ].join('\n');
@@ -132,16 +132,16 @@ print count(L)
     }
   }, 90_000);
 
-  test('VeriFast proves default null but not zero or undefined in both C generators', async () => {
+  test('VeriFast proves primitive undef defaults but not an assigned number in both C generators', async () => {
     if (!fs.existsSync(verifastExe)) return;
     const destination = fs.mkdtempSync(path.join(os.tmpdir(), 'pseudo2-null-proofs-'));
     const sourcePath = path.join(destination, 'proof.pseudo2');
     try {
       for (const [condition, succeeds] of [
-        ['result.value == null', true],
+        ['result.value == undef', true],
         ['result.value == 0', false],
-        ['result.value == undefined', false],
-        ['result.value != null', false]
+        ['result.value == undefined', true],
+        ['result.value != undef', false]
       ] as const) {
         fs.writeFileSync(sourcePath, `struct Box
     num value

@@ -68,6 +68,7 @@ import {
   isNewExpr,
   isNot,
   isNullLiteral,
+  isUndefLiteral,
   isOr,
   isPrintCommand,
   isPostfixUpdate,
@@ -245,7 +246,10 @@ function generateCProgramInternal(
   const updateHelpers = AstUtils.streamAllContents(program).some(node => isPrefixUpdate(node) || isPostfixUpdate(node))
     ? generateCUpdateHelpers()
     : '';
-  const verifastOptions = options.runtime !== 'implementation' && hasMutatingStructLoop(program)
+  const guardedArithmetic = AstUtils.streamAllContents(program).some(node =>
+    isMultiplication(node) && node.op.some(operator => operator === '/' || operator === '%' || operator === 'mod')
+    || isAssignment(node) && node.operator === '/=');
+  const verifastOptions = options.runtime !== 'implementation' && (hasMutatingStructLoop(program) || guardedArithmetic)
     ? '//verifast_options{prover:Z3v4.5}'
     : '';
   const rootState: CGeneratorState = {
@@ -355,7 +359,7 @@ function generateDivisionLiteralHelpers(divisors: number[], runtime: 'contracts'
     : [
         `Ps2Value* ${divisionLiteralHelperName(divisor)}(Ps2Value* left);`,
         '    //@ requires true;',
-        `    //@ ensures result != 0 &*& ps2_model_value(result) == true &*& ps2_model_kind(result) == ps2_number_kind &*& ps2_model_integral(result) == (ps2_model_integral(left) && ps2_model_int(left) % ${divisor} == 0) &*& ps2_model_real(result) == ps2_model_real(left) / ${divisor}r &*& (ps2_model_integral(result) ? ps2_model_int(result) == ps2_model_int(left) / ${divisor} : true);`,
+        `    //@ ensures result != 0 &*& ps2_model_value(result) == true &*& (ps2_model_kind(left) == ps2_undefined_kind ? ps2_model_kind(result) == ps2_undefined_kind &*& ps2_model_undefined(result) == true : ps2_model_kind(result) == ps2_number_kind &*& ps2_model_integral(result) == (ps2_model_integral(left) && ps2_model_int(left) % ${divisor} == 0) &*& ps2_model_real(result) == ps2_model_real(left) / ${divisor}r &*& (ps2_model_integral(result) ? ps2_model_int(result) == ps2_model_int(left) / ${divisor} : true));`,
         '    //@ terminates;'
       ].join('\n')
   ).join('\n\n');
@@ -876,7 +880,7 @@ function generateIfStatement(
     ? `\n${indent}else ${generateBlock(ifStatement.elseBlock, context, indent, state)}`
     : '';
 
-  return `${indent}if (ps2_truthy(${condition})) ${thenBlock}${elsePart}`;
+  return `${indent}if (ps2_condition(${condition})) ${thenBlock}${elsePart}`;
 }
 
 /**
@@ -898,7 +902,7 @@ function generateWhileLoop(
   const body = generateBlock(loop.body, context, indent, loopState);
   const scalarInvariants = generateAutomaticScalarLoopInvariants(loop.body, context, state);
   return [
-    `${indent}while (ps2_truthy(${condition}))`,
+    `${indent}while (ps2_condition(${condition}))`,
     ...generateLoopInvariants(loop.annotations ?? [], context, indent, state, scalarInvariants),
     body
   ].join('\n');
@@ -1076,7 +1080,7 @@ function generateDoWhileLoop(
       state,
       generateAutomaticScalarLoopInvariants(loop.body, context, state)
     ),
-    `${body} while (ps2_truthy(${condition}));`
+    `${body} while (ps2_condition(${condition}));`
   ].join('\n');
 }
 
@@ -1173,12 +1177,17 @@ function generateStructDeclaration(
     .filter(isFunctionDeclaration)
     .filter(isMethodDecl);
   const factoryName = context.getStructFactoryName(structDecl);
-  const defineLines = attributes.map((att, index) =>
-    `${indent}  ps2_struct_define(__ps2_obj, ${index}, ${context.getStructFieldId(att)}, ${JSON.stringify(context.getVarName(att))}, ps2_null());`
+  const defaults = attributes.map(att => {
+    const type = TYPES.typeForTypeRef(att.type);
+    return { att, kind: type.isStructType() && !type.isArrayType() ? 'null' : 'undefined' };
+  });
+  const defineLines = defaults.map(({ att, kind }, index) =>
+    `${indent}  ps2_struct_define(__ps2_obj, ${index}, ${context.getStructFieldId(att)}, ${JSON.stringify(context.getVarName(att))}, ps2_${kind}());`
   );
-  const defaultFieldFacts = attributes.map(att =>
-    `ps2_model_null(ps2_struct_field_lookup(${context.getStructFieldId(att)}, __ps2_factory_fields)) == true &*& ps2_model_kind(ps2_struct_field_lookup(${context.getStructFieldId(att)}, __ps2_factory_fields)) == ps2_null_kind`
-  );
+  const defaultFieldFacts = defaults.map(({ att, kind }) => {
+    const field = `ps2_struct_field_lookup(${context.getStructFieldId(att)}, __ps2_factory_fields)`;
+    return `ps2_model_${kind}(${field}) == true &*& ps2_model_kind(${field}) == ps2_${kind}_kind`;
+  });
   const factoryEnsures = [
     'result != 0',
     'ps2_model_value(result) == true',
@@ -1277,7 +1286,7 @@ function generateFunctionBody(
   };
   functionState.heapContainments = collectHeapContainments(fn, context, functionState);
   functionState.heapReplacements = collectHeapReplacements(fn, context, functionState);
-  const prelude = generateParameterPrelude(fn, context, inner);
+  const prelude = generateParameterPrelude(fn, context, inner, state.runtimeMode);
   const contracts = generateFunctionContracts(fn, context, indent, state);
   const nested = [
     ...prelude,
@@ -1901,7 +1910,19 @@ function generateStatefulContractLine(
     .map(annotation => annotation.condition)
     .filter((condition): condition is Expr => condition !== undefined)
     .map(condition => genSpecExpr(condition, context, specState));
-  const contract = [...chunks, ...heapTypeConditions, ...conditions].join(' &*& ') || 'true';
+  const nonempty = kind === 'requires' && isFunctionDeclaration(fallbackNode)
+    ? fallbackNode.params.filter(parameter => parameter.isArray).flatMap(parameter => {
+      const receiver = context.getVarName(parameter);
+      const heapState = getBoundHeapStateForReceiver('array', receiver, specState);
+      const length = heapState ? `length(${heapState.stateName})` : `ps2_model_array_length(${receiver})`;
+      const bound = [`1 <= ${length}`];
+      if (parameter.len) {
+        const name = context.getVarName(parameter.len);
+        bound.push(`ps2_model_kind(${name}) == ps2_number_kind`, `ps2_model_integral(${name}) == true`, `ps2_model_int(${name}) == ps2_model_array_length(${receiver})`);
+      }
+      return bound;
+    }) : [];
+  const contract = [...chunks, ...heapTypeConditions, ...conditions, ...nonempty].join(' &*& ') || 'true';
   const sourceNode = annotations[0] ?? fallbackNode;
   return sourceMapped(sourceNode, `${indent}//@ ${kind} ${contract};`, state);
 }
@@ -2244,15 +2265,22 @@ function definitelyReturns(instruction: Instruction): boolean {
  * @param indent Einrückung der erzeugten Zeilen.
  * @returns C-Zuweisungen für den Funktionsanfang.
  */
-function generateParameterPrelude(fn: FunctionDeclaration, context: Pseudo2GeneratorContext, indent = ''): string[] {
+function generateParameterPrelude(fn: FunctionDeclaration, context: Pseudo2GeneratorContext, indent = '', runtime: 'contracts' | 'implementation' = 'contracts'): string[] {
   const out: string[] = [];
 
   for (const param of fn.params ?? []) {
     const paramName = context.getVarName(param);
     out.push(`${indent}${paramName} = ps2_copy_value(${paramName});`);
     if (param.isArray && param.len) {
+      if (runtime === 'implementation') {
+        out.push(`${indent}if (ps2_array_length(${paramName}) < 1) ps2_throw(ps2_string("Arrayparameter ${param.name} braucht mindestens ein Element."));`);
+      } else {
+        out.push(`${indent}//@ ps2_array_state_length(${paramName});`);
+      }
       const lenName = context.getVarName(param.len);
-      out.push(`${indent}${lenName} = ps2_copy_value(${lenName});`);
+      const lengthValue = runtime === 'implementation'
+        ? `ps2_int(ps2_array_length(${paramName}))` : `ps2_copy_value(${lenName})`;
+      out.push(`${indent}${lenName} = ${lengthValue};`);
     }
   }
 
@@ -3053,7 +3081,7 @@ function genExpr(expr: Expr, context: Pseudo2GeneratorContext, state = DEFAULT_S
   const materialized = state.expressionTemps?.get(expr);
   if (materialized) return materialized;
   if (isConditionalExpr(expr)) {
-    return `(ps2_truthy(${genExpr(expr.condition, context, state)}) ? ${genExpr(expr.thenExpr, context, state)} : ${genExpr(expr.elseExpr, context, state)})`;
+    return `(ps2_condition(${genExpr(expr.condition, context, state)}) ? ${genExpr(expr.thenExpr, context, state)} : ${genExpr(expr.elseExpr, context, state)})`;
   }
   if (isIntLiteral(expr)) return `ps2_int(${expr.value})`;
   if (isSpecConstantExpr(expr)) return `ps2_int(${expr.value})`;
@@ -3063,6 +3091,7 @@ function genExpr(expr: Expr, context: Pseudo2GeneratorContext, state = DEFAULT_S
     return helperName ? `${helperName}()` : `ps2_string(${JSON.stringify(expr.value)})`;
   }
   if (isNullLiteral(expr)) return 'ps2_null()';
+  if (isUndefLiteral(expr)) return 'ps2_undefined()';
   if (isResultExpr(expr)) throw new Error('result is only supported inside VeriFast annotations.');
   if (isSpecPredicateExpr(expr)) throw new Error(`${expr.kind} is only supported inside VeriFast annotations.`);
   if (isArrayLiteral(expr)) return genArrayLiteral(expr, context, state);
@@ -3086,8 +3115,8 @@ function genExpr(expr: Expr, context: Pseudo2GeneratorContext, state = DEFAULT_S
   if (isIndexSelection(expr)) return genArrayGet(genExpr(expr.receiver, context, state), expr.index, context, state);
   if (isMethSelection(expr)) return genMethSelectionCall(expr, context, state);
   if (isGrouping(expr)) return genExpr(expr.value, context, state);
-  if (isNot(expr)) return `ps2_bool(!ps2_truthy(${genExpr(expr.value, context, state)}))`;
-  if (isNeg(expr)) return `ps2_num(-ps2_as_num(${genExpr(expr.value, context, state)}))`;
+  if (isNot(expr)) return `ps2_bool(!ps2_condition(${genExpr(expr.value, context, state)}))`;
+  if (isNeg(expr)) return `ps2_subtract(ps2_int(0), ${genExpr(expr.value, context, state)})`;
 
   if (isOr(expr)) {
     return (expr.right?.length ?? 0) === 0
@@ -3151,7 +3180,7 @@ function genSpecExpr(expr: Expr, context: Pseudo2GeneratorContext, state = DEFAU
   if (isSpecConstantExpr(expr)) return expr.value;
   if (isBoolLiteral(expr)) return expr.value;
   if (isNullLiteral(expr)) return '0';
-  if (isUndefinedSpecExpr(expr)) return '0';
+  if (isUndefinedSpecExpr(expr) || isUndefLiteral(expr)) return '0';
   if (isResultExpr(expr)) return 'result';
   if (isSpecPredicateExpr(expr)) return genSpecPredicate(expr, context, state);
   if (isThisExpr(expr)) return state.thisName;
@@ -3542,7 +3571,7 @@ function naturalSpecLiteral(expr: Expr): NaturalSpecLiteral | undefined {
   if (isNullLiteral(unwrapped)) {
     return { kind: 'null' };
   }
-  if (isUndefinedSpecExpr(unwrapped)) {
+  if (isUndefinedSpecExpr(unwrapped) || isUndefLiteral(unwrapped)) {
     return { kind: 'undefined' };
   }
   return undefined;
@@ -4314,7 +4343,7 @@ function createLoopSpecHeapStates(
  * @returns Boolescher Runtime-Wert.
  */
 function genBooleanChain(left: Expr, op: '&&' | '||', rights: Expr[], context: Pseudo2GeneratorContext, state: CGeneratorState): string {
-  const parts = [left, ...rights].map(expr => `ps2_truthy(${genExpr(expr, context, state)})`);
+  const parts = [left, ...rights].map(expr => `ps2_condition(${genExpr(expr, context, state)})`);
   return `ps2_bool(${parts.join(` ${op} `)})`;
 }
 

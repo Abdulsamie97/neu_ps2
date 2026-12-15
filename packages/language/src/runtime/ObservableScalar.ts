@@ -8,15 +8,15 @@
  * @brief Enthält die vollständige JavaScript-Implementierung des beobachtbaren Skalar-Wrappers.
  *
  * Der Konstruktor übernimmt Zahlen, Strings und boolesche Werte einschließlich ihrer
- * JavaScript-Wrapperobjekte oder kopiert den Wert eines `ObservableScalar`. Null und
- * Undefined erzeugen einen leeren Skalar; inkompatible Objekte lösen einen Fehler aus.
- * `set(value)` führt dieselbe Typprüfung für spätere Zuweisungen durch und normalisiert
- * Null-/Undefined-Werte auf `null`. `get()` liefert den unverpackten gespeicherten Wert.
+ * JavaScript-Wrapperobjekte oder kopiert den Wert eines `ObservableScalar`.
+ * Undef erzeugt einen nicht definierten Skalar; inkompatible Objekte lösen einen Fehler aus.
+ * `set(value)` führt dieselbe Typprüfung für spätere Zuweisungen durch.
+ * Nicht endliche Zahlen werden zu undef. `get()` liefert den gespeicherten Wert.
  *
  * @note Der String wird unverändert vor dem generierten Programm eingebettet.
  */
 export const OBSERVABLE_SCALAR_RUNTIME = String.raw`var ObservableScalar = function (val) {
-  this.value = null;
+  this.value = undefined;
   if (val instanceof ObservableScalar) {
     this.value = val.get();
   } else if (
@@ -24,8 +24,8 @@ export const OBSERVABLE_SCALAR_RUNTIME = String.raw`var ObservableScalar = funct
     typeof val === 'string' || val instanceof String ||
     typeof val === 'boolean' || val instanceof Boolean
   ) {
-    this.value = val;
-  } else if (val !== undefined && val !== null) {
+    this.value = typeof val === 'number' && !Number.isFinite(val) ? undefined : val;
+  } else if (val !== undefined) {
     throw new Error(this.name + " - Constructor: Incompatible type " + val);
   }
 };
@@ -38,11 +38,11 @@ ObservableScalar.prototype.set = function (val) {
     typeof val === 'string' || val instanceof String ||
     typeof val === 'boolean' || val instanceof Boolean
   ) {
-    this.value = val;
-  } else if (val !== undefined && val !== null) {
+    this.value = typeof val === 'number' && !Number.isFinite(val) ? undefined : val;
+  } else if (val !== undefined) {
     throw new Error(this.name + " - Setter: Incompatible type " + JSON.stringify(val));
   } else {
-    this.value = null;
+    this.value = undefined;
   }
 };
 

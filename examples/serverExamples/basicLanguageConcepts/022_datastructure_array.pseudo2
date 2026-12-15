@@ -93,17 +93,18 @@ print arrNew[3] // new value (111) now also visible in new array
 
 
 
-func isEmptyArray(A[1..n])
-    print n // just for debug
-    return n == 0
+// Dieser Parameter akzeptiert nur nichtleere Arrays.
+func printSize(A[1..n])
+    print n
 
 var arrEmptyOrNot = [1,2,3]
 
-print isEmptyArray(arrEmptyOrNot) // false
+printSize(arrEmptyOrNot)
 
-arrEmptyOrNot = []
-
-print isEmptyArray(arrEmptyOrNot) // true
+var emptySize = 0
+var emptyArray[emptySize] = 0
+print emptySize
+// emptyArray darf nicht an printSize übergeben werden.
 
 
 print "finished"

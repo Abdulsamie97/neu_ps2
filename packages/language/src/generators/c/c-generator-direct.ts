@@ -13,7 +13,7 @@
 import { AstUtils, type AstNode } from 'langium';
 import type {
   ArrayLiteral, Assignment, Block, Expr, FunctionDeclaration, Instruction, LoopAnnotation, VerificationAnnotation,
-  ParameterDecl, Program, StructDeclaration, VarDecl, Variable
+  ParameterDecl, Program, StructDeclaration, VarDecl, Variable, VerificationStatement
 } from '../../generated/ast.js';
 import {
   isAddition, isAnd, isArrayLiteral, isAssignment, isAttSelection, isBoolLiteral,
@@ -23,11 +23,12 @@ import {
   isFunctionDeclaration, isGrouping, isIfStatement, isIndexSelection,
   isIndentedBlock, isIntLiteral, isMethSelection, isMultiplication, isNeg,
   isNewExpr, isNot, isNullLiteral, isOr, isParameterDecl, isPrintCommand,
+  isUndefLiteral,
   isPrefixUpdate, isPostfixUpdate,
   isResultExpr, isReturnStmt, isSpecConstantExpr, isSpecPredicateExpr,
   isStringLiteral, isStructAttDeclaration, isStructDeclaration, isThisExpr,
   isThrowCommand, isUndefinedSpecExpr, isVarDecl, isVarRef,
-  isVerificationStatement, isWhileLoop
+  isLoopAnnotation, isVerificationAnnotation, isVerificationStatement, isWhileLoop
 } from '../../generated/ast.js';
 import { Pseudo2TypeComputer } from '../../typing/pseudo2-type-computer.js';
 import { eagerExpressionNodes } from '../expression-evaluation.js';
@@ -113,6 +114,7 @@ const C_KEYWORDS = new Set([
   'free', 'abort', 'exit', 'fputs', 'fprintf', 'snprintf', 'strlen', 'strcmp', 'memcpy',
   'div', 'min', 'max', 'pow', 'floor', 'round',
   'ps2_text_equal', 'ps2_text_equal_nonnull', 'ps2_text_truthy', 'ps2_concat_text', 'ps2_number_to_text',
+  'ps2_checked_number', 'ps2_checked_modulo',
   'box', 'predicate', 'lemma', 'requires', 'ensures', 'invariant', 'emp', 'module'
 ]);
 
@@ -165,6 +167,10 @@ class DirectCGenerator {
     this.runtimeMode = options.runtime ?? 'contracts';
     this.nodes = [...AstUtils.streamAllContents(program)];
     const allNodes = this.nodes;
+    const undef = allNodes.find(node => isUndefLiteral(node) && !this.isFieldUndefTest(node) && !AstUtils.getContainerOfType(node,
+      (parent): parent is VerificationAnnotation | LoopAnnotation | VerificationStatement =>
+        isVerificationAnnotation(parent) || isVerificationStatement(parent) || isLoopAnnotation(parent)));
+    if (undef) throw new DirectCGenerationError('undef benötigt ein optionales Wertmodell. Verwende dafür vorerst JavaScript oder Runtime-C; 0 und NULL sind kein korrekter Ersatz.', undef);
     this.hasAnnotations = allNodes.some(node =>
       isVerificationStatement(node) || node.$type === 'VerificationAnnotation' || node.$type === 'LoopAnnotation');
     const fractional = allNodes.find(node =>
@@ -454,6 +460,23 @@ class DirectCGenerator {
       '#include <stdbool.h>', '#include <stdio.h>', '#include <stdlib.h>',
       '#include <stdint.h>', '#include <string.h>', '#include <math.h>', '//@ #include "arrays.gh"', ''
     ];
+    if (this.runtimeMode === 'implementation' && !this.verifiedIntegers) {
+      lines.push(
+        'static double ps2_checked_number(double value) {',
+        '  if (!isfinite(value)) { fputs("Direct C: undef braucht ein optionales Wertmodell.\\n", stderr); exit(1); }',
+        '  return value;',
+        '}', ''
+      );
+    }
+    if (this.runtimeMode === 'implementation' && allNodes.some(node =>
+      isMultiplication(node) && node.op.some(operator => operator === "mod" || operator === "%"))) {
+      lines.push(
+        `static ${this.numberType.base} ps2_checked_modulo(${this.numberType.base} left, ${this.numberType.base} right) {`,
+        '  if (right == 0) { fputs("Direct C: undef braucht ein optionales Wertmodell.\\n", stderr); exit(1); }',
+        `  return ${this.verifiedIntegers ? '(int)fmod(left, right)' : 'ps2_checked_number(fmod(left, right))'};`,
+        '}', ''
+      );
+    }
     if (needsStringRuntime) lines.push(directCStringRuntime(this.runtimeMode, this.verifiedIntegers), '');
     if (optionalPrintKinds.length) {
       lines.push(directCOptionalPrintRuntime(optionalPrintKinds, this.runtimeMode), '');
@@ -729,6 +752,8 @@ class DirectCGenerator {
       markInlineSource(fn, this.signature(fn)),
       ...this.contracts(fn.annotations ?? [], state, ownership),
       '{',
+      ...fn.params.filter(parameter => parameter.isArray && this.runtimeMode === 'implementation').map(parameter =>
+        `  if (${this.name(parameter)}.length < 1) { fputs("Arrayparameter ${parameter.name} braucht mindestens ein Element.\\n", stderr); abort(); }`),
       ...body,
       ...(fallsThrough ? this.cleanupOwnedHeap(state, '  ') : []),
       '}'
@@ -968,9 +993,10 @@ class DirectCGenerator {
     const preparedTarget = this.materializeUpdateIndexes(assign.sel, state, i, true);
     const lowered = this.lowerRootExpression(assign.value, state, i);
     const operator = assign.operator.slice(0, -1);
-    const value = targetType.base === STRING.base
+    let value = targetType.base === STRING.base
       ? `ps2_concat_text(${this.textValue(old, targetType, assign.sel, state)}, ${this.textValue(right, rightType, assign.value, state)})`
       : `(${old} ${operator} ${right})`;
+    if (targetType.base === NUMBER.base && this.runtimeMode === 'implementation') value = `ps2_checked_number(${value})`;
     const defined = this.fieldDefinedTarget(assign.sel, state);
     if (targetType.base === STRING.base) this.trackNonNullStringAssignment(assign, state);
     const target = this.emitTarget(assign.sel, preparedTarget.state);
@@ -1286,7 +1312,7 @@ class DirectCGenerator {
       const ghost = `ps2_${this.identifier(descriptor)}_values`;
       const after = mutated ? `${ghost}_after` : ghost;
       const type = this.variableTypes.get(parameter)!;
-      requires.push(`0 <= ${length}`, this.arrayOwnershipAssertion(type, name, length, `?${ghost}`));
+      requires.push(`1 <= ${length}`, this.arrayOwnershipAssertion(type, name, length, `?${ghost}`));
       ensures.push(this.arrayOwnershipAssertion(type, name, length, `${mutated ? '?' : ''}${after}`));
       invariants.push(`0 <= ${length}`, this.arrayOwnershipAssertion(type, name, length, `?${ghost}_loop`));
       requiresAliases.arrays.set(name, ghost);
@@ -1645,16 +1671,20 @@ class DirectCGenerator {
           }
           return `${leftData} != ${rightData}`;
         }
-        if (isUndefinedSpecExpr(right) || isUndefinedSpecExpr(left)) {
-          const fieldValue = isUndefinedSpecExpr(right) ? left : right;
+        if (isUndefinedSpecExpr(right) || isUndefinedSpecExpr(left) || isUndefLiteral(right) || isUndefLiteral(left)) {
+          const fieldValue = isUndefinedSpecExpr(right) || isUndefLiteral(right) ? left : right;
+          const fieldType = this.specTypeOf(fieldValue, state);
+          if (fieldType?.depth === 0 && fieldType.base.startsWith('struct ')) {
+            return equalityOperator === '==' ? 'false' : 'true';
+          }
           const field = this.specFieldAccess(fieldValue, state);
           const defined = field && state.specAliases?.definedFields.get(field);
           const definedAccess = this.specFieldDefinedAccess(fieldValue, state);
           if (!field || (!defined && !definedAccess)) {
             throw new DirectCGenerationError('undefined kann im Direct-C-Vertrag nur mit einem Struct-Feld verglichen werden.', expr);
           }
-          // Ausfuehrbares Pseudo2 kann Struct-Felder nicht auf undefined setzen.
-          return equalityOperator === '==' ? 'false' : 'true';
+          const expected = equalityOperator === '==' ? 'false' : 'true';
+          return defined ? `${defined} == ${expected}` : `${definedAccess} |-> ${expected}`;
         }
         if (isNullLiteral(right) || isNullLiteral(left)) {
           const fieldValue = isNullLiteral(right) ? left : right;
@@ -1947,8 +1977,8 @@ class DirectCGenerator {
         ? `${directCArrayPrintEndFunction(this.arrayRuntimeType(type))}(${descriptor}, ${endingLiteral});`
         : `${directCArrayPrintFunction(this.arrayRuntimeType(type))}(${descriptor});`;
       const nullOutput = hasCustomEnding
-        ? `{ fputs("null", stdout); fputs(${endingLiteral}, stdout); }`
-        : 'puts("null");';
+        ? `{ fputs("undef", stdout); fputs(${endingLiteral}, stdout); }`
+        : 'puts("undef");';
       return [
         ...(lowered?.prefix ?? []),
         `${i}${defined ? `if (${defined}) ${output} else ${nullOutput}` : output}`
@@ -2179,6 +2209,16 @@ class DirectCGenerator {
     if (isOr(value) || isAnd(value) || isComparison(value) || isEquality(value) || isAddition(value) || isMultiplication(value) || isExponentiation(value)) {
       const rights = value.right ?? [];
       if (!rights.length) return this.expr(value.left, state);
+      if (isEquality(value) && rights.length === 1) {
+        const leftUndef = isUndefLiteral(this.unwrap(value.left));
+        const rightUndef = isUndefLiteral(this.unwrap(rights[0]));
+        if (leftUndef || rightUndef) {
+          const field = this.unwrap(leftUndef ? rights[0] : value.left);
+          const defined = this.fieldDefinedTarget(field, state);
+          if (!defined) throw new DirectCGenerationError('Der undef-Test braucht im Direct-C-Modus ein Structfeld mit Statusflag.', value);
+          return value.op[0] === '==' ? `(!${defined})` : defined;
+        }
+      }
       let left = this.expr(value.left, state);
       let leftType = this.typeOfExpr(value.left);
       for (let n = 0; n < rights.length; n++) {
@@ -2233,10 +2273,13 @@ class DirectCGenerator {
         if (op === '^') {
           left = `pow(${left}, ${right})`;
         } else if (op === 'mod' || op === '%') {
-          left = this.verifiedIntegers ? `(${left} % ${right})` : `fmod(${left}, ${right})`;
+          left = this.runtimeMode === 'implementation' ? `ps2_checked_modulo(${left}, ${right})`
+            : this.verifiedIntegers ? `(${left} % ${right})` : `fmod(${left}, ${right})`;
         } else {
           left = `(${left} ${op} ${right})`;
         }
+        if (this.runtimeMode === 'implementation' && !this.verifiedIntegers
+          && !(isOr(value) || isAnd(value) || isComparison(value))) left = `ps2_checked_number(${left})`;
         leftType = isOr(value) || isAnd(value) || isComparison(value) ? BOOLEAN : this.numberType;
       }
       return left;
@@ -2244,7 +2287,18 @@ class DirectCGenerator {
     throw new DirectCGenerationError(`Ausdruck '${value.$type}' nicht unterstützt.`, value);
   }
 
-  /** Erhaelt null-Gleichheit auch fuer native Skalarfelder mit separatem Statusflag. */
+  /** Feldtests verwenden das vorhandene Statusflag statt eines künstlichen Ersatzwerts. */
+  private isFieldUndefTest(value: Expr): boolean {
+    const equality = AstUtils.getContainerOfType(value, isEquality);
+    if (!equality || equality.right.length !== 1) return false;
+    const left = this.unwrap(equality.left);
+    const right = this.unwrap(equality.right[0]);
+    const other = left === value ? right : right === value ? left : undefined;
+    return !!other && (isAttSelection(other) && !other.attref.index
+      || isVarRef(other) && !other.index && isStructAttDeclaration(other.ref.ref));
+  }
+
+  /** Erhält undef-Gleichheit auch für native Skalarfelder mit separatem Statusflag. */
   private nullableFieldEquality(
     leftSource: Expr, rightSource: Expr, left: string, right: string,
     comparison: string, operator: string, state: EmitState

@@ -62,6 +62,7 @@ import {
   isNewExpr,
   isNot,
   isNullLiteral,
+  isUndefLiteral,
   isOr,
   isParameterDecl,
   isPrintCommand,
@@ -339,7 +340,7 @@ function generateIfStatement(
   indent = '',
   state = DEFAULT_STATE
 ): string {
-  const condition = genExpr(ifStatement.condition, context, state);
+  const condition = `__ps2_condition(${genExpr(ifStatement.condition, context, state)})`;
   const thenBlock = generateBlock(ifStatement.thenBlock, context, indent, state);
   const elsePart = ifStatement.elseBlock
     ? `\n${indent}else ${generateBlock(ifStatement.elseBlock, context, indent, state)}`
@@ -363,7 +364,7 @@ function generateWhileLoop(
   indent = '',
   state = DEFAULT_STATE
 ): string {
-  const condition = genExpr(loop.condition, context, state);
+  const condition = `__ps2_condition(${genExpr(loop.condition, context, state)})`;
   const body = generateBlock(loop.body, context, indent, state);
   const line = executableLine(loop, 'while');
   const checked = context.traceSteps && line !== undefined
@@ -434,7 +435,7 @@ function generateDoWhileLoop(
   state = DEFAULT_STATE
 ): string {
   const body = generateBlock(loop.body, context, indent, state, stepCall(loop, context, `${indent}  `, 'do'));
-  const condition = genExpr(loop.condition, context, state);
+  const condition = `__ps2_condition(${genExpr(loop.condition, context, state)})`;
   const line = executableLine(loop.condition);
   const checked = context.liveDebug && line !== undefined ? `(__ps2_step(${line + 1}, true), ${condition})` : condition;
   return `${indent}do ${body} while (${checked});`;
@@ -466,7 +467,9 @@ function generateStructDeclaration(
   const fields = attributes
     .map((att, index) => {
       const comma = index < attributes.length - 1 ? ',' : '';
-      return `${indent}    ${context.getVarName(att)}: null${comma}`;
+      const type = TYPES.typeForTypeRef(att.type);
+      const initial = type.isStructType() && !type.isArrayType() ? 'null' : 'undefined';
+      return `${indent}    ${context.getVarName(att)}: ${initial}${comma}`;
     })
     .join('\n');
   const factory = attributes.length > 0
@@ -592,6 +595,7 @@ function generateParameterPrelude(
 
     if (p.isArray) {
       out.push(`${indent}${paramName} = new ObservableArray(${paramName});`);
+      out.push(`${indent}__ps2_requireArrayParameter(${paramName}, ${JSON.stringify(p.name)});`);
       const parameterTrace = traceCall(p, context);
       if (parameterTrace) out.push(`${indent}${parameterTrace};`);
       if (p.len) {
@@ -710,7 +714,7 @@ function generatePrintCommand(
 ): string {
   const value = genExpr(cmd.param, context, state);
   return cmd.ending === undefined
-    ? `${indent}console.log(${value});`
+    ? `${indent}console.log(__ps2_display(${value}));`
     : `${indent}__ps2_write(${value}, ${JSON.stringify(cmd.ending)});`;
 }
 
@@ -809,7 +813,7 @@ function genUpdateExpr(
   const next = context.getAnonymousVarName('__next');
   const operator = expr.op === '++' ? '+' : '-';
   const trace = traceCall(target.ref.ref, context, expr);
-  return `(() => { const ${old} = ${name}.get(); const ${next} = ${old} ${operator} 1; `
+  return `(() => { const ${old} = ${name}.get(); const ${next} = __ps2_binary(${JSON.stringify(operator)}, ${old}, 1); `
     + `${name}.set(${next}); ${trace ? `${trace}; ` : ''}return ${isPrefixUpdate(expr) ? next : old}; })()`;
 }
 
@@ -872,7 +876,7 @@ function genCompoundAssignment(
 
   const rhs = genExpr(assign.value, context, state);
   return `${context.liveDebug ? '(await (async () => {' : '(() => {'} ${before.join(' ')} const ${oldName} = ${read}; `
-    + `const ${rightName} = ${rhs}; const ${nextName} = ${oldName} ${operator} ${rightName}; `
+    + `const ${rightName} = ${rhs}; const ${nextName} = __ps2_binary(${JSON.stringify(operator)}, ${oldName}, ${rightName}); `
     + `${write}; return ${nextName}; })()${context.liveDebug ? ')' : ''}`;
 }
 
@@ -891,13 +895,14 @@ function genCompoundAssignment(
  */
 function genExpr(expr: Expr, context: Pseudo2GeneratorContext, state = DEFAULT_STATE): string {
   if (isConditionalExpr(expr)) {
-    return `(${genExpr(expr.condition, context, state)} ? ${genExpr(expr.thenExpr, context, state)} : ${genExpr(expr.elseExpr, context, state)})`;
+    return `(__ps2_condition(${genExpr(expr.condition, context, state)}) ? ${genExpr(expr.thenExpr, context, state)} : ${genExpr(expr.elseExpr, context, state)})`;
   }
   if (isIntLiteral(expr)) return String(expr.value);
   if (isSpecConstantExpr(expr)) return expr.value === 'INT_MAX' ? '2147483647' : '(-2147483648)';
   if (isBoolLiteral(expr)) return String(expr.value);
   if (isStringLiteral(expr)) return JSON.stringify(expr.value);
   if (isNullLiteral(expr)) return 'null';
+  if (isUndefLiteral(expr)) return 'undefined';
   if (isResultExpr(expr)) throw new Error('result is only supported inside VeriFast annotations.');
   if (isUndefinedSpecExpr(expr)) throw new Error('undefined is only supported inside VeriFast annotations.');
   if (isSpecPredicateExpr(expr)) throw new Error(`${expr.kind} is only supported inside VeriFast annotations.`);
@@ -914,8 +919,8 @@ function genExpr(expr: Expr, context: Pseudo2GeneratorContext, state = DEFAULT_S
   if (isIndexSelection(expr)) return genArrayGet(genExpr(expr.receiver, context, state), expr.index, context, state);
   if (isMethSelection(expr)) return genMethSelectionCall(expr, context, state);
   if (isGrouping(expr)) return `(${genExpr(expr.value, context, state)})`;
-  if (isNot(expr)) return `(!${genExpr(expr.value, context, state)})`;
-  if (isNeg(expr)) return `(-${genExpr(expr.value, context, state)})`;
+  if (isNot(expr)) return `__ps2_unary("!", ${genExpr(expr.value, context, state)})`;
+  if (isNeg(expr)) return `__ps2_unary("-", ${genExpr(expr.value, context, state)})`;
   if (isPrefixUpdate(expr) || isPostfixUpdate(expr)) return genUpdateExpr(expr, context);
 
   if (isOr(expr)) {
@@ -1391,9 +1396,9 @@ function genChain(
   context: Pseudo2GeneratorContext,
   state: GeneratorState
 ): string {
-  let out = `(${left}`;
+  let out = `(__ps2_condition(${left})`;
   for (const right of rights) {
-    out += ` ${op} ${genExpr(right, context, state)}`;
+    out += ` ${op} __ps2_condition(${genExpr(right, context, state)})`;
   }
   return `${out})`;
 }
@@ -1417,11 +1422,10 @@ function genOpChain(
   context: Pseudo2GeneratorContext,
   state: GeneratorState
 ): string {
-  let out = `(${left}`;
+  let out = left;
   for (let i = 0; i < rights.length; i++) {
     const rawOp = ops[i] ?? '?';
-    const op = rawOp === 'mod' ? '%' : rawOp === '^' ? '**' : rawOp;
-    out += ` ${op} ${genExpr(rights[i], context, state)}`;
+    out = `__ps2_binary(${JSON.stringify(rawOp)}, ${out}, ${genExpr(rights[i], context, state)})`;
   }
-  return `${out})`;
+  return out;
 }

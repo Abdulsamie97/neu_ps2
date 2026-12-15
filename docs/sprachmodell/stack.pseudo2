@@ -1,0 +1,28 @@
+// Der Kopf zeigt auf das oberste Element. null bedeutet: Der Stapel ist leer.
+struct evlElem
+    num key
+    evlElem next
+
+var L = null as evlElem
+
+func push(x)
+    var p = new evlElem
+    p.key = x
+    p.next = L
+    L = p
+
+func empty()
+    return L == null
+
+func pop()
+    if empty()
+        throw "ERROR: pop() invoked on empty stack"
+    var x = L.key
+    L = L.next
+    return x
+
+push(5)
+push(9)
+print pop()
+print pop()
+print empty()

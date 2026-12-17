@@ -27,6 +27,7 @@ import textMateWorkerUrl from '@codingame/monaco-vscode-textmate-service-overrid
 import languageConfig from './language-configuration.json?raw';
 import responseDslTm from '../../../language/syntaxes/pseudo2.tmLanguage.json?raw'; //TBC
 import type { ExampleAppConfig } from '../common/client/utils.js';
+import { getEditorTheme } from 'pseudo2-language/browser/editor-theme';
 
 /**
  * @brief Erstellt die aufeinander abgestimmten Konfigurationen für Editor, VS-Code-Dienste und Language Client.
@@ -102,11 +103,11 @@ export const createLangiumGlobalConfig = (params: {
         }),
         userConfiguration: {
             json: JSON.stringify({
-                // 'workbench.colorTheme': 'Default Dark Modern',
-                'workbench.colorTheme': 'Default Light Modern',
+                'workbench.colorTheme': getEditorTheme() === 'dark' ? 'Dark Modern' : 'Light Modern',
                 'editor.guides.bracketPairsHorizontal': 'active',
                 'editor.wordBasedSuggestions': 'off',
-                'editor.experimental.asyncTokenization': true
+                // Verhindert veraltete TextMate-Worker-Ergebnisse bei Design- und Dateiwechseln.
+                'editor.experimental.asyncTokenization': false
             })
         },
         extensions: [{

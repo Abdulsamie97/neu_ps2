@@ -12,6 +12,8 @@ import { checkDiagnosticHover } from './diagnostic-hover.mjs';
 import { checkFileIsolation } from './workspace-isolation.mjs';
 import { checkWorkspaceImports } from './workspace-imports.mjs';
 import { checkEditorAssistance } from './editor-assistance.mjs';
+import { checkEditorTheme } from './editor-theme.mjs';
+import { checkEditorShortcuts } from './editor-shortcuts.mjs';
 
 const { chromium } = await import(process.env.PSEUDO2_PLAYWRIGHT_MODULE ?? 'playwright');
 const root = resolve(import.meta.dirname, '../../..');
@@ -117,6 +119,8 @@ try {
       for (const name of ['run', 'debug']) assert.equal(await page.locator(`[data-editor-action=${name}] > .editor-action-icon`).evaluate(icon => getComputedStyle(icon).color), 'rgb(78, 203, 70)');
     };
     await assertHeader();
+    phase = 'Hell-/Dunkel-Design';
+    await checkEditorTheme(page, variant, reload);
     phase = 'German editor labels';
     const localizedMenuBar = page.getByRole('menubar');
     for (const [menuName, labels] of [
@@ -224,6 +228,8 @@ try {
       await context.close(); continue;
     }
     await edit(project.files['main.pseudo2']);
+    phase = 'VS-Code-Tastenkürzel';
+    await checkEditorShortcuts(page, variant, edit, project.files['main.pseudo2']);
     const run = page.locator(variant === 'standalone' ? '#run-button' : '#button-execute');
     const output = page.locator(variant === 'standalone' ? '#result-content' : '#exespan');
     const currentSource = async () => variant === 'standalone' ? page.locator('#source-editor').inputValue()
@@ -597,7 +603,7 @@ print count`);
     if (process.env.PSEUDO2_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PSEUDO2_SCREENSHOT_DIR, `${variant}-about.png`) });
     await page.getByRole('dialog').getByRole('button', { name: 'Schlie\u00dfen', exact: true }).click();
     await choose('Hilfe', 'Tastenk\u00fcrzel');
-    assert.match(await page.getByRole('dialog').textContent(), /Alt\+Umschalt\+1/);
+    assert.match(await page.getByRole('dialog').textContent(), /F10/);
     assert.match(await page.getByRole('dialog').textContent(), /Strg\/Cmd\+Alt\+W/);
     const helpRect = await page.getByRole('dialog').boundingBox();
     const helpHeading = await page.getByRole('dialog').locator('h2').boundingBox();

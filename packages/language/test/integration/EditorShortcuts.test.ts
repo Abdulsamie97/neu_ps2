@@ -11,7 +11,7 @@ function createEditor(completionsOpen = false) {
   const target = new EventTarget();
   const actions = {
     toggleLineComments: vi.fn(), showCompletions: vi.fn(), nextCompletion: vi.fn(), previousCompletion: vi.fn(),
-    acceptCompletion: vi.fn(), dismissCompletions: vi.fn(), indent: vi.fn(), run: vi.fn()
+    acceptCompletion: vi.fn(), dismissCompletions: vi.fn(), indent: vi.fn(), run: vi.fn(), edit: vi.fn()
   };
   installTextareaEditorShortcuts(target as HTMLTextAreaElement, () => completionsOpen, actions);
   const press = (key: string, options: KeyboardEventInit = {}) => {
@@ -24,9 +24,13 @@ function createEditor(completionsOpen = false) {
 
 test('runs, indents or toggles line comments without consuming ordinary text entry', () => {
   const { actions, press } = createEditor();
-  expect(RUN_EDITOR_SHORTCUT.aria).toBe('Control+Enter Meta+Enter');
+  expect(RUN_EDITOR_SHORTCUT.aria).toBe('Control+F5 Meta+F5');
   expect(press('Enter', { ctrlKey: true })).toBe(true);
   expect(press('Enter', { metaKey: true })).toBe(true);
+  expect(actions.edit).toHaveBeenLastCalledWith('lineBelow');
+  expect(actions.run).not.toHaveBeenCalled();
+  expect(press('F5', { ctrlKey: true })).toBe(true);
+  expect(press('F5', { metaKey: true })).toBe(true);
   expect(actions.run).toHaveBeenCalledTimes(2);
   expect(press('Enter')).toBe(false);
   expect(press('ArrowDown')).toBe(false);
@@ -54,6 +58,7 @@ test('opens, navigates, accepts and dismisses suggestions without overriding run
   expect(actions.indent).not.toHaveBeenCalled();
   expect(actions.acceptCompletion).toHaveBeenCalledTimes(2);
   expect(press('Enter', { ctrlKey: true })).toBe(true);
-  expect(actions.run).toHaveBeenCalledOnce();
+  expect(actions.run).not.toHaveBeenCalled();
+  expect(actions.edit).toHaveBeenLastCalledWith('lineBelow');
   expect(actions.acceptCompletion).toHaveBeenCalledTimes(2);
 });

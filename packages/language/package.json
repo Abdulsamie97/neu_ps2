@@ -14,6 +14,18 @@
     "main": "./out/index.js",
     "module": "./out/index.js",
     "exports": {
+        "./browser/editor-settings": {
+            "types": "./out/browser/editor-settings.d.ts",
+            "default": "./out/browser/editor-settings.js"
+        },
+        "./browser/textarea-commands": {
+            "types": "./out/browser/textarea-commands.d.ts",
+            "default": "./out/browser/textarea-commands.js"
+        },
+        "./browser/editor-theme": {
+            "types": "./out/browser/editor-theme.d.ts",
+            "default": "./out/browser/editor-theme.js"
+        },
         "./browser/editor-header": {
             "types": "./out/browser/editor-header.d.ts",
             "default": "./out/browser/editor-header.js"

@@ -18,7 +18,7 @@ export interface PaneSeparatorOptions {
 }
 
 const STYLE = `
-.pane-separator{position:relative;z-index:8;flex:none;touch-action:none;outline:none;background:#2b2b2b;box-sizing:border-box}
+.pane-separator{position:relative;z-index:8;flex:none;touch-action:none;outline:none;background:var(--ps2-border);box-sizing:border-box}
 .pane-separator[aria-orientation=vertical]{width:5px;min-width:5px;cursor:col-resize}
 .pane-separator[aria-orientation=horizontal]{height:5px;min-height:5px;cursor:row-resize}
 .pane-separator::after{position:absolute;inset:0;content:'';transition:background .1s}
@@ -38,18 +38,18 @@ const STYLE = `
 .pane-toggle-host,.pane-fullscreen-host{position:relative;padding-inline-end:36px!important}
 .pane-fullscreen-host{min-height:30px;flex-shrink:0;box-sizing:border-box}
 .pane-control{display:inline-flex!important;align-items:center;justify-content:center;position:absolute;inset-block-start:4px;inset-inline-end:4px;width:26px;height:26px;min-height:0!important;padding:0!important;border:0!important;border-radius:4px!important;background:transparent!important;color:inherit!important;cursor:pointer}
-.pane-control:hover,.pane-restore:hover{background:#37373d!important;color:#fff!important}
+.pane-control:hover,.pane-restore:hover{background:var(--ps2-hover)!important;color:var(--ps2-text)!important}
 .pane-control:focus-visible,.pane-restore:focus-visible{outline:1px solid #007fd4;outline-offset:-2px}
-.pane-heading{display:flex;align-items:center;flex:none;min-height:34px;background:#202020;color:#eee;font:600 12px 'Segoe UI',Arial,sans-serif;padding:0 10px;text-transform:uppercase}
+.pane-heading{display:flex;align-items:center;flex:none;min-height:34px;background:var(--ps2-surface);color:var(--ps2-text);font:600 12px 'Segoe UI',Arial,sans-serif;padding:0 10px;text-transform:uppercase}
 .pane-tab-heading{padding:0}.pane-tab-heading>.result-tabs{flex:1;min-width:0}
-.pane-restore{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:12px;min-width:0;min-height:0;padding:8px 0!important;border:0!important;border-radius:0!important;background:#202020!important;color:#ccc!important;font:12px 'Segoe UI',Arial,sans-serif!important;cursor:pointer;overflow:hidden}
+.pane-restore{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:12px;min-width:0;min-height:0;padding:8px 0!important;border:0!important;border-radius:0!important;background:var(--ps2-surface)!important;color:var(--ps2-text)!important;font:12px 'Segoe UI',Arial,sans-serif!important;cursor:pointer;overflow:hidden}
 .pane-restore-label{writing-mode:vertical-rl;white-space:nowrap}
 .pane-layout[data-pane-axis=horizontal]>.pane-restore{flex-direction:row;padding:0 10px!important}
 .pane-layout[data-pane-axis=horizontal] .pane-restore-label{writing-mode:horizontal-tb}
 .pane-layout[data-pane-axis=horizontal] .pane-toggle-icon{transform:rotate(90deg)}
 .pane-restore .pane-toggle-icon{rotate:180deg}
 body.pane-editor-fullscreen-open{overflow:hidden!important}
-.pane-editor-fullscreen{position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;max-width:none!important;max-height:none!important;margin:0!important;z-index:2000;background:#fff}
+.pane-editor-fullscreen{position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;max-width:none!important;max-height:none!important;margin:0!important;z-index:2000;background:var(--ps2-editor)}
 .pane-editor-fullscreen>.project-activity,.pane-editor-fullscreen>.project-explorer,.pane-editor-fullscreen>[data-explorer-splitter]{display:none!important}
 .pane-editor-fullscreen #monaco-editor-root{height:auto;min-height:0}
 `;

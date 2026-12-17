@@ -22,6 +22,24 @@ getrennten Beweisständen. Die vollständige Portierung ist noch in Arbeit.
 
 ## Pseudo2-Sprachversion
 
+Version 0.11.0 verwendet im Offline-Bundle einen vollständig lokal eingebetteten
+CodeMirror-Editor. Hinzu kommen Code-Faltung, zwei gleichzeitig bearbeitbare
+Editoransichten, Workspace-Suche mit Ersetzen sowie Suchoptionen für reguläre
+Ausdrücke, ganze Wörter und Groß-/Kleinschreibung. AST-basierte Symbolaktionen
+und gespeicherte Einstellungen stehen über die gemeinsame Menüleiste bereit.
+
+Version 0.10.3 markiert Suchtreffer im Offline-Editor direkt im Code. Der aktuelle
+Treffer wird hervorgehoben und bei Bedarf auch horizontal ins Sichtfeld gescrollt.
+
+Version 0.10.2 übernimmt VS-Code-Tastenkürzel für die vorhandenen Webeditorfunktionen
+und ergänzt Zeilenbefehle sowie Suchen/Ersetzen im Offline-Editor. Im hellen Modus
+bleibt der Codebereich wie ursprünglich weiß, die übrigen Werkzeugbereiche dunkel.
+Der vollständig dunkle Modus bleibt unverändert.
+
+Version 0.10.1 ergänzt ein helles und dunkles Design für alle Webeditoren.
+Der Wechsel erfolgt über das Design-Symbol in der Kopfzeile oder über
+**Ansicht > Helles Design / Dunkles Design**. Die Auswahl wird lokal gespeichert.
+
 Version 0.10.0 trennt fehlende Structreferenzen von undefinierten Werten:
 Structreferenzen verwenden `null`, primitive Typen und Arrays `undef`.
 Beispiele sind `var e = null as Edge`, `var a = undef as num` und
@@ -152,7 +170,8 @@ weiterhin weder Monaco noch einen Server.
   die Grenzen von 2 MB je Quelldatei und 10 MB Quelltext insgesamt bleiben bestehen.
 - **Weitere Dateikuerzel:** `Strg/Cmd+Alt+N` neue Datei,
   `Strg/Cmd+Alt+O` Dateien oeffnen, `Strg/Cmd+S` aktive Datei speichern,
-  `Strg/Cmd+Umschalt+S` gesamten Workspace exportieren.
+  `Strg/Cmd+Umschalt+S` aktive Datei unter neuem Namen speichern,
+  `Strg/Cmd+K S` gesamten Workspace exportieren.
 - **Pseudo2 speichern / Speichern in der Hauptleiste:** nur die aktive Quelldatei
   herunterladen, nicht das gesamte Projekt.
 
@@ -1107,18 +1126,64 @@ Die Haltezeile bleibt im Editor markiert. Beim Klicken auf einen Aufruf im
 Die Ausfuehrung erfolgt lokal in einem Browser-Worker.
 
 Auf der Root-Seite, in der Workbench und im Einzeldatei-Editor gelten dieselben
-Debug-Kuerzel: `Alt+Umschalt+Enter` startet den Lauf oder setzt ihn bis zum
-naechsten Haltepunkt fort. `Alt+Umschalt+1` geht hinein, `Alt+Umschalt+2` geht
-darueber und `Alt+Umschalt+3` laeuft bis zum Aufrufer. Die Kuerzel stehen auch
+Debug-Kürzel: `F5` startet den Lauf oder setzt ihn bis zum nächsten Haltepunkt
+fort. `F11` geht hinein, `F10` geht darüber und `Umschalt+F11` läuft bis zum
+Aufrufer. `Umschalt+F5` stoppt, `Strg+Umschalt+F5` startet neu und `F9` schaltet
+einen Haltepunkt an der Cursorzeile um. Die Kürzel stehen auch
 in den Tooltips der Schaltflaechen und greifen nur, wenn der jeweilige Befehl
 verfuegbar ist. In Dialogen und anderen Eingabefeldern sind sie deaktiviert.
 
 Die eigenen Editor-Kuerzel stehen in `packages/language/src/browser/editor-shortcuts.ts`.
-Im Einzeldatei-Editor fuehrt `Strg/Cmd+Enter` das Programm aus, `Strg/Cmd+Leertaste`
+`Strg/Cmd+F5` führt das Programm ohne Debugger aus. `Strg/Cmd+Enter` fügt eine
+Zeile darunter ein, `Strg/Cmd+Umschalt+Enter` eine Zeile darüber. `Strg/Cmd+Leertaste`
 zeigt Vorschlaege und `Tab` rueckt ein. Bei offener Vorschlagsliste waehlen die
 Pfeiltasten den Vorschlag, `Tab` oder `Enter` uebernehmen ihn und `Esc` schliesst
 die Liste. Das Kommentar-Kuerzel ist mit Root-Seite und Workbench geteilt;
 weitere Standardkuerzel in diesen beiden Editoren verwaltet Monaco selbst.
+
+Die gemeinsame Belegung folgt der [offiziellen VS-Code-Liste für Windows](https://code.visualstudio.com/shortcuts/keyboard-shortcuts-windows.pdf).
+`Strg+K Strg+C/U` fügt Zeilenkommentare hinzu oder entfernt sie; diese Tasten werden
+nacheinander gedrückt. `Alt+Pfeil auf/ab` verschiebt Zeilen,
+`Alt+Umschalt+Pfeil auf/ab` kopiert sie. `Strg+Umschalt+K` löscht Zeilen,
+`Strg+F/H` öffnet Suchen/Ersetzen. `Strg+P` sucht Workspace-Dateien,
+`Strg+Umschalt+P` oder `F1` öffnet die Befehlspalette und `Strg+K Strg+S` die Hilfe.
+Die vollständige verfügbare Belegung steht unter **Hilfe > Tastenkürzel**.
+Die lokale Suche markiert alle Fundstellen beim Tippen. `Enter` oder `F3` springt
+zum nächsten Treffer, mit `Umschalt` zum vorherigen; `Escape` schließt die Suche.
+
+Browser können `Strg+N/W/Tab` und `Strg+Umschalt+T` für Fenster und Tabs reservieren.
+Dann bleiben Menüs sowie `Strg+Alt+N/O/W` und `Strg+Bild auf/ab` verfügbar.
+`Strg+Umschalt+S` speichert die aktive Datei unter einem gewählten Namen;
+`Strg+K S` exportiert alle Workspace-Inhalte zusammen als JSON. Es gibt keine
+stillschweigenden Schreibrechte auf lokale Dateien. Terminal, Git und
+Erweiterungsverwaltung sind nicht enthalten. Root und Workbench verwenden Monaco,
+das Offline-Bundle CodeMirror; beide Editorbasen sind ohne externe Editor-CDNs eingebunden.
+
+### Erweiterte Editorfunktionen
+
+- **Ansicht > Editor teilen** öffnet im Offline-Bundle eine zweite bearbeitbare
+  Ansicht. Die Dateiauswahl befindet sich über jeder Ansicht. Ein verschiebbarer
+  Trenner passt die Größe an, das Kreuz schließt die Teilung. Ausführung und
+  Variablen folgen der aktiven Ansicht. In schmalen Bereichen stehen die Ansichten untereinander.
+- **Ansicht > Block/Alle Blöcke einklappen** faltet Funktionen, Structs und
+  Kontrollblöcke; die Quelltexte und ihre Zeilennummern bleiben unverändert.
+- **Bearbeiten > Im Workspace suchen und ersetzen** (`Strg+Umschalt+F`) sucht
+  über alle virtuellen Dateien. Ersetzungen erfolgen erst nach Bestätigung,
+  atomar und nur für den unveränderten Suchstand. Reguläre Ersetzungen unterstützen
+  `$1` bis `$99`, `$&` und `$$`. Bei mehr als 5000 Treffern muss die Suche eingegrenzt werden.
+- **Gehe zu > Definition** (`F12`), **Referenzen anzeigen** (`Umschalt+F12`) und
+  **Symbol umbenennen** (`F2`) verwenden aufgelöste Langium-AST-Referenzen.
+  Explizite Imports werden berücksichtigt, unabhängige Programme nicht verbunden.
+  Kommentare und Strings werden beim Umbenennen nicht geändert. Syntaxfehler,
+  Namenskonflikte und umgelenkte Referenzen verhindern die gesamte Änderung.
+- **Datei > Einstellungen** (`Strg+,`) speichert Schriftgröße, Tabulator-/
+  Einrückungsbreite, Zeilenumbruch und eigene Tastenkürzel für Menübefehle lokal.
+  Zum Aufnehmen eines Kürzels das Feld fokussieren und die gewünschte Kombination
+  drücken; zwei Tastenfolgen sind möglich. Rückschritt entfernt eine Belegung,
+  **Zurücksetzen** stellt sie wieder her. Debugger-Funktionstasten bleiben reserviert.
+
+Für ein echtes Terminal und Git ist ein zusätzlicher Dienst notwendig. Diese
+Anbindung ist nicht Bestandteil der Offline-Datei und wurde zunächst zurückgestellt.
 
 ### Einzeldatei-JavaScript-Runner
 
@@ -1133,10 +1198,10 @@ npm run build:standalone
 Der normale Gesamtbuild `npm run build` erzeugt diese Datei ebenfalls neu. Der
 separate Befehl ist fuer einen gezielten Standalone-Neubau ohne Vite-Bundle gedacht.
 
-Die fertige Datei liegt bei Version 0.10.0 danach hier:
+Die fertige Datei liegt bei Version 0.11.0 danach hier:
 
 ```text
-packages/standalone-web/dist/pseudo2-Editor_V-0.10.0.html
+packages/standalone-web/dist/pseudo2-Editor_V-0.11.0.html
 ```
 
 Der Dateiname `pseudo2-Editor_V-<Version>.html` wird automatisch aus der zentralen

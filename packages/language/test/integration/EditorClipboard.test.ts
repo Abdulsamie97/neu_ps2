@@ -14,9 +14,10 @@ function fixture() {
   const clipboard = { readText: vi.fn(async () => '9'), writeText: vi.fn(async (_text: string) => {}) };
   const editor = Object.assign(new EventTarget(), {
     value: 'print 1', selectionStart: 6, selectionEnd: 7, disabled: false, readOnly: false,
-    isConnected: true, ownerDocument: document, focus: vi.fn(), setRangeText: vi.fn()
+    isConnected: true, ownerDocument: document, focus: vi.fn(), setRangeText: vi.fn(), setSelectionRange: vi.fn()
   });
   editor.focus.mockImplementation(() => { document.activeElement = editor; });
+  editor.setSelectionRange.mockImplementation((start: number, end: number) => { editor.selectionStart = start; editor.selectionEnd = end; });
   editor.setRangeText.mockImplementation((text: string, start: number, end: number) => {
     editor.value = editor.value.slice(0, start) + text + editor.value.slice(end);
     editor.selectionStart = editor.selectionEnd = start + text.length;
@@ -39,6 +40,15 @@ test('cuts only after writing the original selection to the clipboard', async ()
   expect(clipboard.writeText).toHaveBeenCalledWith('1');
   expect(editor.value).toBe('print ');
   expect(input).toHaveBeenCalledOnce();
+});
+
+test.each(['copy', 'cut'] as const)('verarbeitet ohne Auswahl die gesamte aktuelle Zeile: %s', async command => {
+  const { editor, target, clipboard } = fixture();
+  editor.selectionEnd = editor.selectionStart;
+  await executeTextareaEdit(target, command);
+  expect(clipboard.writeText).toHaveBeenCalledWith('print 1');
+  expect(editor.value).toBe(command === 'copy' ? 'print 1' : '');
+  if (command === 'copy') expect(editor.selectionStart).toBe(6);
 });
 
 test.each(['paste', 'cut'] as const)('rejects delayed %s after a document revision change, even with identical text', async command => {

@@ -51,6 +51,8 @@ import {
 } from 'pseudo2-language'; //TBC
 import { mountWorkspaceView } from 'pseudo2-language/browser/workspace-view';
 import { installCompactEditorHeader } from 'pseudo2-language/browser/editor-header';
+import { getEditorTheme, onEditorThemeChange } from 'pseudo2-language/browser/editor-theme';
+import { getEditorSettings, subscribeEditorSettings } from 'pseudo2-language/browser/editor-settings';
 import { installPaneLayout, installSectionResizers } from 'pseudo2-language/browser/pane-layout';
 import { createDebugValueElement } from 'pseudo2-language/browser/debug-value-view';
 import { createDebugWatchPanel } from 'pseudo2-language/browser/debug-watch-panel';
@@ -98,6 +100,7 @@ let lastVeriFastExecutionTrees: VeriFastExecutionTree[] = [];
 let lastVeriFastResult: VeriFastApiResult | undefined;
 /** @brief Gemeinsamer Dispose-Handler der zusätzlich installierten Monaco-Dekorationen. */
 let keywordDecorationDisposable: monaco.IDisposable | undefined;
+let editorThemeDispose: (() => void) | undefined;
 /** Aktualisiert die Variablenliste bei Quelltextaenderungen. */
 let variableChangeDisposable: monaco.IDisposable | undefined;
 /** @brief Monaco-Handler fuer Haltepunkte und die aktuelle Debug-Zeile. */
@@ -292,6 +295,10 @@ const startEditor = async () => {
 
         // run editorApp
         await editorApp.start(htmlContainer);
+        const applyTheme = () => monaco.editor.setTheme(getEditorTheme() === 'dark' ? 'Dark Modern' : 'Light Modern');
+        editorThemeDispose?.();
+        editorThemeDispose = onEditorThemeChange(applyTheme);
+        applyTheme();
         const editor = editorApp.getEditor();
         if (editor) installLineCommentShortcut(editor);
         installPseudo2KeywordDecorations(editor);
@@ -338,6 +345,7 @@ const startEditor = async () => {
  */
 const disposeEditor = async () => {
     cancelDebugSession();
+    editorThemeDispose?.(); editorThemeDispose = undefined;
     disableElement('button-start', true);
     disableElement('button-dispose', true);
 
@@ -1219,6 +1227,8 @@ function installWorkspaceEditor(editor: monaco.editor.IStandaloneCodeEditor): ()
                 // Das vom EditorApp besessene Erstmodell wird beim Zurueckverschieben wiederverwendet.
                 model = uri.toString() === original.uri.toString() ? original : monaco.editor.createModel(source, 'pseudo2', uri);
                 projectModels.set(path, model);
+                const settings = getEditorSettings();
+                model.updateOptions({ tabSize: settings.tabSize, indentSize: settings.tabSize });
             }
             if (model.getValue() !== source) {
                 if (existing) { projectBreakpoints.delete(path); projectViews.delete(path); }
@@ -1227,8 +1237,24 @@ function installWorkspaceEditor(editor: monaco.editor.IStandaloneCodeEditor): ()
         }
     };
     ensureModels();
+    const stopSettings = subscribeEditorSettings(settings => {
+        editor.updateOptions({ fontSize: settings.fontSize, wordWrap: settings.wordWrap ? 'on' : 'off' });
+        for (const model of projectModels.values()) model.updateOptions({ tabSize: settings.tabSize, indentSize: settings.tabSize });
+    });
     const unmount = mountWorkspaceView(document.querySelector<HTMLElement>('.editor-pane')!, webWorkspace, {
         editorName: location.pathname.includes('pseudo2-workbench') ? 'Pseudo2 Workbench' : 'Pseudo2 JavaScript-Runner',
+        isEditorFocused: () => editor.hasTextFocus(),
+        focusEditor: () => editor.focus(),
+        selection: () => {
+            const model = editor.getModel(), range = editor.getSelection();
+            return { from: model && range ? model.getOffsetAt(range.getStartPosition()) : 0, to: model && range ? model.getOffsetAt(range.getEndPosition()) : 0 };
+        },
+        selectRange(from, to) {
+            const model = editor.getModel(); if (!model) return;
+            const start = model.getPositionAt(from), end = model.getPositionAt(to);
+            editor.setSelection(new monaco.Range(start.lineNumber, start.column, end.lineNumber, end.column)); editor.revealPositionInCenter(start); editor.focus();
+        },
+        fold: command => { void editor.getAction(({ fold: 'editor.fold', unfold: 'editor.unfold', foldAll: 'editor.foldAll', unfoldAll: 'editor.unfoldAll' })[command])?.run(); },
         edit: command => executeMonacoEdit(editor, command),
         lineCount: () => editor.getModel()?.getLineCount() ?? 1,
         goToLine(line) { editor.setPosition({ lineNumber: line, column: 1 }); editor.revealLineInCenter(line); editor.focus(); },
@@ -1349,7 +1375,7 @@ function installWorkspaceEditor(editor: monaco.editor.IStandaloneCodeEditor): ()
         }
     });
     return () => {
-        unsubscribe(); unmount(); completions.dispose();
+        stopSettings(); unsubscribe(); unmount(); completions.dispose();
         for (const model of projectModels.values()) if (model !== original) model.dispose();
         projectModels.clear(); projectViews.clear();
     };
@@ -2531,7 +2557,10 @@ export const runDsl = async () => {
                 debugSession?.stop();
             }
         });
-        installDebugShortcuts(() => editorApp?.getEditor()?.hasTextFocus() === true, () => openDebugPanel(false));
+        installDebugShortcuts(() => editorApp?.getEditor()?.hasTextFocus() === true, () => openDebugPanel(false), () => {
+            const editor = editorApp?.getEditor(), line = editor?.getPosition()?.lineNumber;
+            if (editor && line) setBreakpoint(editor, line, getBreakpointRows(editor).some(point => point.line === line) ? undefined : { enabled: true });
+        });
         document.querySelector('#button-generate-c')?.addEventListener('click', updateCGeneration);
         document.querySelector('#c-mode-select')?.addEventListener('change', () => void changeCGeneratorMode());
         document.querySelector('#button-run-c')?.addEventListener('click', runCFromWeb);

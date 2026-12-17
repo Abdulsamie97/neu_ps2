@@ -80,13 +80,16 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */`;
+const editorLicensePackages = ['@codemirror/state', '@codemirror/view', '@codemirror/commands', '@codemirror/language', '@codemirror/search',
+  '@lezer/common', '@lezer/highlight', '@lezer/lr', '@marijn/find-cluster-break', 'crelt', 'style-mod', 'w3c-keyname'];
+const editorLicenses = (await Promise.all(editorLicensePackages.map(async name => `${name}\n${await readFile(join(workspaceDirectory, '../../node_modules', name, 'LICENSE'), 'utf8')}`))).join('\n\n');
 if (!template.includes(stylePlaceholder) || !template.includes(scriptPlaceholder)) {
   throw new Error('Standalone HTML template is missing an embedding placeholder.');
 }
 
 const html = template
   .replace(stylePlaceholder, () => escapeClosingTag(`${styles}\n${codiconLicense}\n@font-face{font-family:codicon;font-display:block;src:url(data:font/ttf;base64,${codiconFont.toString('base64')}) format('truetype')}`, 'style'))
-  .replace(scriptPlaceholder, () => escapeClosingTag(javaScript, 'script'));
+  .replace(scriptPlaceholder, () => escapeClosingTag(`/*\n${editorLicenses}\n*/\n${javaScript}`, 'script'));
 
 if (html.includes(stylePlaceholder) || html.includes(scriptPlaceholder)) {
   const remaining = [stylePlaceholder, scriptPlaceholder].filter(placeholder => html.includes(placeholder));

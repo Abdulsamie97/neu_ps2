@@ -7,9 +7,12 @@ import { parseWorkspace, Pseudo2Workspace, WORKSPACE_LIMITS } from '../workspace
 import { createPaneSeparator } from './pane-layout.js';
 import { WORKSPACE_VIEW_STYLE } from './workspace-view-style.js';
 import { mountEditorMenuBar, type EditorMenuCommand } from './editor-menu.js';
-import { EDITOR_SHORTCUT_HELP, RUN_EDITOR_SHORTCUT, WORKSPACE_SHORTCUTS, type EditorEditCommand } from './editor-shortcuts.js';
+import { BROWSER_WORKSPACE_SHORTCUTS, EDITOR_EDIT_BINDINGS, EDITOR_SHORTCUT_HELP, RUN_EDITOR_SHORTCUT, WORKSPACE_SHORTCUTS, type EditorEditCommand } from './editor-shortcuts.js';
 import { DEBUG_SHORTCUT_HELP } from './debug-shortcuts.js';
 import { PSEUDO2_VERSION } from '../version.js';
+import { getEditorTheme, setEditorTheme } from './editor-theme.js';
+import { searchWorkspace, replaceWorkspaceMatches, type SearchMatch } from './workspace-search.js';
+import { inspectWorkspaceSymbol } from './workspace-symbols.js';
 
 /** Editoradapter; Dateibaum und Menues enthalten keine Monaco-/Textarea-Sonderlogik. */
 export interface WorkspaceViewOptions {
@@ -18,6 +21,12 @@ export interface WorkspaceViewOptions {
   lineCount: () => number;
   goToLine: (line: number) => void;
   onEditorVisibilityChange: (visible: boolean) => void;
+  isEditorFocused: () => boolean;
+  focusEditor: () => void;
+  selection?: () => { from: number; to: number };
+  selectRange?: (from: number, to: number) => void;
+  split?: () => void;
+  fold?: (command: 'fold' | 'unfold' | 'foldAll' | 'unfoldAll') => void;
 }
 
 /** Vorhandene VS-Code-Codicons; die Offline-Version bettet denselben Font ein. */
@@ -66,6 +75,7 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
   const dialogs = new Set<HTMLDialogElement>();
   const inputs: HTMLInputElement[] = [];
   const openFiles = new Set(workspace.activeFile ? [workspace.activeFile] : []);
+  const closedFiles: string[] = [];
   try {
     const saved: unknown = JSON.parse(preference(`${storageKey}.tabs`) ?? 'null');
     if (Array.isArray(saved)) {
@@ -154,7 +164,7 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
   /** Schliesst nur die Ansicht, niemals die Quelldatei oder ihre ungespeicherten Aenderungen. */
   function closeFile(path: string): void {
     const before = [...openFiles]; const index = before.indexOf(path);
-    openFiles.delete(path);
+    if (openFiles.delete(path)) closedFiles.push(path);
     if (path === workspace.activeFile && openFiles.size) workspace.open(before[index + 1] ?? before[index - 1]);
     render();
     tabs.querySelector<HTMLButtonElement>('[aria-selected=true]')?.focus();
@@ -162,6 +172,7 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
 
   /** Schliesst alle Reiter oder behaelt nur den angegebenen, ohne Dateien zu loeschen. */
   function closeFiles(keep?: string): void {
+    closedFiles.push(...[...openFiles].filter(path => path !== keep));
     openFiles.clear();
     if (keep) { openFiles.add(keep); workspace.open(keep); }
     render();
@@ -419,26 +430,134 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
   const edit = (label: string, command: EditorEditCommand, hint?: string): EditorMenuCommand => ({
     label, hint, enabled: () => !!editorVisible, run: () => options.edit(command)
   });
+  const switchEditor = (offset: number) => {
+    const paths = [...openFiles], index = paths.indexOf(workspace.activeFile);
+    if (paths.length) { openFile(paths[(index + offset + paths.length) % paths.length]); options.focusEditor(); }
+  };
+  const reopen = () => {
+    let path: string | undefined;
+    while ((path = closedFiles.pop())) if (Object.hasOwn(workspace.files, path)) { openFile(path); options.focusEditor(); break; }
+  };
+  const quickOpen = () => menus.dialog('Datei öffnen', (body, close) => {
+    const input = document.createElement('input'); input.type = 'search'; input.setAttribute('aria-label', 'Datei suchen');
+    const list = document.createElement('div'); list.className = 'editor-command-list'; body.append(input, list);
+    const render = () => {
+      list.replaceChildren();
+      for (const path of Object.keys(workspace.files).sort().filter(path => path.toLocaleLowerCase().includes(input.value.toLocaleLowerCase()))) {
+        const button = document.createElement('button'); button.textContent = path; button.type = 'button';
+        button.onclick = () => { close(); openFile(path); options.focusEditor(); }; list.append(button);
+      }
+    };
+    input.oninput = render; input.onkeydown = event => {
+      if (event.key === 'Enter' || event.key === 'ArrowDown') { event.preventDefault();
+        const first = list.querySelector<HTMLButtonElement>('button'); if (event.key === 'Enter') first?.click(); else first?.focus(); }
+    };
+    render();
+  });
+  const reveal = (location: { path: string; from: number; to: number }) => {
+    openFile(location.path); options.selectRange?.(location.from, location.to); options.focusEditor();
+  };
+  const workspaceSearch = () => menus.dialog('Im Workspace suchen', (body, close) => {
+    const query = document.createElement('input'); query.type = 'search'; query.setAttribute('aria-label', 'Im Workspace suchen');
+    const replacement = document.createElement('input'); replacement.setAttribute('aria-label', 'Im Workspace ersetzen durch');
+    const flags = new Map<string, HTMLInputElement>(); body.append(query, replacement);
+    for (const [name, text] of [['caseSensitive', 'Groß-/Kleinschreibung'], ['wholeWord', 'Ganze Wörter'], ['regexp', 'Regulärer Ausdruck']]) {
+      const label = document.createElement('label'); label.className = 'editor-search-option';
+      const input = document.createElement('input'); input.type = 'checkbox'; input.setAttribute('aria-label', text); label.append(input, document.createTextNode(text)); body.append(label); flags.set(name, input);
+    }
+    const info = document.createElement('p'); info.setAttribute('role', 'status');
+    const replace = document.createElement('button'); replace.type = 'button'; replace.textContent = 'Alle Workspace-Treffer ersetzen';
+    const list = document.createElement('div'); list.className = 'editor-command-list workspace-search-results'; body.append(info, replace, list);
+    let matches: SearchMatch[] = [], expected = { ...workspace.files };
+    const search = () => {
+      list.replaceChildren(); matches = []; expected = { ...workspace.files };
+      try {
+        matches = searchWorkspace(expected, { text: query.value, caseSensitive: flags.get('caseSensitive')!.checked, wholeWord: flags.get('wholeWord')!.checked, regexp: flags.get('regexp')!.checked }, replacement.value);
+        info.textContent = `${matches.length} Treffer in ${new Set(matches.map(match => match.path)).size} Dateien`;
+        for (const match of matches) {
+          const button = document.createElement('button'); button.type = 'button'; button.textContent = `${match.path}:${match.line}:${match.column}  ${match.preview}`;
+          button.onclick = () => { close(); reveal(match); }; list.append(button);
+        }
+      } catch (error) { info.textContent = error instanceof Error ? error.message : String(error); }
+      replace.disabled = !matches.length;
+    };
+    body.addEventListener('input', search);
+    replace.onclick = () => {
+      if (!confirm(`${matches.length} Treffer in ${new Set(matches.map(match => match.path)).size} Dateien ersetzen?`)) return;
+      try { workspace.replace(replaceWorkspaceMatches(workspace.snapshot(), expected, matches)); search(); }
+      catch (error) { info.textContent = error instanceof Error ? error.message : String(error); }
+    };
+    search();
+  });
+  const symbolAction = async (action: 'definition' | 'references' | 'rename') => {
+    const snapshot = workspace.snapshot(), selected = options.selection!();
+    const symbol = await inspectWorkspaceSymbol(snapshot, selected.from);
+    if (JSON.stringify(workspace.files) !== JSON.stringify(snapshot.files)) throw new Error('Der Quelltext wurde inzwischen geändert. Bitte erneut versuchen.');
+    if (action === 'definition') { reveal(symbol.definition); return; }
+    if (action === 'references') {
+      menus.dialog(`Referenzen: ${symbol.definition.name}`, (body, close) => {
+        const list = document.createElement('div'); list.className = 'editor-command-list'; body.append(list);
+        for (const reference of symbol.references) {
+          const button = document.createElement('button'); button.type = 'button'; button.textContent = `${reference.path}:${reference.line}:${reference.column}`;
+          button.onclick = () => { close(); reveal(reference); }; list.append(button);
+        }
+      }); return;
+    }
+    menus.dialog(`Symbol umbenennen: ${symbol.definition.name}`, (body, close) => {
+      const input = document.createElement('input'); input.value = symbol.definition.name; input.setAttribute('aria-label', 'Neuer Symbolname');
+      const apply = document.createElement('button'); apply.type = 'button'; apply.textContent = 'Umbenennen';
+      const message = document.createElement('p'); message.setAttribute('role', 'status'); body.append(input, apply, message); input.select();
+      apply.onclick = () => {
+        apply.disabled = true;
+        void (async () => {
+          if (JSON.stringify(workspace.files) !== JSON.stringify(snapshot.files)) throw new Error('Quelltexte wurden inzwischen geändert. Bitte die Aktion erneut starten.');
+          const renamed = await symbol.rename(input.value);
+          if (JSON.stringify(workspace.files) !== JSON.stringify(snapshot.files)) throw new Error('Quelltexte wurden inzwischen geändert. Es wurde nichts umbenannt.');
+          renamed.activeFile = workspace.activeFile; workspace.replace(renamed); close();
+        })().catch(error => { message.textContent = error instanceof Error ? error.message : String(error); }).finally(() => { apply.disabled = false; });
+      };
+      input.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); apply.click(); } };
+    });
+  };
   const menus: ReturnType<typeof mountEditorMenuBar> = mountEditorMenuBar(host.closest<HTMLElement>('.app-shell')!, [
     { label: 'Datei', commands: [
-      { label: 'Neue Datei', shortcut: WORKSPACE_SHORTCUTS.newFile, run: () => create(false) },
+      { label: 'Neue Datei', shortcut: WORKSPACE_SHORTCUTS.newFile, alternatives: [BROWSER_WORKSPACE_SHORTCUTS.newFile], run: () => create(false) },
       { label: 'Neuer Ordner', run: () => create(true) }, null,
-      { label: 'Dateien \u00f6ffnen', shortcut: WORKSPACE_SHORTCUTS.openFiles, run: () => fileInput.click() },
-      { label: 'Ordner \u00f6ffnen', run: () => directoryInput.click() },
+      { label: 'Dateien \u00f6ffnen', shortcut: WORKSPACE_SHORTCUTS.openFiles, alternatives: [BROWSER_WORKSPACE_SHORTCUTS.openFiles], run: () => fileInput.click() },
+      { label: 'Ordner \u00f6ffnen', shortcut: WORKSPACE_SHORTCUTS.openFolder, run: () => directoryInput.click() },
       { label: 'Workspace \u00f6ffnen', run: () => projectInput.click() }, null,
       ...buttonCommands([['save-button', 'Datei speichern'], ['button-save', 'Datei speichern']]).map(command => ({ ...command, shortcut: WORKSPACE_SHORTCUTS.saveFile })),
+      ...buttonCommands([['save-button', 'Datei speichern unter'], ['button-save', 'Datei speichern unter']]).map(command => ({ ...command, shortcut: WORKSPACE_SHORTCUTS.saveAs })),
       { label: 'Workspace speichern', shortcut: WORKSPACE_SHORTCUTS.saveWorkspace, run: saveWorkspace }, null,
-      { label: 'Editor schlie\u00dfen', shortcut: WORKSPACE_SHORTCUTS.closeEditor, enabled: () => !!editorVisible, run: () => closeFile(workspace.activeFile) },
-      { label: 'Alle Editoren schlie\u00dfen', enabled: () => openFiles.size > 0, run: () => closeFiles() }
+      { label: 'Einstellungen', shortcut: { code: 'Comma', primary: true }, run: () => menus.settings() }, null,
+      { label: 'Editor schlie\u00dfen', shortcut: WORKSPACE_SHORTCUTS.closeEditor, alternatives: [BROWSER_WORKSPACE_SHORTCUTS.closeEditor, { code: 'F4', primary: true }], enabled: () => !!editorVisible, run: () => closeFile(workspace.activeFile) },
+      { label: 'Alle Editoren schlie\u00dfen', shortcut: WORKSPACE_SHORTCUTS.closeAll, enabled: () => openFiles.size > 0, run: () => closeFiles() },
+      { label: 'Geschlossenen Editor wieder öffnen', shortcut: WORKSPACE_SHORTCUTS.reopen, enabled: () => closedFiles.some(path => Object.hasOwn(workspace.files, path)), run: reopen }
     ] },
     { label: 'Bearbeiten', commands: [edit('R\u00fcckg\u00e4ngig', 'undo', 'Strg/Cmd+Z'), edit('Wiederholen', 'redo', 'Strg+Y / Cmd+Umschalt+Z'), null,
       edit('Ausschneiden', 'cut', 'Strg/Cmd+X'), edit('Kopieren', 'copy', 'Strg/Cmd+C'), edit('Einf\u00fcgen', 'paste', 'Strg/Cmd+V'), null,
-      edit('Zeilenkommentare umschalten', 'toggleComment', 'Strg/Cmd+/')] },
+      { label: 'Im Workspace suchen und ersetzen', shortcut: { code: 'KeyF', primary: true, shift: true }, run: workspaceSearch }, null,
+      ...EDITOR_EDIT_BINDINGS.map(binding => ({ label: binding.label, shortcut: binding.shortcut,
+        when: options.isEditorFocused, enabled: () => !!editorVisible, run: () => options.edit(binding.command) }))] },
     { label: 'Auswahl', commands: [edit('Alles ausw\u00e4hlen', 'selectAll', 'Strg/Cmd+A'), edit('Aktuelle Zeile ausw\u00e4hlen', 'selectLine')] },
     { label: 'Ansicht', commands: [
-      { label: 'Explorer', checked: () => visible, run: () => setVisible(!visible) },
-      { label: 'Ergebnis', checked: () => document.querySelector('[data-pane-toggle="result"]')?.getAttribute('aria-expanded') === 'true',
+      ...options.split ? [{ label: 'Editor teilen', shortcut: { code: 'Backslash', primary: true }, run: options.split }] : [],
+      ...options.fold ? [
+        { label: 'Block einklappen', shortcut: { code: 'BracketLeft', primary: true, shift: true }, when: options.isEditorFocused, run: () => options.fold!('fold') },
+        { label: 'Block ausklappen', shortcut: { code: 'BracketRight', primary: true, shift: true }, when: options.isEditorFocused, run: () => options.fold!('unfold') },
+        { label: 'Alle Blöcke einklappen', shortcut: { code: 'KeyK', primary: true, then: { code: 'Digit0', primary: true } }, run: () => options.fold!('foldAll') },
+        { label: 'Alle Blöcke ausklappen', shortcut: { code: 'KeyK', primary: true, then: { code: 'KeyJ', primary: true } }, run: () => options.fold!('unfoldAll') }
+      ] : [],
+      { label: 'Helles Design', checked: () => getEditorTheme() === 'light', run: () => setEditorTheme('light') },
+      { label: 'Dunkles Design', checked: () => getEditorTheme() === 'dark', run: () => setEditorTheme('dark') }, null,
+      { label: 'Explorer', shortcut: WORKSPACE_SHORTCUTS.explorer, checked: () => visible, run: () => setVisible(!visible) },
+      { label: 'Explorer fokussieren', shortcut: WORKSPACE_SHORTCUTS.focusExplorer, run: () => { setVisible(true); rootToggle.focus(); } },
+      { label: 'Ergebnis', shortcut: WORKSPACE_SHORTCUTS.output, checked: () => document.querySelector('[data-pane-toggle="result"]')?.getAttribute('aria-expanded') === 'true',
         run: () => document.querySelector<HTMLButtonElement>('[data-pane-toggle="result"]')?.click() },
+      ...document.querySelector('[data-result-tab="diagnostics"]') ? [{ label: 'Diagnosen', shortcut: WORKSPACE_SHORTCUTS.problems, run: () => {
+        document.querySelector<HTMLButtonElement>('[data-pane-restore="result"]:not([hidden])')?.click();
+        document.querySelector<HTMLButtonElement>('[data-result-tab="diagnostics"]')?.click();
+      } }] : [],
       { label: 'Variablen', checked: () => {
         const button = document.querySelector('[data-pane-toggle="variables"]');
         return button ? button.getAttribute('aria-expanded') === 'true'
@@ -453,12 +572,21 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
           if (details.open && result?.getAttribute('aria-expanded') === 'false') result.click();
         }
       } },
-      { label: 'Editor-Vollbild', enabled: () => !!editorVisible,
+      { label: 'Editor-Vollbild', shortcut: WORKSPACE_SHORTCUTS.zen, enabled: () => !!editorVisible,
         checked: () => document.querySelector('[data-editor-fullscreen]')?.getAttribute('aria-pressed') === 'true',
         run: () => document.querySelector<HTMLButtonElement>('[data-editor-fullscreen]')?.click() },
       ...buttonCommands([['button-code', 'Quelltext anzeigen'], ['button-summary', 'Zusammenfassung']])
     ] },
-    { label: 'Gehe zu', commands: [{ label: 'Zeile', enabled: () => !!editorVisible, run: () => menus.dialog('Gehe zu Zeile', (body, close) => {
+    { label: 'Gehe zu', commands: [
+      ...options.selection && options.selectRange ? [
+        { label: 'Gehe zu Definition', shortcut: { code: 'F12' }, when: options.isEditorFocused, run: () => symbolAction('definition') },
+        { label: 'Referenzen anzeigen', shortcut: { code: 'F12', shift: true }, when: options.isEditorFocused, run: () => symbolAction('references') },
+        { label: 'Symbol umbenennen', shortcut: { code: 'F2' }, when: options.isEditorFocused, run: () => symbolAction('rename') }
+      ] : [],
+      { label: 'Datei', shortcut: WORKSPACE_SHORTCUTS.quickOpen, run: quickOpen },
+      { label: 'Nächster Editor', shortcut: WORKSPACE_SHORTCUTS.nextEditor, alternatives: [{ code: 'PageDown', primary: true }], enabled: () => openFiles.size > 1, run: () => switchEditor(1) },
+      { label: 'Vorheriger Editor', shortcut: WORKSPACE_SHORTCUTS.previousEditor, alternatives: [{ code: 'PageUp', primary: true }], enabled: () => openFiles.size > 1, run: () => switchEditor(-1) },
+      { label: 'Zeile', shortcut: WORKSPACE_SHORTCUTS.goToLine, enabled: () => !!editorVisible, run: () => menus.dialog('Gehe zu Zeile', (body, close) => {
       const form = document.createElement('form'); const input = document.createElement('input');
       input.type = 'number'; input.min = '1'; input.max = String(options.lineCount()); input.required = true; input.value = '1'; input.setAttribute('aria-label', 'Zeilennummer');
       const submit = document.createElement('button'); submit.type = 'submit'; submit.textContent = 'Gehe zu';
@@ -470,8 +598,10 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
       ['debug-button', 'Debuggen'], ['button-debug', 'Debuggen'], ['trace-button', 'Trace aufzeichnen'],
       ['generate-button', 'Generieren'], ['pretty-button', 'Pretty Print'],
       ['button-run-c', 'C ausf\u00fchren'], ['button-generate-c', 'C generieren und verifizieren'], ['button-run-verifast', 'VeriFast pr\u00fcfen']
-    ]) },
+    ]).map(command => ({ ...command, shortcut: command.label === 'Ausführen' ? RUN_EDITOR_SHORTCUT.binding
+      : command.label === 'Debuggen' ? WORKSPACE_SHORTCUTS.debugView : undefined })) },
     { label: 'Hilfe', commands: [
+      { label: 'Befehlspalette', shortcut: WORKSPACE_SHORTCUTS.commands, alternatives: [{ code: 'F1' }], run: () => menus.commandPalette() },
       { label: '\u00dcber Editor und Pseudo2', run: () => menus.dialog('\u00dcber Editor und Pseudo2', body => {
         for (const text of [options.editorName, `Pseudo2 v${PSEUDO2_VERSION}`, 'Parser, Typpr\u00fcfung und Validierung: Langium.',
           'JavaScript-Generierung und Debugger laufen lokal im Browser. Dateien werden erst durch einen Download exportiert.',
@@ -479,13 +609,18 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
           const paragraph = document.createElement('p'); paragraph.textContent = text; body.append(paragraph);
         }
       }) },
-      { label: 'Tastenk\u00fcrzel', run: () => menus.dialog('Tastenk\u00fcrzel', body => {
+      { label: 'Tastenk\u00fcrzel', shortcut: WORKSPACE_SHORTCUTS.shortcuts, run: () => menus.dialog('Tastenk\u00fcrzel', body => {
         const sections = [
-          ['Dateien und Workspace', menus.shortcuts()], ['Editor', EDITOR_SHORTCUT_HELP], ['Debugger', DEBUG_SHORTCUT_HELP],
+          ['Menübefehle', menus.shortcuts()], ['Editor', EDITOR_SHORTCUT_HELP.filter(entry => !menus.shortcuts().some(command => command.label === entry.label))], ['Debugger', DEBUG_SHORTCUT_HELP],
+          ['Browser-Alternativen', [{ label: 'Neue Datei', keys: 'Strg/Cmd+Alt+N' }, { label: 'Dateien öffnen', keys: 'Strg/Cmd+Alt+O' },
+            { label: 'Editor schließen', keys: 'Strg/Cmd+Alt+W' }, { label: 'Nächster / vorheriger Editor', keys: 'Strg/Cmd+Bild ab / Bild auf' }]],
           ['Navigation', [{ label: 'Men\u00fcs bedienen', keys: 'Pfeiltasten, Enter, Escape' }, { label: 'Kontextmen\u00fc', keys: 'Rechtsklick / Umschalt+F10' },
             { label: 'Datei umbenennen (Explorer/Reiter)', keys: 'F2' }, { label: 'Datei l\u00f6schen (Explorer)', keys: 'Entf' },
             { label: 'Bereichsgr\u00f6\u00dfe \u00e4ndern (Splitter fokussiert)', keys: 'Pfeiltasten / Umschalt+Pfeiltasten / Pos1 / Ende' }]]
         ] as const;
+        const note = document.createElement('p');
+        note.textContent = 'Zweitastenfolgen werden nacheinander gedrückt. Einige Browser behalten Strg+N/W/Tab für sich; dafür stehen Alternativen und Menüs bereit. Einstellungen erlauben eigene Kürzel für Menübefehle. Debugger-Funktionstasten bleiben reserviert. Terminal und Git benötigen einen zusätzlichen Dienst und sind nicht enthalten.';
+        body.append(note);
         for (const [label, entries] of sections) {
           const heading = document.createElement('h3'); heading.textContent = label;
           const list = document.createElement('dl');

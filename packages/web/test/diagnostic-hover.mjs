@@ -18,7 +18,7 @@ export async function checkDiagnosticHover(page, variant, edit) {
   };
   const markerPoint = async token => page.evaluate(({ token, standalone }) => {
     if (standalone) {
-      const marker = [...document.querySelectorAll('.diagnostic-range')].find(element => element.textContent.includes(token));
+      const marker = [...document.querySelectorAll('.cm-content .diagnostic-range')].find(element => element.textContent.includes(token));
       const bounds = document.querySelector('#source-editor').getBoundingClientRect();
       const rect = [...marker.getClientRects()].find(rect => rect.bottom > bounds.top && rect.top < bounds.bottom);
       return { x: Math.max(rect.left, bounds.left) + 3, y: (rect.top + rect.bottom) / 2 };
@@ -52,7 +52,7 @@ export async function checkDiagnosticHover(page, variant, edit) {
   const editor = page.locator('#source-editor');
   const settleLayout = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const scroll = async (axis, value) => {
-    await editor.evaluate((element, { axis, value }) => {
+    await page.locator('.code-editor-pane.active .cm-scroller').evaluate((element, { axis, value }) => {
       element[axis] = value === 'end' ? (axis === 'scrollTop' ? element.scrollHeight : element.scrollWidth) : value;
     }, { axis, value });
     await settleLayout();
@@ -108,7 +108,7 @@ export async function checkDiagnosticHover(page, variant, edit) {
   await hover('=', '');
   await assertContained();
   await analyze('func sample()\n    return 1\n    print 2\n    return 2\nprint sample()');
-  await page.locator('.diagnostic-warning').first().waitFor();
+  await page.locator('.cm-content .diagnostic-warning').first().waitFor();
   const warning = await markerPoint('print');
   await page.mouse.move(warning.x, warning.y);
   await popup.waitFor();

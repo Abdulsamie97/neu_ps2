@@ -10,7 +10,8 @@
  * @author Abdul
  */
 
-import { EmptyFileSystem, TextDocument, URI } from 'langium';
+import { AstUtils, EmptyFileSystem, TextDocument, URI } from 'langium';
+import { StandaloneCodeEditor } from './code-editor.js';
 import {
   analyzeWorkspace,
   collectStructFieldNames,
@@ -43,7 +44,7 @@ import { createDebugValueElement } from 'pseudo2-language/browser/debug-value-vi
 import { createDebugWatchPanel } from 'pseudo2-language/browser/debug-watch-panel';
 import { createDebugBreakpointDialog } from 'pseudo2-language/browser/debug-breakpoint-dialog';
 import { installDebugShortcuts } from 'pseudo2-language/browser/debug-shortcuts';
-import { executeTextareaEdit, installTextareaEditorShortcuts, RUN_EDITOR_SHORTCUT } from 'pseudo2-language/browser/editor-shortcuts';
+import { executeTextareaEdit, installTextareaEditorShortcuts, refreshTextareaSearch, RUN_EDITOR_SHORTCUT } from 'pseudo2-language/browser/editor-shortcuts';
 import {
   createBreakpointPanel, loadBreakpointDraft, rebaseTextareaBreakpoints, saveBreakpointDraft,
   type BreakpointSettings, type EditorBreakpoint
@@ -184,6 +185,9 @@ const resultValues: Record<ResultTab, string> = {
 };
 
 const sourceEditor = requireElement<HTMLTextAreaElement>('#source-editor');
+let codeEditor: StandaloneCodeEditor | undefined;
+const focusSource = () => codeEditor ? codeEditor.focus() : sourceEditor.focus();
+const sourceFocused = () => !!codeEditor?.hasFocus() || document.activeElement === sourceEditor;
 /** Projekt und Dateizustaende bleiben von der gerade sichtbaren Textarea getrennt. */
 let workspace: Pseudo2Workspace;
 let programSource: ReturnType<Pseudo2Workspace['compile']>;
@@ -437,18 +441,20 @@ function setEditorDiagnostics(diagnostics: StandaloneDiagnostic[]): void {
  * Zeigt Tastaturnutzern nur die Meldung direkt an ihrer Cursorposition.
  */
 function updateActiveEditorDiagnostic(): void {
-  if (document.activeElement !== sourceEditor || sourceEditor.selectionStart !== sourceEditor.selectionEnd) {
+  if (!sourceFocused() || sourceEditor.selectionStart !== sourceEditor.selectionEnd) {
     showEditorDiagnostic(undefined);
     return;
   }
   const offset = sourceEditor.selectionStart;
-  const marker = diagnosticMarkers.find(element => Number(element.dataset.sourceStart) <= offset
+  const markers = codeEditor ? [...codeEditor.dom.querySelectorAll<HTMLElement>('.diagnostic-range')] : diagnosticMarkers;
+  const marker = markers.find(element => Number(element.dataset.sourceStart) <= offset
     && (offset < Number(element.dataset.sourceEnd)
       || offset === sourceEditor.value.length && offset === Number(element.dataset.sourceEnd)));
   if (!marker?.firstChild) {
     showEditorDiagnostic(undefined);
     return;
   }
+  if (codeEditor) { showEditorDiagnostic(editorDiagnostics[Number(marker.dataset.diagnosticIndex)], codeEditor.coords(offset)); return; }
   const range = document.createRange();
   const start = Math.min(offset - Number(marker.dataset.sourceStart), marker.textContent!.length - 1);
   range.setStart(marker.firstChild, start);
@@ -513,8 +519,9 @@ function hoverEditorDiagnostic(event: PointerEvent): void {
     diagnosticHideTimer = undefined;
     return;
   }
-  if (event.target === sourceEditor && event.buttons === 0) {
-    for (const marker of diagnosticMarkers) {
+  if ((event.target === sourceEditor || codeEditor?.dom.contains(event.target as Node)) && event.buttons === 0) {
+    const markers = codeEditor ? [...codeEditor.dom.querySelectorAll<HTMLElement>('.diagnostic-range')] : diagnosticMarkers;
+    for (const marker of markers) {
       const rect = [...marker.getClientRects()].find(rect => event.clientX >= rect.left
         && event.clientX < rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom + 3);
       if (rect) {
@@ -539,7 +546,7 @@ function revealEditorDiagnostic(diagnostic: StandaloneDiagnostic): void {
     diagnostic.line,
     diagnostic.column
   );
-  sourceEditor.focus();
+  focusSource();
   sourceEditor.setSelectionRange(offset, offset);
 
   const lineHeight = Number.parseFloat(window.getComputedStyle(sourceEditor).lineHeight) || 21.7;
@@ -882,7 +889,7 @@ function revealSourceLine(line: number, focusEditor = true): void {
   openProgramFile(location.path);
   line = location.line;
   const offset = sourcePositionToOffset(sourceEditor.value, getLineStarts(sourceEditor.value), line, 1);
-  if (focusEditor) sourceEditor.focus();
+  if (focusEditor) focusSource();
   sourceEditor.setSelectionRange(offset, offset);
   const lineHeight = Number.parseFloat(window.getComputedStyle(sourceEditor).lineHeight) || 21.7;
   sourceEditor.scrollTop = Math.max(0, (line - 1) * lineHeight - sourceEditor.clientHeight / 2);
@@ -1084,6 +1091,14 @@ function moveCompletion(offset: -1 | 1): void {
 
 /** Berechnet die Position im nicht umbrechenden, monospace dargestellten Editor. */
 function positionCompletion(): void {
+  if (codeEditor) {
+    const caret = codeEditor.coords(sourceEditor.selectionStart), bounds = editorStack.getBoundingClientRect();
+    if (caret) {
+      completionList.style.left = `${Math.max(4, Math.min(caret.left - bounds.left, bounds.width - 248))}px`;
+      completionList.style.top = `${caret.bottom + 210 > bounds.bottom ? Math.max(0, caret.top - bounds.top - 210) : caret.bottom - bounds.top}px`;
+    }
+    return;
+  }
   const source = sourceEditor.value;
   const caret = sourceEditor.selectionStart;
   const lineStart = source.lastIndexOf('\n', caret - 1) + 1;
@@ -1113,7 +1128,7 @@ function acceptCompletion(index: number): void {
   suppressNextCompletion = true;
   sourceEditor.setRangeText(suggestion.insertText, completionStart, end, 'end');
   sourceEditor.dispatchEvent(new Event('input', { bubbles: true }));
-  sourceEditor.focus();
+  focusSource();
   hideCompletion();
 }
 
@@ -1245,6 +1260,7 @@ function setTraceLine(line: number | undefined, error = false): void {
 /** Haelt die Quellzeilenmarkierung beim Scrollen mit der Textebene synchron. */
 function positionTraceLine(): void {
   if (activeTraceLine === undefined) return;
+  if (codeEditor) { updateEditorPresentation(); return; }
   const style = window.getComputedStyle(sourceEditor);
   const lineHeight = Number.parseFloat(style.lineHeight) || 21.7;
   const paddingTop = Number.parseFloat(style.paddingTop) || 0;
@@ -1295,9 +1311,15 @@ async function runBusyAction(action: () => Promise<void>): Promise<void> {
 function updateEditorPresentation(): void {
   const source = sourceEditor.value;
   highlightLayer.innerHTML = `${highlightPseudo2(source, editorDiagnostics)}${source.endsWith('\n') ? ' ' : ''}`;
+  if (codeEditor) {
+    codeEditor.sync(workspace.activeFile, highlightLayer, getBreakpointRows(), activeTraceLine);
+    diagnosticMarkers = [...codeEditor.dom.querySelectorAll<HTMLElement>('.diagnostic-range')];
+    lineNumbers.replaceChildren(); return;
+  }
   diagnosticMarkers = [...highlightLayer.querySelectorAll<HTMLElement>('.diagnostic-range')];
   lineNumbers.innerHTML = renderLineNumbers(source, editorDiagnostics);
   syncEditorScroll();
+  refreshTextareaSearch(sourceEditor);
 }
 
 /**
@@ -1619,8 +1641,13 @@ function escapeHtmlAttribute(value: string): string {
  * Auswahl. Anschliessend wird dieselbe Aktualisierung wie bei manueller Eingabe ausgeloest.
  */
 function insertIndentation(): void {
+  if (sourceEditor.value.slice(sourceEditor.selectionStart, sourceEditor.selectionEnd).includes('\n')) {
+    void executeTextareaEdit(sourceEditor, 'indentLine'); return;
+  }
+  const revision = sourceRevision;
+  if (document.execCommand('insertText', false, '    ')) return;
   sourceEditor.setRangeText('    ', sourceEditor.selectionStart, sourceEditor.selectionEnd, 'end');
-  sourceEditor.dispatchEvent(new Event('input', { bubbles: true }));
+  if (revision === sourceRevision) sourceEditor.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
 /** Schaltet die Zeilenkommentare um und behaelt Auswahl, Scrollposition und Undo bei. */
@@ -1715,7 +1742,10 @@ requireElement<HTMLButtonElement>('#debug-condition').addEventListener('click', 
   openBreakpointCondition(line);
 });
 debugStop.addEventListener('click', () => debugSession?.stop());
-installDebugShortcuts(() => document.activeElement === sourceEditor, () => showResultTab('debug'));
+installDebugShortcuts(sourceFocused, () => showResultTab('debug'), () => {
+  const line = sourceEditor.value.slice(0, sourceEditor.selectionStart).split('\n').length;
+  setBreakpoint(line, breakpoints.has(line) ? undefined : { enabled: true });
+});
 
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-result-tab]')) {
   button.addEventListener('click', () => {
@@ -1794,7 +1824,12 @@ installTextareaEditorShortcuts(sourceEditor, () => !completionList.hidden, {
   acceptCompletion: () => acceptCompletion(selectedCompletion),
   dismissCompletions: hideCompletion,
   indent: insertIndentation,
-  run: () => runButton.click()
+  run: () => runButton.click(),
+  edit: command => {
+    if (codeEditor) { void codeEditor.edit(command).catch(error => setStatus(String(error), 'error')); return; }
+    if (command === 'toggleComment') { toggleSelectedLineComments(); return; }
+    void executeTextareaEdit(sourceEditor, command).catch(error => setStatus(error instanceof Error ? error.message : String(error), 'error'));
+  }
 });
 
 lineNumbers.addEventListener('click', event => {
@@ -1843,10 +1878,39 @@ const restoredPoints = workspace.activeFile ? fileBreakpoints.get(workspace.acti
 for (const { line, ...point } of restoredPoints) breakpoints.set(line, point);
 if (workspace.activeFile) saveBreakpointDraft(`${BREAKPOINT_DRAFT_KEY}:${workspace.activeFile}`, workspace.source, restoredPoints);
 installCompactEditorHeader(requireElement<HTMLElement>('.app-shell'));
+let foldSource = '', foldRanges: { from: number; to: number }[] = [];
+codeEditor = new StandaloneCodeEditor(editorStack, sourceEditor, {
+  workspace, highlight: source => highlightPseudo2(source, []), completionOpen: () => !completionList.hidden,
+  changedView: () => { hideCompletion(); updateEditorPresentation(); },
+  breakpoint(line, condition) { if (condition) openBreakpointCondition(line); else setBreakpoint(line, breakpoints.has(line) ? undefined : { enabled: true }); },
+  folds(source) {
+    if (source === foldSource) return foldRanges;
+    foldSource = source; foldRanges = [];
+    const program = services.Pseudo2.parser.LangiumParser.parse<Program>(source).value;
+    const blocks = new Set(['FunctionDeclaration', 'StructDeclaration', 'IfStatement', 'WhileLoop', 'ForLoop', 'DoWhileLoop']);
+    for (const node of AstUtils.streamAst(program)) {
+      const cst = node.$cstNode;
+      if (!blocks.has(node.$type) || !cst || cst.range.end.line <= cst.range.start.line) continue;
+      const from = source.indexOf('\n', cst.offset); let to = Math.min(cst.end, source.length);
+      while (to > from && /\s/.test(source[to - 1])) to--;
+      const lastLine = source.lastIndexOf('\n', to - 1);
+      if (source.slice(lastLine + 1, to).trim() === '}') to = lastLine;
+      if (from >= 0 && to > from) foldRanges.push({ from, to });
+    }
+    return foldRanges;
+  }
+});
 mountWorkspaceView(requireElement<HTMLElement>('.editor-pane'), workspace, {
   editorName: 'Pseudo2 Standalone (Offline-Editor)',
+  isEditorFocused: sourceFocused,
+  focusEditor: focusSource,
+  selection: () => ({ from: sourceEditor.selectionStart, to: sourceEditor.selectionEnd }),
+  selectRange: (from, to) => { codeEditor!.reveal(from, to); focusSource(); },
+  split: () => codeEditor!.split(),
+  fold: command => codeEditor!.fold(command),
   edit(command) {
-    sourceEditor.focus();
+    if (codeEditor) return codeEditor.edit(command);
+    focusSource();
     if (command === 'toggleComment') return toggleSelectedLineComments();
     const revision = sourceRevision, path = workspace.activeFile;
     return executeTextareaEdit(sourceEditor, command,
@@ -1855,7 +1919,7 @@ mountWorkspaceView(requireElement<HTMLElement>('.editor-pane'), workspace, {
   lineCount: () => sourceEditor.value.split('\n').length,
   goToLine(line) {
     const start = sourcePositionToOffset(sourceEditor.value, getLineStarts(sourceEditor.value), line, 1);
-    sourceEditor.focus(); sourceEditor.setSelectionRange(start, start);
+    focusSource(); sourceEditor.setSelectionRange(start, start);
     sourceEditor.scrollTop = (line - 1) * (Number.parseFloat(getComputedStyle(sourceEditor).lineHeight) || 21.7);
   },
   onEditorVisibilityChange(open) {
@@ -1952,5 +2016,5 @@ renderBreakpointList(getBreakpointRows());
 languageVersion.textContent = `v${PSEUDO2_VERSION}`;
 updateEditorPresentation();
 showResultTab('output');
-sourceEditor.focus();
+focusSource();
 scheduleLiveValidation();

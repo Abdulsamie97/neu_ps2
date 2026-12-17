@@ -15,7 +15,7 @@ type TextEdit = { range: Range; newText: string };
  * @param lineText Liefert den unveraenderten Text einer Zeile ohne Zeilenende.
  * @returns Aufsteigend sortierte, zeilenlokale Edits in der urspruenglichen Quelle.
  */
-export function getLineCommentEdits(selections: readonly Range[], lineText: (line: number) => string): TextEdit[] {
+export function getLineCommentEdits(selections: readonly Range[], lineText: (line: number) => string, mode: 'toggle' | 'add' | 'remove' = 'toggle'): TextEdit[] {
   const lineNumbers = new Set<number>();
   for (const { start, end } of selections) {
     const lastLine = end.line > start.line && end.character === 0 ? end.line - 1 : end.line;
@@ -31,8 +31,8 @@ export function getLineCommentEdits(selections: readonly Range[], lineText: (lin
     return [{ line, character, commentLength }];
   });
 
-  const remove = lines.every(({ commentLength }) => commentLength > 0);
-  return lines.map(({ line, character, commentLength }) => ({
+  const remove = mode === 'remove' || mode === 'toggle' && lines.every(({ commentLength }) => commentLength > 0);
+  return lines.filter(({ commentLength }) => mode === 'toggle' || (remove ? commentLength > 0 : commentLength === 0)).map(({ line, character, commentLength }) => ({
     range: {
       start: { line, character },
       end: { line, character: character + (remove ? commentLength : 0) }

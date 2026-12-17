@@ -1,6 +1,6 @@
 :root {
-  color: #171717;
-  background: #f4f4f4;
+  color: var(--ps2-text);
+  background: var(--ps2-background);
   font-family: Arial, Helvetica, sans-serif;
   font-synthesis: none;
 }
@@ -20,11 +20,11 @@ body {
 
 button {
   min-height: 32px;
-  border: 1px solid #555;
+  border: 1px solid var(--ps2-border);
   border-radius: 4px;
   padding: 0 12px;
-  color: #f8f8f8;
-  background: #292929;
+  color: var(--ps2-text);
+  background: var(--ps2-button);
   font: inherit;
   font-size: 13px;
   cursor: pointer;
@@ -32,7 +32,7 @@ button {
 
 button:hover {
   border-color: #d22a89;
-  background: #3a3a3a;
+  background: var(--ps2-button-hover);
 }
 
 button:focus-visible,
@@ -43,6 +43,7 @@ pre:focus-visible {
 }
 
 button.primary {
+  color: #fff;
   border-color: #a30f62;
   background: #a30f62;
 }
@@ -64,10 +65,10 @@ button.primary:hover {
   justify-content: space-between;
   gap: 18px;
   min-height: 58px;
-  border-bottom: 1px solid #343434;
+  border-bottom: 1px solid var(--ps2-border);
   padding: 9px 14px;
-  color: #fff;
-  background: #181818;
+  color: var(--ps2-text);
+  background: var(--ps2-background);
 }
 
 .brand {
@@ -84,11 +85,11 @@ button.primary:hover {
 }
 
 .brand .language-version {
-  border: 1px solid #666;
+  border: 1px solid var(--ps2-border);
   border-radius: 4px;
   margin-top: 0;
   padding: 2px 5px;
-  color: #d7d7d7;
+  color: var(--ps2-text);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -100,7 +101,7 @@ button.primary:hover {
 
 .brand span {
   margin-top: 3px;
-  color: #c7c7c7;
+  color: var(--ps2-muted);
   font-size: 12px;
 }
 
@@ -123,7 +124,7 @@ button.primary:hover {
   grid-template-rows: 38px minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
-  background: #fff;
+  background: var(--ps2-editor);
 }
 
 .result-pane {
@@ -132,8 +133,8 @@ button.primary:hover {
 
 .result-pane,
 .variables-pane {
-  border-left: 1px solid #c7c7c7;
-  background: #111;
+  border-left: 1px solid var(--ps2-border);
+  background: var(--ps2-output);
 }
 
 .variables-pane {
@@ -141,13 +142,13 @@ button.primary:hover {
   grid-template-rows: 38px minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
-  color: #ececec;
+  color: var(--ps2-text);
 }
 
 .variables-pane .pane-header {
-  border-color: #3a3a3a;
-  color: #fff;
-  background: #202020;
+  border-color: var(--ps2-border);
+  color: var(--ps2-text);
+  background: var(--ps2-surface);
 }
 
 .variable-list {
@@ -159,11 +160,11 @@ button.primary:hover {
 }
 
 .variable-empty {
-  color: #aaa;
+  color: var(--ps2-muted);
 }
 
 .debug-watches {
-  border-bottom: 1px solid #555;
+  border-bottom: 1px solid var(--ps2-border);
   padding-bottom: 8px;
 }
 
@@ -172,11 +173,11 @@ button.primary:hover {
 .debug-watch-form input {
   flex: 1;
   min-width: 0;
-  border: 1px solid #666;
+  border: 1px solid var(--ps2-border);
   border-radius: 4px;
   padding: 3px 6px;
-  color: #eee;
-  background: #242424;
+  color: var(--ps2-text);
+  background: var(--ps2-input);
   font: inherit;
 }
 .debug-watch-form button, .debug-watch-row button { min-height: 24px; padding: 0 6px; }
@@ -186,12 +187,12 @@ button.primary:hover {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
   gap: 2px 6px;
-  border-top: 1px solid #444;
+  border-top: 1px solid var(--ps2-border);
   padding: 4px 0;
   overflow-wrap: anywhere;
 }
 .debug-watch-result { grid-column: 1 / -1; }
-.debug-watch-feedback, .debug-watch-result.error { color: #ff9d9d; }
+.debug-watch-feedback, .debug-watch-result.error { color: var(--ps2-error); }
 
 .variable-row {
   display: grid;
@@ -203,9 +204,9 @@ button.primary:hover {
 
 .variable-group {
   margin-top: 8px;
-  border-bottom: 1px solid #555;
+  border-bottom: 1px solid var(--ps2-border);
   padding: 5px 0;
-  color: #aaa;
+  color: var(--ps2-muted);
   font-family: Arial, Helvetica, sans-serif;
   font-size: 11px;
   font-weight: 700;
@@ -213,19 +214,19 @@ button.primary:hover {
 }
 
 .variable-name {
-  color: #ec4aa8;
+  color: var(--ps2-variable);
   font-weight: 700;
   overflow-wrap: anywhere;
 }
 
 .variable-value {
-  color: #e4e4e4;
+  color: var(--ps2-text);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 
 .variable-value.pending {
-  color: #aaa;
+  color: var(--ps2-muted);
   font-style: italic;
 }
 
@@ -234,7 +235,7 @@ button.primary:hover {
   min-height: 0;
   border: 0;
   padding: 0;
-  color: #aaa;
+  color: var(--ps2-muted);
   background: transparent;
   text-align: left;
   font-family: Arial, Helvetica, sans-serif;
@@ -243,7 +244,7 @@ button.primary:hover {
 }
 
 .variable-location:hover {
-  color: #fff;
+  color: var(--ps2-text);
   background: transparent;
   text-decoration: underline;
 }
@@ -253,10 +254,10 @@ button.primary:hover {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  border-bottom: 1px solid #d1d1d1;
+  border-bottom: 1px solid var(--ps2-border);
   padding: 0 12px;
-  color: #222;
-  background: #ededed;
+  color: var(--ps2-text);
+  background: var(--ps2-surface);
   font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
@@ -267,14 +268,14 @@ button.primary:hover {
   align-items: stretch;
   gap: 3px;
   padding: 6px 10px 0;
-  border-color: #3a3a3a;
-  color: #fff;
-  background: #202020;
+  border-color: var(--ps2-border);
+  color: var(--ps2-text);
+  background: var(--ps2-surface);
 }
 
 .status {
   overflow: hidden;
-  color: #555;
+  color: var(--ps2-muted);
   font-weight: 400;
   text-overflow: ellipsis;
   text-transform: none;
@@ -282,12 +283,12 @@ button.primary:hover {
 }
 
 .status.error {
-  color: #bd1530;
+  color: var(--ps2-error);
   font-weight: 700;
 }
 
 .status.success {
-  color: #087a42;
+  color: var(--ps2-success);
   font-weight: 700;
 }
 
@@ -296,8 +297,42 @@ button.primary:hover {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: #fff;
+  background: var(--ps2-editor);
 }
+
+.uses-code-editor > #line-numbers,
+.uses-code-editor > #highlight-layer,
+.uses-code-editor > #trace-line-highlight { display: none; }
+.uses-code-editor > #source-editor { opacity: 0; z-index: -1; pointer-events: none; }
+.code-editor-group { position: absolute; inset: 0; display: flex; min-width: 0; min-height: 0; }
+.code-editor-pane { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden; }
+.code-editor-pane-header { display: none; min-height: 30px; align-items: center; gap: 4px; padding: 2px 6px; background: var(--ps2-chrome); border-bottom: 1px solid var(--ps2-border); }
+.is-split .code-editor-pane-header { display: flex; }
+.code-editor-pane-header select { flex: 1; min-width: 0; background: var(--ps2-input); color: var(--ps2-text); border: 0; padding: 3px; }
+.code-editor-pane-header button { padding: 0 6px; min-height: 24px; }
+.code-editor-mount { flex: 1; min-height: 0; overflow: hidden; }
+.code-editor-mount .cm-editor { height: 100%; color: var(--ps2-text); background: var(--ps2-editor); }
+.code-editor-mount .cm-scroller { overflow: auto; }
+.code-editor-mount .cm-content { padding: 16px 0 60px; caret-color: var(--ps2-text); font-variant-ligatures: none; font-feature-settings: "calt" 0; }
+.code-editor-mount .cm-line { padding: 0 18px 0 8px; }
+.code-editor-mount .cm-gutters { background: var(--ps2-editor); color: var(--ps2-muted); border-right: 1px solid var(--ps2-border); }
+.code-editor-mount .cm-breakpoints .cm-gutterElement { width: 18px; padding: 0; }
+.code-editor-mount .cm-gutterElement .breakpoint-toggle { position: static; display: inline-block; vertical-align: middle; height: 12px; min-height: 12px; width: 12px; padding: 0; margin: 0; }
+.code-editor-mount .cm-gutterElement:hover .breakpoint-toggle { opacity: 1; }
+.code-editor-mount .cm-activeLine { background: transparent; }
+.code-editor-mount .cm-trace-line { background: var(--ps2-trace-bg); }
+.code-editor-mount .cm-focused { outline: none; }
+.code-editor-mount .cm-cursor { border-left-color: var(--ps2-text); }
+.code-editor-mount .cm-selectionBackground { background: var(--ps2-selection)!important; }
+.code-editor-mount .cm-foldPlaceholder { background: var(--ps2-input); color: var(--ps2-text); border-color: var(--ps2-border); }
+.code-editor-mount .cm-searchMatch { background: #e6b42255; }
+.code-editor-mount .cm-searchMatch-selected { background: #e6b42299; outline: 2px solid #b77c00; }
+.code-editor-mount .cm-panels { color: var(--ps2-text); background: var(--ps2-editor); border-color: var(--ps2-border); }
+.code-editor-mount .textarea-find { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 8px; font: 12px Arial, sans-serif; }
+.code-editor-mount .textarea-find input:not([type=checkbox]) { min-width: 80px; width: 120px; flex: 1 1 120px; padding: 4px; color: var(--ps2-text); background: var(--ps2-input); border: 1px solid var(--ps2-border); }
+.code-editor-mount .textarea-find label { display: inline-flex; gap: 3px; align-items: center; white-space: nowrap; font-size: 12px; }
+.code-editor-mount .textarea-find button { padding: 2px 6px; min-height: 24px; }
+.code-editor-group.is-split[data-axis=horizontal] { flex-direction: column; }
 
 .editor-layer {
   position: absolute;
@@ -324,11 +359,11 @@ button.primary:hover {
   width: 52px;
   height: 100%;
   margin: 0;
-  border-right: 1px solid #ddd;
+  border-right: 1px solid var(--ps2-border);
   padding: 16px 10px 60px 4px;
   overflow: hidden;
-  color: #777;
-  background: #f5f5f5;
+  color: var(--ps2-muted);
+  background: var(--ps2-gutter);
   text-align: right;
   white-space: pre;
   pointer-events: auto;
@@ -354,7 +389,7 @@ button.primary:hover {
   width: 12px;
   min-height: 12px;
   height: 12px;
-  border: 1px solid #999;
+  border: 1px solid var(--ps2-border);
   border-radius: 50%;
   padding: 0;
   opacity: 0;
@@ -391,28 +426,28 @@ button.primary:hover {
 
 .line-number-error {
   border-right-color: #d9273e;
-  color: #a80f25;
-  background: #fde9ec;
+  color: var(--ps2-error);
+  background: var(--ps2-error-bg);
   font-weight: 700;
 }
 
 .line-number-warning {
   border-right-color: #c27a00;
-  color: #8c5800;
-  background: #fff3d6;
+  color: var(--ps2-warning);
+  background: var(--ps2-warning-bg);
   font-weight: 700;
 }
 
 .line-number-info {
   border-right-color: #2876b7;
-  color: #185c94;
-  background: #e7f2fb;
+  color: var(--ps2-info);
+  background: var(--ps2-info-bg);
   font-weight: 700;
 }
 
 .line-number-trace {
-  color: #075480;
-  background: #dff2ff;
+  color: var(--ps2-trace-text);
+  background: var(--ps2-trace-bg);
   box-shadow: inset 3px 0 #0879b8;
   font-weight: 700;
 }
@@ -422,19 +457,19 @@ button.primary:hover {
   z-index: 0;
   right: 0;
   left: 52px;
-  background: #e5f4ff;
+  background: var(--ps2-trace-bg);
   pointer-events: none;
 }
 
 .line-number-debug-error {
-  color: #a80f25;
-  background: #fde9ec;
+  color: var(--ps2-error);
+  background: var(--ps2-error-bg);
   box-shadow: inset 3px 0 #d9273e;
   font-weight: 700;
 }
 
 .trace-line-highlight.trace-line-error {
-  background: #fde9ec;
+  background: var(--ps2-error-bg);
 }
 
 .trace-line-highlight[hidden] {
@@ -443,7 +478,7 @@ button.primary:hover {
 
 #highlight-layer {
   z-index: 1;
-  color: #202020;
+  color: var(--ps2-text);
   pointer-events: none;
 }
 
@@ -452,7 +487,7 @@ button.primary:hover {
   resize: none;
   color: transparent;
   background: transparent;
-  caret-color: #111;
+  caret-color: var(--ps2-text);
   -webkit-text-fill-color: transparent;
 }
 
@@ -466,9 +501,9 @@ button.primary:hover {
   width: min(300px, calc(100% - 64px));
   max-height: 210px;
   overflow: auto;
-  border: 1px solid #b9b9b9;
+  border: 1px solid var(--ps2-border);
   border-radius: 4px;
-  background: #fff;
+  background: var(--ps2-editor);
   box-shadow: 0 5px 16px rgba(0, 0, 0, 0.2);
 }
 
@@ -483,8 +518,8 @@ button.primary:hover {
   border: 0;
   border-radius: 0;
   padding: 5px 9px;
-  color: #222;
-  background: #fff;
+  color: var(--ps2-text);
+  background: var(--ps2-editor);
   text-align: left;
   font-family: "Cascadia Code", Consolas, "Courier New", monospace;
   font-size: 12px;
@@ -492,36 +527,36 @@ button.primary:hover {
 
 .completion-option:hover,
 .completion-option.active {
-  color: #fff;
-  background: #a30f62;
+  color: var(--ps2-text);
+  background: var(--ps2-selection);
 }
 
 .token-keyword {
-  color: #b00078;
+  color: var(--ps2-keyword);
   font-weight: 700;
 }
 
 .token-string,
 .token-char {
-  color: #087a42;
+  color: var(--ps2-string);
 }
 
 .token-number {
-  color: #0059a8;
+  color: var(--ps2-number);
 }
 
 .token-comment {
-  color: #69726d;
+  color: var(--ps2-comment);
   font-style: italic;
 }
 
 .token-annotation {
-  color: #9a5b00;
+  color: var(--ps2-annotation);
   font-style: italic;
 }
 
 .token-operator {
-  color: #7c2067;
+  color: var(--ps2-operator);
 }
 
 .diagnostic-range {
@@ -553,13 +588,13 @@ button.primary:hover {
   width: max-content;
   max-width: min(480px, calc(100% - 16px));
   max-height: calc(100% - 16px);
-  border: 1px solid #d2d2d2;
+  border: 1px solid var(--ps2-border);
   border-left-width: 4px;
   border-radius: 4px;
   padding: 7px 10px;
   overflow: auto;
-  color: #252525;
-  background: rgba(255, 255, 255, 0.98);
+  color: var(--ps2-text);
+  background: var(--ps2-editor);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
   text-align: left;
   text-transform: none;
@@ -590,19 +625,19 @@ button.primary:hover {
 }
 
 .editor-diagnostic.diagnostic-error .editor-diagnostic-kind {
-  color: #b3152b;
+  color: var(--ps2-error);
 }
 
 .editor-diagnostic.diagnostic-warning .editor-diagnostic-kind {
-  color: #8c5800;
+  color: var(--ps2-warning);
 }
 
 .editor-diagnostic.diagnostic-info .editor-diagnostic-kind {
-  color: #185c94;
+  color: var(--ps2-info);
 }
 
 .editor-diagnostic-location {
-  color: #666;
+  color: var(--ps2-muted);
   font-family: "Cascadia Code", Consolas, "Courier New", monospace;
   font-size: 11px;
   white-space: normal;
@@ -629,7 +664,7 @@ button.primary:hover {
   border-bottom: 2px solid transparent;
   border-radius: 0;
   padding: 0 9px;
-  color: #bdbdbd;
+  color: var(--ps2-muted);
   background: transparent;
   font-size: 11px;
   text-transform: none;
@@ -638,8 +673,8 @@ button.primary:hover {
 .tab-button:hover,
 .tab-button.active {
   border-bottom-color: #ec4aa8;
-  color: #fff;
-  background: #2c2c2c;
+  color: var(--ps2-text);
+  background: var(--ps2-hover);
 }
 
 .trace-controls,
@@ -649,8 +684,8 @@ button.primary:hover {
   gap: 9px;
   border-bottom: 1px solid #393939;
   padding: 7px 12px;
-  color: #ddd;
-  background: #202020;
+  color: var(--ps2-text);
+  background: var(--ps2-surface);
   font-size: 12px;
 }
 
@@ -685,7 +720,7 @@ button.primary:hover {
 .debug-breakpoints {
   flex: 0 0 100%;
   min-width: 0;
-  border-top: 1px solid #555;
+  border-top: 1px solid var(--ps2-border);
   padding-top: 6px;
 }
 .debug-breakpoints > summary { cursor: pointer; font-weight: 700; }
@@ -701,22 +736,22 @@ button.primary:hover {
   grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 4px;
-  border-top: 1px solid #444;
+  border-top: 1px solid var(--ps2-border);
   padding: 4px 0;
 }
 .debug-breakpoint-row input { margin: 4px; accent-color: #ba216e; }
 .debug-breakpoint-row button { min-height: 24px; font-size: 12px; }
 .debug-breakpoint-jump { min-width: 0; text-align: left; overflow-wrap: anywhere; }
-.debug-breakpoint-jump code { display: block; color: #c5c5c5; }
-.debug-breakpoint-empty { color: #c5c5c5; }
+.debug-breakpoint-jump code { display: block; color: var(--ps2-muted); }
+.debug-breakpoint-empty { color: var(--ps2-muted); }
 
 .debug-breakpoint-dialog {
   width: min(400px, calc(100% - 32px));
-  border: 1px solid #555;
+  border: 1px solid var(--ps2-border);
   border-radius: 6px;
   padding: 16px;
-  color: #eee;
-  background: #202020;
+  color: var(--ps2-text);
+  background: var(--ps2-surface);
 }
 .debug-breakpoint-dialog::backdrop { background: #0009; }
 .debug-breakpoint-dialog h2 { margin: 0 0 12px; font-size: 16px; }
@@ -724,14 +759,14 @@ button.primary:hover {
   display: block;
   width: 100%;
   margin: 6px 0;
-  border: 1px solid #666;
+  border: 1px solid var(--ps2-border);
   border-radius: 4px;
   padding: 6px;
-  color: #eee;
-  background: #161616;
+  color: var(--ps2-text);
+  background: var(--ps2-input);
   font: 13px Consolas, "Courier New", monospace;
 }
-.debug-breakpoint-feedback { color: #ff9d9d; font-size: 12px; }
+.debug-breakpoint-feedback { color: var(--ps2-error); font-size: 12px; }
 .debug-breakpoint-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 
 .trace-controls input {
@@ -748,7 +783,7 @@ button.primary:hover {
 
 #debug-position {
   overflow: hidden;
-  color: #bbb;
+  color: var(--ps2-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -766,11 +801,11 @@ button.primary:hover {
   width: 100%;
   min-height: 0;
   border: 0;
-  border-left: 3px solid #666;
+  border-left: 3px solid var(--ps2-border);
   border-radius: 0;
   padding: 5px 7px;
-  color: #ddd;
-  background: #242424;
+  color: var(--ps2-text);
+  background: var(--ps2-input);
   text-align: left;
   font-family: Arial, Helvetica, sans-serif;
   font-size: 11px;
@@ -779,17 +814,17 @@ button.primary:hover {
 
 .debug-frame-heading[aria-pressed="true"] {
   border-left-color: #ec4aa8;
-  color: #fff;
+  color: var(--ps2-text);
 }
 
 .debug-frame-heading:hover,
 .debug-frame-heading[aria-pressed="true"] {
-  background: #303030;
+  background: var(--ps2-hover);
 }
 
 .debug-frame-empty {
   margin: 5px 0 0 10px;
-  color: #888;
+  color: var(--ps2-muted);
   font-size: 11px;
 }
 
@@ -800,14 +835,14 @@ button.primary:hover {
 
 .debug-value-children {
   margin: 2px 0 0 .35rem;
-  border-inline-start: 1px solid #555;
+  border-inline-start: 1px solid var(--ps2-border);
   padding-inline-start: .5rem;
   list-style: none;
 }
 
 .debug-value-label,
 .debug-value-omitted {
-  color: #b8b8b8;
+  color: var(--ps2-muted);
 }
 
 #result-content {
@@ -816,8 +851,8 @@ button.primary:hover {
   margin: 0;
   padding: 17px;
   overflow: auto;
-  color: #ececec;
-  background: #111;
+  color: var(--ps2-text);
+  background: var(--ps2-output);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-family: "Cascadia Code", Consolas, "Courier New", monospace;
@@ -830,10 +865,10 @@ button.primary:hover {
   justify-content: space-between;
   gap: 20px;
   min-height: 28px;
-  border-top: 1px solid #ccc;
+  border-top: 1px solid var(--ps2-border);
   padding: 6px 12px;
-  color: #555;
-  background: #efefef;
+  color: var(--ps2-muted);
+  background: var(--ps2-surface);
   font-size: 11px;
 }
 
@@ -864,7 +899,7 @@ button.primary:hover {
 
   .result-pane,
   .variables-pane {
-    border-top: 1px solid #c7c7c7;
+    border-top: 1px solid var(--ps2-border);
     border-left: 0;
   }
 }

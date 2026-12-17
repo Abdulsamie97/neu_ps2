@@ -37,7 +37,7 @@ export async function checkFileIsolation(page, variant, edit, toggleBreakpoint, 
     await edit(source); await run.click();
     if (standalone) {
       await page.locator('#source-status.error').waitFor();
-      await page.locator('.diagnostic-range').filter({ hasText: 'mainOnly' }).first().waitFor();
+      await page.locator('.cm-content .diagnostic-range').filter({ hasText: 'mainOnly' }).first().waitFor();
     } else await page.waitForFunction(() => {
       const editor = globalThis.monaco.editor.getEditors().find(editor => editor.getModel()?.getLanguageId() === 'pseudo2');
       return globalThis.monaco.editor.getModelMarkers({ resource: editor.getModel().uri }).some(marker => marker.message.includes('mainOnly'));

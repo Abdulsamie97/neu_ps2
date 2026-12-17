@@ -5,14 +5,19 @@
  */
 
 /** Eine plattformunabhaengige App-Tastenkombination; primary steht fuer Strg/Cmd. */
-export interface MenuShortcut { code: string; primary?: boolean; alt?: boolean; shift?: boolean }
+import { createShortcutHandler, matchesKey, shortcutLabel, type KeyBinding, type KeyboardCommand } from './keyboard-bindings.js';
+import { getEditorSettings, setEditorSettings, subscribeEditorSettings } from './editor-settings.js';
+export type MenuShortcut = KeyBinding;
 /** Ausfuehrbare Aktion; enabled wird bei jedem Oeffnen und Tastendruck neu ausgewertet. */
 export interface EditorMenuCommand {
+  id?: string;
   label: string;
   run: () => void | Promise<void>;
   enabled?: () => boolean;
   checked?: () => boolean;
   shortcut?: MenuShortcut;
+  alternatives?: readonly MenuShortcut[];
+  when?: () => boolean;
   hint?: string;
 }
 /** Ein Menue mit optionalen Trennlinien zwischen seinen Aktionen. */
@@ -20,8 +25,7 @@ export interface EditorMenu { label: string; commands: (EditorMenuCommand | null
 
 /** Zeigt denselben Tastennamen in Menueeintraegen und der Hilfe an. */
 export function menuShortcutLabel(shortcut: MenuShortcut): string {
-  return [shortcut.primary && 'Strg/Cmd', shortcut.alt && 'Alt', shortcut.shift && 'Umschalt',
-    shortcut.code.replace(/^Key/, '').replace(/^Digit/, '')].filter(Boolean).join('+');
+  return shortcutLabel(shortcut);
 }
 
 /**
@@ -60,6 +64,9 @@ export function mountEditorMenuBar(shell: HTMLElement, menus: EditorMenu[]) {
     const body = document.createElement('section');
     const dismiss = document.createElement('button'); dismiss.textContent = dismissLabel; dismiss.type = 'button';
     dismiss.onclick = () => element.close();
+    element.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !event.isComposing) { event.preventDefault(); element.close(); }
+    });
     element.setAttribute('aria-label', title); element.append(heading, body, dismiss);
     build(body, () => element.close());
     const previous = document.activeElement;
@@ -76,6 +83,23 @@ export function mountEditorMenuBar(shell: HTMLElement, menus: EditorMenu[]) {
       body.textContent = error instanceof Error ? error.message : String(error);
     }));
   }
+
+  const commandId = (command: EditorMenuCommand) => command.id ?? command.label;
+  const resolvedShortcut = (command: EditorMenuCommand) => {
+    const overrides = getEditorSettings().bindings;
+    return Object.hasOwn(overrides, commandId(command)) ? overrides[commandId(command)] ?? undefined : command.shortcut;
+  };
+  let bindings: KeyboardCommand[] = [];
+  const keyboard = createShortcutHandler(() => bindings);
+  const unsubscribeSettings = subscribeEditorSettings(settings => {
+    keyboard.reset();
+    bindings = menus.flatMap(menu => menu.commands.flatMap(command => {
+      if (!command) return [];
+      const shortcut = resolvedShortcut(command); if (!shortcut) return [];
+      const shortcuts = Object.hasOwn(settings.bindings, commandId(command)) ? [shortcut] : [shortcut, ...command.alternatives ?? []];
+      return shortcuts.map(shortcut => ({ shortcut, enabled: command.enabled, when: command.when, run: () => execute(command) }));
+    }));
+  });
 
   /** Oeffnet ein Menue und wertet deaktivierte Aktionen sowie Checkboxzustaende frisch aus. */
   function open(index: number, focusLast = false): void {
@@ -94,7 +118,8 @@ export function mountEditorMenuBar(shell: HTMLElement, menus: EditorMenu[]) {
       const label = document.createElement('span'); label.textContent = command.label;
       const hint = document.createElement('span'); hint.className = 'editor-menu-hint';
       hint.setAttribute('aria-hidden', 'true');
-      hint.textContent = command.shortcut ? menuShortcutLabel(command.shortcut) : command.hint ?? '';
+      const shortcut = resolvedShortcut(command);
+      hint.textContent = shortcut ? menuShortcutLabel(shortcut) : command.hint ?? '';
       item.append(check, label, hint); item.onclick = () => execute(command); popup.append(item);
     }
     document.body.append(popup);
@@ -122,7 +147,7 @@ export function mountEditorMenuBar(shell: HTMLElement, menus: EditorMenu[]) {
 
   /** Behandelt Menue-Navigation getrennt von Editor- und Debugger-Tastenkombinationen. */
   function keydown(event: KeyboardEvent): void {
-    if (event.isComposing || document.querySelector('dialog[open]')) return;
+    if (event.isComposing || document.querySelector('dialog[open]')) { keyboard.reset(); return; }
     const inBar = bar.contains(document.activeElement);
     if (popup || inBar) {
       const index = active !== -1 ? active : buttons.indexOf(document.activeElement as HTMLButtonElement);
@@ -144,24 +169,90 @@ export function mountEditorMenuBar(shell: HTMLElement, menus: EditorMenu[]) {
       }
       if (event.key === 'Tab') close();
     }
-    if (event.defaultPrevented || event.getModifierState('AltGraph')) return;
-    const command = menus.flatMap(menu => menu.commands).find(command => {
-      const shortcut = command?.shortcut;
-      return shortcut && event.code === shortcut.code && (event.ctrlKey || event.metaKey) === !!shortcut.primary
-        && event.altKey === !!shortcut.alt && event.shiftKey === !!shortcut.shift;
-    });
-    if (command) { event.preventDefault(); event.stopPropagation(); if (!event.repeat) execute(command); }
+    keyboard.keydown(event);
+    if (!event.defaultPrevented) {
+      const overrides = getEditorSettings().bindings;
+      const replaced = menus.flatMap(menu => menu.commands).some(command => command?.shortcut && command.when?.() !== false
+        && Object.hasOwn(overrides, commandId(command)) && matchesKey(event, command.shortcut));
+      if (replaced) { event.preventDefault(); event.stopPropagation(); }
+    }
   }
-  const dismiss = (event: PointerEvent) => { if (popup && !popup.contains(event.target as Node) && !bar.contains(event.target as Node)) close(); };
-  const dismissOnMove = () => close();
+  const dismiss = (event: PointerEvent) => { keyboard.reset(); if (popup && !popup.contains(event.target as Node) && !bar.contains(event.target as Node)) close(); };
+  const dismissOnMove = () => { keyboard.reset(); close(); };
   document.addEventListener('keydown', keydown, true); document.addEventListener('pointerdown', dismiss, true);
   window.addEventListener('resize', dismissOnMove); window.addEventListener('blur', dismissOnMove);
   return {
     dialog,
+    settings() {
+      dialog('Einstellungen', body => {
+        const settings = getEditorSettings();
+        const row = (label: string, input: HTMLElement) => { const element = document.createElement('label'); element.className = 'editor-setting-row'; element.append(document.createTextNode(label), input); body.append(element); };
+        const size = document.createElement('input'); size.type = 'number'; size.min = '10'; size.max = '32'; size.value = String(settings.fontSize); size.setAttribute('aria-label', 'Schriftgröße'); row('Schriftgröße', size);
+        const indent = document.createElement('select'); indent.setAttribute('aria-label', 'Tabulatorbreite');
+        for (const width of [2, 4, 8]) { const option = document.createElement('option'); option.value = option.textContent = String(width); indent.append(option); }
+        indent.value = String(settings.tabSize); row('Tabulatorbreite', indent);
+        const wrap = document.createElement('input'); wrap.type = 'checkbox'; wrap.checked = settings.wordWrap; wrap.setAttribute('aria-label', 'Zeilenumbruch'); row('Zeilenumbruch', wrap);
+        const message = document.createElement('p'); message.setAttribute('role', 'status');
+        const apply = document.createElement('button'); apply.type = 'button'; apply.textContent = 'Anzeige übernehmen';
+        apply.onclick = () => { try { setEditorSettings({ ...getEditorSettings(), fontSize: Number(size.value), tabSize: Number(indent.value), wordWrap: wrap.checked }); message.textContent = 'Anzeige gespeichert.'; } catch (error) { message.textContent = String(error); } };
+        body.append(apply, document.createElement('hr'));
+        const heading = document.createElement('h3'); heading.textContent = 'Tastenkürzel'; body.append(heading);
+        const commands = menus.flatMap(menu => menu.commands.filter((command): command is EditorMenuCommand => !!command).map(command => ({ menu: menu.label, command })));
+        const choose = document.createElement('select'); choose.setAttribute('aria-label', 'Befehl für Tastenkürzel');
+        commands.forEach(({ menu, command }, index) => { const option = document.createElement('option'); option.value = String(index); option.textContent = `${menu}: ${command.label}`; choose.append(option); }); row('Befehl', choose);
+        const capture = document.createElement('input'); capture.readOnly = true; capture.setAttribute('aria-label', 'Tastenkürzel aufnehmen'); row('Tastenkürzel', capture);
+        let candidate: KeyBinding | null = null, lastKey = 0;
+        const showCurrent = () => { candidate = resolvedShortcut(commands[Number(choose.value)].command) ?? null; capture.value = candidate ? shortcutLabel(candidate) : 'Nicht belegt'; lastKey = 0; };
+        choose.onchange = showCurrent; showCurrent();
+        capture.onkeydown = event => {
+          if (['Control', 'Alt', 'Meta', 'Shift'].includes(event.key)) return;
+          if (event.key === 'Escape') return;
+          event.preventDefault(); event.stopPropagation();
+          if (event.key === 'Backspace' && !event.ctrlKey && !event.metaKey && !event.altKey) { candidate = null; capture.value = 'Nicht belegt'; return; }
+          const stroke = { code: event.code, primary: event.ctrlKey || event.metaKey, alt: event.altKey, shift: event.shiftKey };
+          candidate = candidate && !candidate.then && Date.now() - lastKey < 2000 ? { ...candidate, then: stroke } : stroke;
+          lastKey = Date.now(); capture.value = shortcutLabel(candidate);
+        };
+        const assign = document.createElement('button'); assign.type = 'button'; assign.textContent = 'Tastenkürzel übernehmen';
+        assign.onclick = () => {
+          const selected = commands[Number(choose.value)].command;
+          const collision = candidate && commands.find(({ command }) => command !== selected && resolvedShortcut(command)
+            && shortcutLabel(resolvedShortcut(command)!) === shortcutLabel(candidate!));
+          if (collision) { message.textContent = `Dieses Tastenkürzel ist bereits für „${collision.command.label}“ belegt.`; return; }
+          if (candidate && /^F(?:5|9|10|11)$/.test(candidate.code)) { message.textContent = 'Diese Funktionstaste ist für den Debugger reserviert.'; return; }
+          try { const next = getEditorSettings(); next.bindings[commandId(selected)] = candidate; setEditorSettings(next); message.textContent = 'Tastenkürzel gespeichert.'; } catch (error) { message.textContent = String(error); }
+        };
+        const reset = document.createElement('button'); reset.type = 'button'; reset.textContent = 'Tastenkürzel zurücksetzen';
+        reset.onclick = () => { const next = getEditorSettings(); delete next.bindings[commandId(commands[Number(choose.value)].command)]; setEditorSettings(next); showCurrent(); message.textContent = 'Standardbelegung wiederhergestellt.'; };
+        body.append(assign, reset, message);
+      });
+    },
+    /** Befehlsauswahl verwendet dieselben Freigaben wie Menü und Tastatur. */
+    commandPalette() {
+      dialog('Befehlspalette', body => {
+        const input = document.createElement('input'); input.type = 'search'; input.setAttribute('aria-label', 'Befehl suchen');
+        const list = document.createElement('div'); list.className = 'editor-command-list'; body.append(input, list);
+        const render = () => {
+          list.replaceChildren();
+          for (const menu of menus) for (const command of menu.commands) {
+            if (!command || command.enabled?.() === false || !`${menu.label} ${command.label}`.toLocaleLowerCase().includes(input.value.toLocaleLowerCase())) continue;
+            const button = document.createElement('button'); button.type = 'button'; button.textContent = `${menu.label}: ${command.label}`;
+            button.onclick = () => { body.closest('dialog')!.close(); execute(command); }; list.append(button);
+          }
+        };
+        input.oninput = render;
+        input.onkeydown = event => {
+          if (event.key === 'Enter' || event.key === 'ArrowDown') { event.preventDefault();
+            const first = list.querySelector<HTMLButtonElement>('button'); if (event.key === 'Enter') first?.click(); else first?.focus(); }
+        };
+        render();
+      });
+    },
     /** Gibt die aktuell konfigurierten App-Kuerzel fuer die dynamische Hilfe aus. */
-    shortcuts: () => menus.flatMap(menu => menu.commands.flatMap(command => command?.shortcut
-      ? [{ label: command.label, keys: menuShortcutLabel(command.shortcut) }] : [])),
+    shortcuts: () => menus.flatMap(menu => menu.commands.flatMap(command => command && resolvedShortcut(command)
+      ? [{ label: command.label, keys: menuShortcutLabel(resolvedShortcut(command)!) }] : [])),
     dispose() {
+      unsubscribeSettings();
       close(); dialogs.forEach(dialog => dialog.remove()); bar.remove(); shell.classList.remove('has-editor-menubar');
       document.removeEventListener('keydown', keydown, true); document.removeEventListener('pointerdown', dismiss, true);
       window.removeEventListener('resize', dismissOnMove); window.removeEventListener('blur', dismissOnMove);

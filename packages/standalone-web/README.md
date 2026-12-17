@@ -12,10 +12,10 @@ Im Repository-Stamm:
 npm run build:standalone
 ```
 
-Ergebnis (bei Pseudo2-Version 0.7.1):
+Ergebnis (bei Pseudo2-Version 0.11.0):
 
 ```text
-packages/standalone-web/dist/pseudo2-Editor_V-0.7.1.html
+packages/standalone-web/dist/pseudo2-Editor_V-0.11.0.html
 ```
 
 Der Dateiname folgt automatisch `pseudo2-Editor_V-<Version>.html`. Die Version
@@ -29,7 +29,21 @@ zum Vite-/Node-Server.
 
 ## Enthaltene Funktionen
 
-- Pseudo2-Editor mit lokalem Syntax-Highlighting
+- Lokal eingebetteter CodeMirror-Editor mit Pseudo2-Syntax-Highlighting,
+  Code-Faltung und zwei bearbeitbaren, größenveränderbaren Ansichten
+- Workspace-Suche mit atomarem Ersetzen, regulären Ausdrücken, Wortgrenzen und
+  Groß-/Kleinschreibung; Fundstellen springen direkt in die jeweilige Datei
+- AST-basierte Definitionen, Referenzen und Symbolumbenennung, ohne gleiche Namen
+  unabhängiger Programme, Kommentare oder Strings zu verändern
+- Gespeicherte Schriftgröße, Einrückung, Zeilenumbruch und eigene Menükürzel
+- Heller Codebereich mit den ursprünglichen dunklen Werkzeugbereichen oder
+  vollständig dunkles Design; Wechsel
+  über das Design-Symbol oder **Ansicht**, mit lokal gespeicherter Auswahl
+- VS-Code-Belegung für vorhandene Aktionen, Zweitastenfolgen, Zeilenbefehle,
+  lokale Suche/Ersetzung, Dateisuche und Befehlspalette; **Hilfe > Tastenkürzel**
+  zeigt auch Alternativen für vom Browser reservierte Tasten
+- Suchtreffer direkt im Code, mit hervorgehobener aktueller Fundstelle und
+  automatischem Scrollen; `Enter`/`F3` geht weiter, mit `Umschalt` zurück
 - Datei-Explorer mit Ordnern, Dateireitern, Mehrdatei-/Ordnerimport und
   portablem Workspace-Export; Beispiel: `examples/multi-file.pseudo2-workspace.json`
 - schliessbare und lokal wiederhergestellte Dateireiter (X, Mittelklick,

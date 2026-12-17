@@ -10,7 +10,7 @@ import { installDebugShortcuts } from '../../src/browser/debug-shortcuts.js';
 afterEach(() => vi.unstubAllGlobals());
 
 function createKeyboard() {
-  const buttons = new Map(['start', 'continue', 'step', 'over', 'out'].map(id => [`#debug-${id}`, {
+  const buttons = new Map(['start', 'continue', 'step', 'over', 'out', 'stop', 'restart'].map(id => [`#debug-${id}`, {
     disabled: id !== 'start', title: '', click: vi.fn(), setAttribute: vi.fn()
   }]));
   const focus = { source: true, dialog: false };
@@ -27,7 +27,7 @@ function createKeyboard() {
 
   function press(code: string, extras: KeyboardEventInit = {}, target?: Input) {
     const event = Object.assign(new Event('keydown', { cancelable: true }), {
-      code, key: code, altKey: true, shiftKey: true,
+      code, key: code, altKey: false, shiftKey: false, ctrlKey: false, metaKey: false,
       getModifierState: () => !!extras.modifierAltGraph,
       ...extras
     });
@@ -40,45 +40,45 @@ function createKeyboard() {
 
 test('starts or continues using the enabled button and never repeats a command', () => {
   const { button, press, reveal } = createKeyboard();
-  expect(button('start').setAttribute).toHaveBeenCalledWith('aria-keyshortcuts', 'Alt+Shift+Enter');
-  expect(press('Enter')).toBe(true);
+  expect(button('start').setAttribute).toHaveBeenCalledWith('aria-keyshortcuts', 'F5');
+  expect(press('F5')).toBe(true);
   expect(button('start').click).toHaveBeenCalledTimes(1);
   expect(reveal).toHaveBeenCalledTimes(1);
 
   button('start').disabled = true;
-  expect(press('Enter')).toBe(false);
+  expect(press('F5')).toBe(true);
   button('continue').disabled = false;
-  expect(press('Enter', { repeat: true })).toBe(true);
+  expect(press('F5', { repeat: true })).toBe(true);
   expect(button('continue').click).not.toHaveBeenCalled();
-  expect(press('Enter')).toBe(true);
+  expect(press('F5')).toBe(true);
   expect(button('continue').click).toHaveBeenCalledTimes(1);
   expect(button('start').click).toHaveBeenCalledTimes(1);
 });
 
-test.each([['1', '!', 'step'], ['2', '"', 'over'], ['3', '#', 'out']])(
-  'runs step shortcut %s only when the command is enabled', (key, shiftedKey, id) => {
+test.each([['F11', false, 'step'], ['F10', false, 'over'], ['F11', true, 'out']] as const)(
+  'runs step shortcut %s only when the command is enabled', (key, shiftKey, id) => {
     const { button, press } = createKeyboard();
-    expect(press(`Digit${key}`, { key: shiftedKey })).toBe(false);
+    expect(press(key, { shiftKey })).toBe(false);
     button(id).disabled = false;
-    expect(press(`Digit${key}`, { key: shiftedKey })).toBe(true);
+    expect(press(key, { shiftKey })).toBe(true);
     expect(button(id).click).toHaveBeenCalledTimes(1);
-    expect(button(id).title).toContain(`Alt+Umschalt+${key}`);
+    expect(button(id).title).toContain(key);
   }
 );
 
 test('leaves modal dialogs, other text inputs, IME and unrelated shortcuts alone', () => {
   const { button, focus, input, press } = createKeyboard();
   focus.dialog = true;
-  expect(press('Enter', {}, input)).toBe(false);
+  expect(press('F5', {}, input)).toBe(false);
   focus.dialog = false;
   focus.source = false;
-  expect(press('Enter', {}, input)).toBe(false);
+  expect(press('F5', {}, input)).toBe(false);
   focus.source = true;
-  expect(press('Enter', { isComposing: true }, input)).toBe(false);
-  expect(press('Enter', { modifierAltGraph: true }, input)).toBe(false);
-  expect(press('Enter', { altKey: false, shiftKey: false, ctrlKey: true }, input)).toBe(false);
-  expect(press('F5', { altKey: false, shiftKey: false }, input)).toBe(false);
+  expect(press('F5', { isComposing: true }, input)).toBe(false);
+  expect(press('F5', { modifierAltGraph: true }, input)).toBe(false);
+  expect(press('F5', { ctrlKey: true }, input)).toBe(false);
+  expect(press('Enter', { altKey: true, shiftKey: true }, input)).toBe(false);
   expect(button('start').click).not.toHaveBeenCalled();
-  expect(press('Enter', {}, input)).toBe(true);
+  expect(press('F5', {}, input)).toBe(true);
   expect(button('start').click).toHaveBeenCalledTimes(1);
 });

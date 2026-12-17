@@ -24,14 +24,14 @@ export function installLineCommentShortcut(editor: monaco.editor.IStandaloneCode
 }
 
 /** Verwendet fuer Menue und Tastatur dieselbe Pseudo2-Kommentarlogik mit einer Undo-Gruppe. */
-export function toggleLineComments(editor: monaco.editor.IStandaloneCodeEditor): void {
+export function toggleLineComments(editor: monaco.editor.IStandaloneCodeEditor, mode: 'toggle' | 'add' | 'remove' = 'toggle'): void {
     const model = editor.getModel();
     const selections = editor.getSelections();
     if (!model || !selections || editor.getOption(monaco.editor.EditorOption.readOnly)) return;
     const edits = getLineCommentEdits(selections.map(selection => ({
         start: { line: selection.startLineNumber - 1, character: selection.startColumn - 1 },
         end: { line: selection.endLineNumber - 1, character: selection.endColumn - 1 }
-    })), line => model.getLineContent(line + 1));
+    })), line => model.getLineContent(line + 1), mode);
     if (edits.length === 0) return;
 
     editor.pushUndoStop();

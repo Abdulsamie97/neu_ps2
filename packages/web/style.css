@@ -19,8 +19,8 @@ body {
 
 body {
     margin: 0;
-    background-color: #181818;
-    color: #d6d6d6;
+    background-color: var(--ps2-background);
+    color: var(--ps2-text);
     font-family: Helvetica, Arial, sans-serif;
 }
 
@@ -28,10 +28,10 @@ body {
  * @brief Gestaltet gemeinsame Zustände aller Buttons sowie farbliche Gruppen für JavaScript- und C-Aktionen.
  */
 button {
-    border: 1px solid #3f3f46;
+    border: 1px solid var(--ps2-border);
     border-radius: 6px;
-    background-color: #2d2d30;
-    color: #f2f2f2;
+    background-color: var(--ps2-button);
+    color: var(--ps2-text);
     cursor: pointer;
     font: inherit;
     min-height: 32px;
@@ -39,12 +39,12 @@ button {
 }
 
 button:hover:not(:disabled) {
-    background-color: #3a3a3d;
-    border-color: #5a5a62;
+    background-color: var(--ps2-button-hover);
+    border-color: var(--ps2-border);
 }
 
 button:disabled {
-    color: #7a7a7a;
+    color: var(--ps2-muted);
     cursor: default;
 }
 
@@ -70,6 +70,7 @@ button:disabled {
 #button-run-c,
 #button-save-c,
 #button-run-verifast {
+    color: #fff;
     background-color: #604b1f;
     border-color: #80642a;
 }
@@ -96,7 +97,7 @@ button:disabled {
  */
 .toolbar {
     align-items: center;
-    border-bottom: 1px solid #303036;
+    border-bottom: 1px solid var(--ps2-border);
     display: flex;
     gap: 18px;
     justify-content: space-between;
@@ -121,19 +122,19 @@ button:disabled {
     border: 1px solid #56565e;
     border-radius: 4px;
     padding: 2px 5px;
-    color: #d7d7d7;
+    color: var(--ps2-text);
     font-size: 11px;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
 
 .brand b {
-    color: #ffffff;
+    color: var(--ps2-text);
     font-size: 18px;
 }
 
 .brand span {
-    color: #9f9f9f;
+    color: var(--ps2-muted);
     font-size: 13px;
 }
 
@@ -146,7 +147,7 @@ button:disabled {
 }
 
 .status-pill {
-    color: #bdbdbd;
+    color: var(--ps2-muted);
     font-size: 12px;
     min-height: 18px;
     padding: 0 2px;
@@ -183,7 +184,7 @@ button:disabled {
 }
 
 .runner-layout > .output-pane {
-    border-left: 1px solid #303036;
+    border-left: 1px solid var(--ps2-border);
 }
 
 /** @brief Verhindert, dass die drei Hauptbereiche ihre Grid- beziehungsweise Flex-Eltern überragen. */
@@ -212,9 +213,9 @@ button:disabled {
  * @brief Stellt den verschiebbaren Splitter samt Griff und aktiven Hover-/Fokuszuständen dar.
  */
 .workspace-splitter {
-    background-color: #29292d;
-    border-left: 1px solid #34343a;
-    border-right: 1px solid #34343a;
+    background-color: var(--ps2-border);
+    border-left: 1px solid var(--ps2-border);
+    border-right: 1px solid var(--ps2-border);
     cursor: col-resize;
     min-height: 0;
     outline: none;
@@ -245,7 +246,7 @@ button:disabled {
 .workspace-splitter:hover::after,
 .workspace-splitter:focus-visible::after,
 .workspace-splitter.is-dragging::after {
-    background-color: #ffffff;
+    background-color: var(--ps2-editor);
     opacity: 0.9;
 }
 
@@ -259,7 +260,7 @@ body.is-resizing-workspace {
  */
 .result-tabs {
     align-items: center;
-    border-bottom: 1px solid #303036;
+    border-bottom: 1px solid var(--ps2-border);
     display: flex;
     flex: 0 0 45px;
     gap: 4px;
@@ -271,7 +272,7 @@ body.is-resizing-workspace {
     background: transparent;
     border-color: transparent;
     border-radius: 4px;
-    color: #a7a7a7;
+    color: var(--ps2-muted);
     font-size: 12px;
     font-weight: 700;
     flex: 0 0 auto;
@@ -279,9 +280,9 @@ body.is-resizing-workspace {
 }
 
 .result-tab.is-active {
-    background-color: #333337;
-    border-color: #4b4b52;
-    color: #ffffff;
+    background-color: var(--ps2-hover);
+    border-color: var(--ps2-border);
+    color: var(--ps2-text);
 }
 
 /**
@@ -322,7 +323,7 @@ body.is-resizing-workspace {
 }
 
 .graph-toolbar label {
-    color: #ffffff;
+    color: var(--ps2-text);
     font-size: 12px;
     font-weight: 700;
     text-transform: uppercase;
@@ -330,10 +331,10 @@ body.is-resizing-workspace {
 
 .graph-toolbar select,
 .c-mode-toolbar select {
-    background-color: #252526;
-    border: 1px solid #4b4b52;
+    background-color: var(--ps2-button);
+    border: 1px solid var(--ps2-border);
     border-radius: 4px;
-    color: #f2f2f2;
+    color: var(--ps2-text);
     font: inherit;
     min-height: 32px;
     min-width: 0;
@@ -341,20 +342,20 @@ body.is-resizing-workspace {
 }
 
 .graph-status {
-    color: #b8b8b8;
+    color: var(--ps2-muted);
     font-size: 12px;
     min-height: 30px;
     padding: 9px 0 6px;
 }
 
 .graph-status.is-error {
-    color: #f48771;
+    color: var(--ps2-error);
 }
 
 .graph-canvas {
     align-items: flex-start;
     background-color: #f7f7f7;
-    border: 1px solid #45454b;
+    border: 1px solid var(--ps2-border);
     border-radius: 6px;
     display: flex;
     justify-content: flex-start;
@@ -364,7 +365,7 @@ body.is-resizing-workspace {
 }
 
 .graph-canvas:empty::before {
-    color: #555555;
+    color: #555;
     content: "Select Graphs to generate diagrams.";
     font-size: 13px;
 }
@@ -396,17 +397,17 @@ body.is-resizing-workspace {
 }
 
 .verifast-tree-toolbar label {
-    color: #ffffff;
+    color: var(--ps2-text);
     font-size: 12px;
     font-weight: 700;
     text-transform: uppercase;
 }
 
 .verifast-tree-toolbar select {
-    background-color: #252526;
-    border: 1px solid #4b4b52;
+    background-color: var(--ps2-button);
+    border: 1px solid var(--ps2-border);
     border-radius: 4px;
-    color: #f2f2f2;
+    color: var(--ps2-text);
     font: inherit;
     min-height: 32px;
     min-width: 0;
@@ -432,19 +433,19 @@ body.is-resizing-workspace {
 }
 
 .verifast-tree-status {
-    color: #b8b8b8;
+    color: var(--ps2-muted);
     font-size: 12px;
     min-height: 30px;
     padding: 9px 0 6px;
 }
 
 .verifast-tree-status.is-error {
-    color: #f48771;
+    color: var(--ps2-error);
 }
 
 .verifast-option {
     align-items: center;
-    color: #eeeeee;
+    color: var(--ps2-text);
     display: inline-flex;
     gap: 7px;
     margin-top: 10px;
@@ -458,7 +459,7 @@ body.is-resizing-workspace {
 .verifast-tree-canvas {
     align-items: flex-start;
     background-color: #f7f7f7;
-    border: 1px solid #45454b;
+    border: 1px solid var(--ps2-border);
     border-radius: 6px;
     display: flex;
     justify-content: center;
@@ -469,7 +470,7 @@ body.is-resizing-workspace {
 
 .verifast-tree-canvas:empty::before {
     align-self: center;
-    color: #666666;
+    color: #555;
     content: "No execution tree available.";
     font-size: 13px;
 }
@@ -493,7 +494,7 @@ body.is-resizing-workspace {
 }
 
 .verifast-tree-detail {
-    border-color: #45454b;
+    border-color: var(--ps2-border);
     margin-top: 8px;
     max-height: 110px;
     min-height: 0;
@@ -508,8 +509,8 @@ body.is-resizing-workspace {
  */
 .pane-header {
     align-items: center;
-    border-bottom: 1px solid #303036;
-    color: #ffffff;
+    border-bottom: 1px solid var(--ps2-border);
+    color: var(--ps2-text);
     display: flex;
     font-size: 13px;
     font-weight: 700;
@@ -540,21 +541,21 @@ body.is-resizing-workspace {
  * @brief Definiert die zusätzlichen Tokenfarben für Pseudo2-Schlüsselwörter, Literale und Kommentare.
  */
 .pseudo2-keyword-token {
-    color: #af00db !important;
+    color: var(--ps2-keyword) !important;
     font-weight: 500;
 }
 
 .pseudo2-string-token,
 .pseudo2-char-token {
-    color: #a31515 !important;
+    color: var(--ps2-string) !important;
 }
 
 .pseudo2-number-token {
-    color: #098658 !important;
+    color: var(--ps2-number) !important;
 }
 
 .pseudo2-comment-token {
-    color: #008000 !important;
+    color: var(--ps2-comment) !important;
     font-style: italic;
 }
 
@@ -562,7 +563,7 @@ body.is-resizing-workspace {
  * @brief Trennt Ausgabeabschnitte und gestaltet Quelltext- beziehungsweise Programmausgaben als scrollbare Codeflächen.
  */
 .output-section {
-    border-bottom: 1px solid #303036;
+    border-bottom: 1px solid var(--ps2-border);
     padding-bottom: 12px;
 }
 
@@ -600,7 +601,7 @@ body.is-resizing-workspace {
 }
 
 #debug-status {
-    color: #c5c5c5;
+    color: var(--ps2-muted);
     font-size: 12px;
     min-width: 0;
     overflow-wrap: anywhere;
@@ -609,7 +610,7 @@ body.is-resizing-workspace {
 .debug-breakpoints {
     min-width: 0;
     margin-top: 8px;
-    border-top: 1px solid #555;
+    border-top: 1px solid var(--ps2-border);
     padding-top: 6px;
 }
 .debug-breakpoint-list {
@@ -624,22 +625,22 @@ body.is-resizing-workspace {
     grid-template-columns: auto minmax(0, 1fr) auto auto;
     align-items: center;
     gap: 4px;
-    border-top: 1px solid #444;
+    border-top: 1px solid var(--ps2-border);
     padding: 4px 0;
 }
 .debug-breakpoint-row input { margin: 4px; accent-color: #ba216e; }
 .debug-breakpoint-row button { min-height: 24px; padding: 2px 6px; font-size: 12px; }
 .debug-breakpoint-jump { min-width: 0; text-align: left; overflow-wrap: anywhere; }
-.debug-breakpoint-jump code { display: block; color: #c5c5c5; }
-.debug-breakpoint-empty { color: #c5c5c5; font-size: 12px; }
+.debug-breakpoint-jump code { display: block; color: var(--ps2-muted); }
+.debug-breakpoint-empty { color: var(--ps2-muted); font-size: 12px; }
 
 .debug-breakpoint-dialog {
     width: min(400px, calc(100% - 32px));
-    border: 1px solid #555;
+    border: 1px solid var(--ps2-border);
     border-radius: 6px;
     padding: 16px;
-    color: #eee;
-    background: #202020;
+    color: var(--ps2-text);
+    background: var(--ps2-surface);
 }
 .debug-breakpoint-dialog::backdrop { background: #0009; }
 .debug-breakpoint-dialog h2 { margin: 0 0 12px; font-size: 16px; }
@@ -647,14 +648,14 @@ body.is-resizing-workspace {
     display: block;
     width: 100%;
     margin: 6px 0;
-    border: 1px solid #666;
+    border: 1px solid var(--ps2-border);
     border-radius: 4px;
     padding: 6px;
-    color: #eee;
-    background: #161616;
+    color: var(--ps2-text);
+    background: var(--ps2-input);
     font: 13px Consolas, "Courier New", monospace;
 }
-.debug-breakpoint-feedback { color: #ff9d9d; font-size: 12px; }
+.debug-breakpoint-feedback { color: var(--ps2-error); font-size: 12px; }
 .debug-breakpoint-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 
 /** @brief Markiert Monaco-Haltepunkte und die vor Ausfuehrung angehaltene Zeile. */
@@ -697,10 +698,10 @@ body.is-resizing-workspace {
 }
 
 pre {
-    background-color: #101010;
-    border: 1px solid #303036;
+    background-color: var(--ps2-output);
+    border: 1px solid var(--ps2-border);
     border-radius: 6px;
-    color: #eeeeee;
+    color: var(--ps2-text);
     font-family: Consolas, "Courier New", monospace;
     font-size: 13px;
     line-height: 1.45;
@@ -723,15 +724,15 @@ pre {
     max-height: 280px;
     overflow: auto;
     padding: 8px 0 0;
-    color: #eeeeee;
+    color: var(--ps2-text);
     font-family: Consolas, "Courier New", monospace;
     font-size: 12px;
 }
 
 .variable-group {
-    border-bottom: 1px solid #515158;
+    border-bottom: 1px solid var(--ps2-border);
     padding: 7px 0 4px;
-    color: #b8b8b8;
+    color: var(--ps2-muted);
     font-family: Arial, Helvetica, sans-serif;
     font-size: 11px;
     font-weight: 700;
@@ -739,7 +740,7 @@ pre {
 }
 
 .debug-watches {
-    border-bottom: 1px solid #555;
+    border-bottom: 1px solid var(--ps2-border);
     padding: 6px 0 8px;
     font: 12px Consolas, "Courier New", monospace;
 }
@@ -748,11 +749,11 @@ pre {
 .debug-watch-form input {
     flex: 1;
     min-width: 0;
-    border: 1px solid #666;
+    border: 1px solid var(--ps2-border);
     border-radius: 4px;
     padding: 3px 6px;
-    color: #eee;
-    background: #242424;
+    color: var(--ps2-text);
+    background: var(--ps2-input);
     font: inherit;
 }
 .debug-watch-form button, .debug-watch-row button { min-height: 24px; padding: 0 6px; }
@@ -762,12 +763,12 @@ pre {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: start;
     gap: 2px 6px;
-    border-top: 1px solid #444;
+    border-top: 1px solid var(--ps2-border);
     padding: 4px 0;
     overflow-wrap: anywhere;
 }
 .debug-watch-result { grid-column: 1 / -1; }
-.debug-watch-feedback, .debug-watch-result.error { color: #ff9d9d; }
+.debug-watch-feedback, .debug-watch-result.error { color: var(--ps2-error); }
 
 /** @brief Begrenzte, scrollbare Liste der auswählbaren Aufrufrahmen. */
 .debug-frame-list {
@@ -779,11 +780,11 @@ pre {
 }
 
 .debug-frame-heading {
-    background: #29292d;
+    background: var(--ps2-border);
     border: 0;
-    border-left: 3px solid #707078;
+    border-left: 3px solid var(--ps2-border);
     border-radius: 0;
-    color: #eeeeee;
+    color: var(--ps2-text);
     font-family: Arial, Helvetica, sans-serif;
     font-size: 11px;
     overflow-wrap: anywhere;
@@ -798,11 +799,11 @@ pre {
 
 .debug-frame-heading:hover,
 .debug-frame-heading[aria-pressed="true"] {
-    background: #39393e;
+    background: var(--ps2-hover);
 }
 
 .debug-frame-empty {
-    color: #a0a0a0;
+    color: var(--ps2-muted);
     font-size: 11px;
     margin: 4px 0 4px 8px;
 }
@@ -815,25 +816,25 @@ pre {
 
 .debug-value-children {
     margin: 2px 0 0 .35rem;
-    border-inline-start: 1px solid #555;
+    border-inline-start: 1px solid var(--ps2-border);
     padding-inline-start: .5rem;
     list-style: none;
 }
 
 .debug-value-label,
 .debug-value-omitted {
-    color: #b8b8b8;
+    color: var(--ps2-muted);
 }
 
 .variable-row {
     display: grid;
     gap: 3px;
-    border-bottom: 1px solid #303036;
+    border-bottom: 1px solid var(--ps2-border);
     padding: 6px 0;
 }
 
 .variable-name {
-    color: #ef55ad;
+    color: var(--ps2-variable);
     font-weight: 700;
     overflow-wrap: anywhere;
 }
@@ -844,7 +845,7 @@ pre {
 }
 
 .variable-value.pending {
-    color: #a0a0a0;
+    color: var(--ps2-muted);
     font-style: italic;
 }
 
@@ -852,7 +853,7 @@ pre {
     justify-self: start;
     border: 0;
     padding: 0;
-    color: #a8a8a8;
+    color: var(--ps2-muted);
     background: none;
     font-family: Arial, Helvetica, sans-serif;
     font-size: 11px;
@@ -860,7 +861,7 @@ pre {
 }
 
 .variable-location:hover {
-    color: #ffffff;
+    color: var(--ps2-text);
     text-decoration: underline;
 }
 
@@ -885,7 +886,7 @@ details {
 }
 
 summary {
-    color: #ffffff;
+    color: var(--ps2-text);
     cursor: pointer;
     font-size: 13px;
     font-weight: 700;
@@ -895,15 +896,15 @@ summary {
 
 /** @brief Definiert unterscheidbare Zustände für Links innerhalb der Workbench. */
 a:link {
-    color: #d7ba7d;
+    color: var(--ps2-link);
 }
 
 a:hover {
-    color: #a2b6c7;
+    color: var(--ps2-link);
 }
 
 a:visited {
-    color: #3794ff;
+    color: var(--ps2-link);
 }
 
 /**
@@ -936,13 +937,13 @@ a:visited {
 
     .result-pane {
         border-left: 0;
-        border-top: 1px solid #303036;
+        border-top: 1px solid var(--ps2-border);
         max-height: none;
     }
 
     .runner-layout > .output-pane {
         border-left: 0;
-        border-top: 1px solid #303036;
+        border-top: 1px solid var(--ps2-border);
     }
 
     .graph-pane {

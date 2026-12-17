@@ -6,6 +6,7 @@
 
 import { menuShortcutLabel } from './editor-menu.js';
 import { RUN_EDITOR_SHORTCUT, WORKSPACE_SHORTCUTS } from './editor-shortcuts.js';
+import { getEditorTheme, installEditorTheme, onEditorThemeChange, toggleEditorTheme } from './editor-theme.js';
 
 /** Beschreibt nur die Darstellung; vorhandene Buttons behalten ihre Eventhandler und Zustaende. */
 interface ToolbarAction {
@@ -39,22 +40,22 @@ const ACTIONS: readonly ToolbarAction[] = [
 /** Gemeinsame Masse fuer Offline-Editor, JavaScript-Runner und Workbench. */
 const STYLE = `
 .app-shell.has-compact-editor-header,.app-shell.has-compact-editor-header.has-editor-menubar{grid-template-rows:auto minmax(0,1fr) auto}
-.editor-header{display:flex;flex:none;flex-wrap:wrap;align-items:center;gap:2px 12px;min-width:0;min-height:36px;padding:2px 12px;box-sizing:border-box;color:#fff;background:#181818;border-bottom:1px solid #303036}
+.editor-header{display:flex;flex:none;flex-wrap:wrap;align-items:center;gap:2px 12px;min-width:0;min-height:36px;padding:2px 12px;box-sizing:border-box;color:var(--ps2-text);background:var(--ps2-background);border-bottom:1px solid var(--ps2-border)}
 .editor-titlebar{display:flex;flex:0 1 auto;align-items:center;min-width:0;max-width:100%;min-height:31px;height:31px;box-sizing:border-box}
-.editor-logo{position:relative;display:inline-flex;flex:none;align-items:center;justify-content:center;width:27px;height:25px;box-sizing:border-box;margin-right:9px;border:1px solid #515151;border-radius:4px;background:#252526;color:#f7f7f7;font:700 14px Arial,sans-serif;cursor:help}
-.editor-logo sub{position:static;align-self:flex-end;margin-bottom:4px;color:#ed64ad;font:700 11px Arial,sans-serif}
+.editor-logo{position:relative;display:inline-flex;flex:none;align-items:center;justify-content:center;width:27px;height:25px;box-sizing:border-box;margin-right:9px;border:1px solid var(--ps2-border);border-radius:4px;background:var(--ps2-button);color:var(--ps2-text);font:700 14px Arial,sans-serif;cursor:help}
+.editor-logo sub{position:static;align-self:flex-end;margin-bottom:4px;color:var(--ps2-variable);font:700 11px Arial,sans-serif}
 .editor-logo:focus-visible{outline:1px solid #007fd4;outline-offset:2px}
-.editor-logo-tooltip{position:absolute;z-index:11000;left:0;top:calc(100% + 7px);padding:6px 9px;border:1px solid #555;border-radius:4px;background:#252526;color:#eee;box-shadow:0 3px 10px #0006;font:12px 'Segoe UI',Arial,sans-serif;white-space:nowrap;visibility:hidden;opacity:0;pointer-events:none}
+.editor-logo-tooltip{position:absolute;z-index:11000;left:0;top:calc(100% + 7px);padding:6px 9px;border:1px solid var(--ps2-border);border-radius:4px;background:var(--ps2-button);color:var(--ps2-text);box-shadow:0 3px 10px #0006;font:12px 'Segoe UI',Arial,sans-serif;white-space:nowrap;visibility:hidden;opacity:0;pointer-events:none}
 .editor-logo:hover .editor-logo-tooltip,.editor-logo:focus .editor-logo-tooltip{visibility:visible;opacity:1}
 .editor-titlebar .editor-menubar{flex:0 1 auto;min-width:0;max-width:none;min-height:30px;height:30px;padding:0;border:0;background:transparent}
 .editor-header>.toolbar{display:flex;flex:0 1 auto;flex-direction:row;align-items:center;min-width:0;max-width:100%;min-height:32px;margin-left:auto;gap:0;justify-content:flex-end;padding:0;border:0;background:transparent}
 .editor-header .toolbar-actions{gap:6px;min-width:0;max-width:100%;justify-content:flex-end}
 .editor-header .toolbar-actions button{min-height:28px;height:28px;padding:0 11px;font-size:12px}
-.editor-header .toolbar-actions button.editor-action{--action-bg:#292929;position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;width:32px;min-width:32px;height:30px;min-height:30px;padding:0;border-radius:4px;border-color:#505054!important;background:var(--action-bg)!important;color:#eee!important}
-.editor-header .toolbar-actions button.editor-action:hover:not(:disabled){--action-bg:#3a3a3d;border-color:#777!important}
+.editor-header .toolbar-actions button.editor-action{--action-bg:var(--ps2-button);position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;width:32px;min-width:32px;height:30px;min-height:30px;padding:0;border-radius:4px;border-color:var(--ps2-border)!important;background:var(--action-bg)!important;color:var(--ps2-text)!important}
+.editor-header .toolbar-actions button.editor-action:hover:not(:disabled){--action-bg:var(--ps2-button-hover);border-color:var(--ps2-border)!important}
 .editor-header .toolbar-actions button.editor-action:focus-visible{outline:1px solid #007fd4;outline-offset:1px}
 .editor-header .toolbar-actions button.editor-action:disabled{opacity:.42;filter:grayscale(1);cursor:default}
-.app-shell>.editor-statusbar{position:sticky;bottom:0;z-index:20;display:flex;flex:none;flex-direction:row;align-items:center;gap:12px;min-width:0;min-height:24px;padding:4px 12px;border-top:1px solid #ccc;color:#555;background:#efefef;font:11px/1.3 Arial,sans-serif}
+.app-shell>.editor-statusbar{position:sticky;bottom:0;z-index:20;display:flex;flex:none;flex-direction:row;align-items:center;gap:12px;min-width:0;min-height:24px;padding:4px 12px;border-top:1px solid var(--ps2-border);color:var(--ps2-muted);background:var(--ps2-surface);font:11px/1.3 Arial,sans-serif}
 .editor-statusbar>:not(#language-version){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .editor-statusbar>#language-version{flex:none;margin-left:auto;padding:0;border:0;background:none;color:inherit;font:inherit;font-variant-numeric:tabular-nums;white-space:nowrap}
 .editor-statusbar .status-pill{min-height:0;padding:0;color:inherit;font:inherit}
@@ -118,6 +119,7 @@ function installActionIcons(toolbar: HTMLElement): void {
  * @param shell App-Huelle mit der bisherigen Toolbar und ihrem Brand-Element.
  */
 export function installCompactEditorHeader(shell: HTMLElement): void {
+  installEditorTheme();
   if (shell.querySelector('.editor-titlebar')) return;
   const toolbar = shell.querySelector<HTMLElement>(':scope > .toolbar');
   const brand = toolbar?.querySelector<HTMLElement>('.brand');
@@ -126,6 +128,17 @@ export function installCompactEditorHeader(shell: HTMLElement): void {
     const style = document.createElement('style'); style.id = 'pseudo2-editor-header-style'; style.textContent = STYLE; document.head.append(style);
   }
   installActionIcons(toolbar);
+  const theme = document.createElement('button'); theme.type = 'button'; theme.id = 'editor-theme-toggle';
+  theme.className = 'editor-theme-toggle'; theme.setAttribute('aria-label', 'Dunkles Design');
+  const themeIcon = document.createElement('span'); themeIcon.textContent = String.fromCodePoint(0xeac6);
+  themeIcon.setAttribute('aria-hidden', 'true'); theme.append(themeIcon);
+  const updateTheme = () => {
+    const dark = getEditorTheme() === 'dark';
+    theme.setAttribute('aria-pressed', String(dark));
+    theme.title = dark ? 'Zum hellen Design wechseln' : 'Zum dunklen Design wechseln';
+  };
+  updateTheme(); onEditorThemeChange(updateTheme); theme.onclick = toggleEditorTheme;
+  toolbar.querySelector('.toolbar-actions')?.append(theme);
   const name = brand.querySelector('strong,b')?.textContent?.trim() || 'Pseudo2';
   const header = document.createElement('header'); header.className = 'editor-titlebar'; header.setAttribute('aria-label', 'Pseudo2');
   const logo = document.createElement('span'); logo.className = 'editor-logo'; logo.tabIndex = 0;

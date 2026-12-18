@@ -468,7 +468,7 @@ interface NullLiteral extends Expr {
   /** Optionaler Struct-Typ fuer einen typisierten Nullwert, etwa `null as Edge`. */
   type?: @StructDeclaration
 }
-/** Nicht definierter Wert eines primitiven Typs oder eines Arrays. */
+/** Nicht definierter Wert eines primitiven Typs; Arraytypen werden vom Validator abgewiesen. */
 interface UndefLiteral extends Expr { type?: TypeRef }
 /** AST-Knoten der Konstruktion einer referenzierten Struct-Deklaration. */
 interface NewExpr extends Expr { type: @StructDeclaration }

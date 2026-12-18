@@ -468,7 +468,8 @@ function generateStructDeclaration(
     .map((att, index) => {
       const comma = index < attributes.length - 1 ? ',' : '';
       const type = TYPES.typeForTypeRef(att.type);
-      const initial = type.isStructType() && !type.isArrayType() ? 'null' : 'undefined';
+      let initial = type.isStructType() ? 'null' : 'undefined';
+      for (let depth = 0; depth < type.arrayDepth; depth++) initial = `__ps2_array(1, () => ${initial})`;
       return `${indent}    ${context.getVarName(att)}: ${initial}${comma}`;
     })
     .join('\n');
@@ -760,7 +761,7 @@ function generateVarDecl(decl: VarDecl, context: Pseudo2GeneratorContext, indent
     if (context.liveDebug) {
       const items = context.getAnonymousVarName('__arrayItems');
       const index = context.getAnonymousVarName('__arrayIndex');
-      declaration = `${indent}let ${name} = await (async () => { const ${items} = Array.from({ length: (${sizeExpr}) }); `
+      declaration = `${indent}let ${name} = await (async () => { const ${items} = Array.from({ length: __ps2_arraySize(${sizeExpr}) }); `
         + `for (let ${index} = 0; ${index} < ${items}.length; ${index}++) ${items}[${index}] = ${initExpr}; `
         + `return new ObservableArray(${items}); })();`;
     } else {

@@ -164,6 +164,10 @@ int ps2_as_int(Ps2Value* value);
     //@ requires true;
     //@ ensures result == ps2_model_int(value);
 
+int ps2_array_size(Ps2Value* value);
+    //@ requires true;
+    //@ ensures 1 <= result &*& result == ps2_model_int(value);
+
 int ps2_truthy(Ps2Value* value);
     //@ requires true;
     //@ ensures result == (ps2_model_kind(value) == ps2_undefined_kind || ps2_model_kind(value) == ps2_null_kind ? 0 : ps2_model_kind(value) == ps2_bool_kind ? (ps2_model_bool(value) ? 1 : 0) : ps2_model_kind(value) == ps2_number_kind ? (ps2_model_real(value) != 0 ? 1 : 0) : ps2_model_kind(value) == ps2_string_kind ? (ps2_model_string_content(value) != nil ? 1 : 0) : 1);
@@ -181,7 +185,7 @@ void ps2_throw(Ps2Value* value);
     //@ ensures false;
 
 Ps2Value* ps2_array_create(int length);
-    //@ requires true;
+    //@ requires 1 <= length;
     //@ ensures result != 0 &*& ps2_model_value(result) == true &*& ps2_model_kind(result) == ps2_array_kind &*& ps2_model_array(result) == true &*& ps2_model_array_length(result) == length &*& ps2_array_state(result, ?items) &*& length(items) == length;
 
 int ps2_array_length(Ps2Value* value);

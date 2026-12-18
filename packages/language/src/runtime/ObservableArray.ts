@@ -8,7 +8,7 @@
  * @brief Enthält die vollständige JavaScript-Implementierung des beobachtbaren Array-Wrappers.
  *
  * Der Konstruktor akzeptiert einen vorhandenen `ObservableArray`, ein natives Array
- * oder einen Null-/Undefined-Ausgangswert. `get(index)` liest ein einzelnes nullbasiertes
+ * oder ein nichtleeres natives Array. `get(index)` liest ein einzelnes nullbasiertes
  * Runtime-Element und prüft Grenzen; ohne Index liefert es das zugrunde liegende Array.
  * `set(value, index)` ersetzt entweder das gesamte Array oder ein geprüftes Element.
  * `length()` liefert die logische Anzahl gespeicherter Elemente. Die Umrechnung von
@@ -17,21 +17,11 @@
  * @note Der String wird unverändert vor dem generierten Programm eingebettet.
  */
 export const OBSERVABLE_ARRAY_RUNTIME = String.raw`var ObservableArray = function (val) {
-  this.ref = new Array();
-  if (val instanceof ObservableArray) {
-    this.ref = val.get();
-  } else if (val instanceof Array) {
-    this.ref = val;
-  } else if (val === undefined) {
-    this.ref = undefined;
-  } else {
-    throw new Error("ObservableArray- Constructor: Incompatible type" + val);
-  }
+  this.set(val);
 };
 
 ObservableArray.prototype.get = function (index) {
   if (index !== undefined && index !== null) {
-    if (this.ref === undefined) throw new Error('Zugriff auf ein undef-Array.');
     if (index > this.ref.length - 1 || index < 0) {
       throw new Error("Arrayindex " + (index + 1) + " liegt au\u00dferhalb des Arrays (L\u00e4nge " + this.ref.length + ").");
     }
@@ -42,17 +32,11 @@ ObservableArray.prototype.get = function (index) {
 
 ObservableArray.prototype.set = function (val, index) {
   if (index === undefined || index === null) {
-    if (val instanceof ObservableArray) {
-      this.ref = val.get();
-    } else if (val instanceof Array) {
-      this.ref = val;
-    } else if (val === undefined) {
-      this.ref = undefined;
-    } else {
-      throw new Error(this.name + " - Setter: Incompatible type");
-    }
+    if (val instanceof ObservableArray) val = val.get();
+    if (!Array.isArray(val)) throw new Error('Ein Array darf nicht undef sein. Ein vorhandenes Array wird erwartet.');
+    if (val.length < 1) throw new Error('Ein Array braucht mindestens ein Element.');
+    this.ref = val;
   } else {
-    if (this.ref === undefined) throw new Error('Zugriff auf ein undef-Array.');
     if (index > this.ref.length - 1 || index < 0) {
       throw new Error("Arrayindex " + (index + 1) + " liegt au\u00dferhalb des Arrays (L\u00e4nge " + this.ref.length + ").");
     }
@@ -61,6 +45,9 @@ ObservableArray.prototype.set = function (val, index) {
 };
 
 ObservableArray.prototype.length = function () {
-  if (this.ref === undefined) throw new Error('Die Länge eines undef-Arrays ist nicht definiert.');
   return this.ref.length;
+};
+
+ObservableArray.prototype.toString = function () {
+  return String(this.ref);
 };`;

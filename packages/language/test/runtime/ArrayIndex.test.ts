@@ -26,11 +26,11 @@ describe('Array indices', () => {
     }
   });
 
-  test('rejects all indices on an empty array', async () => {
-    await expect(executePseudo2Raw('var A[0] = 0\nprint A[1]'))
-      .rejects.toThrow('Arrayindex 1 liegt außerhalb des Arrays (Länge 0).');
-    await expect(executePseudo2Raw('var A[0] = 0\nA[1] = 1'))
-      .rejects.toThrow('Arrayindex 1 liegt außerhalb des Arrays (Länge 0).');
+  test('verwirft eine dynamische Nullgröße schon vor dem Zugriff', async () => {
+    await expect(executePseudo2Raw('var size = 0\nvar A[size] = 0\nprint A[1]'))
+      .rejects.toThrow('mindestens ein Element');
+    await expect(executePseudo2Raw('var size = 0\nvar A[size] = 0\nA[1] = 1'))
+      .rejects.toThrow('mindestens ein Element');
   });
 
   test('keeps valid accesses one-based and evaluates each index once', async () => {

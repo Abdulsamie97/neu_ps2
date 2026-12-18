@@ -22,6 +22,22 @@ getrennten Beweisständen. Die vollständige Portierung ist noch in Arbeit.
 
 ## Pseudo2-Sprachversion
 
+Version 0.12.3 verhindert lange Blockaden beim Tippen unvollständiger
+Funktionsaufrufe. Parser und Autovervollständigung berechnen nur die direkt
+erwarteten Token für Fehlermeldungen; die adaptive Syntaxerkennung bleibt erhalten.
+
+Version 0.12.2 ergänzt eine optionale Ausführungsausgabe unten im Editor-Vollbild.
+Die Option **Ansicht > Ausgabe im Editor-Vollbild** ist zunächst ausgeschaltet,
+wird lokal gespeichert und verändert das normale Ergebnisfenster nicht.
+Seit Version 0.12.1 kommentiert zusätzlich `Strg+#` die ausgewählten Zeilen.
+
+Version 0.12.0 verlangt für jedes Array mindestens ein Element. Das Array selbst
+darf weder `undef` noch leer sein. Primitive Elemente dürfen weiterhin `undef`
+sein, zum Beispiel bei `var A[4] = undef as num` oder `A[1] = undef`.
+Neue Struct-Arrayfelder beginnen mit einem Element: primitive Arrays mit
+`[undef]`, Struct-Arrays mit `[null]`. Verschachtelte Arrayfelder folgen derselben
+Regel auf jeder Ebene. Dynamische Größen werden vor dem Anlegen geprüft.
+
 Version 0.11.0 verwendet im Offline-Bundle einen vollständig lokal eingebetteten
 CodeMirror-Editor. Hinzu kommen Code-Faltung, zwei gleichzeitig bearbeitbare
 Editoransichten, Workspace-Suche mit Ersetzen sowie Suchoptionen für reguläre
@@ -41,19 +57,19 @@ Der Wechsel erfolgt über das Design-Symbol in der Kopfzeile oder über
 **Ansicht > Helles Design / Dunkles Design**. Die Auswahl wird lokal gespeichert.
 
 Version 0.10.0 trennt fehlende Structreferenzen von undefinierten Werten:
-Structreferenzen verwenden `null`, primitive Typen und Arrays `undef`.
+Structreferenzen verwenden `null`, primitive Typen `undef`.
 Beispiele sind `var e = null as Edge`, `var a = undef as num` und
-`var A = undef as num[]`. Neue primitive Structfelder sind zunächst `undef`;
+`var A[4] = undef as num`. Neue primitive Structfelder sind zunächst `undef`;
 Structreferenzfelder sind `null`. Eine Division durch null ergibt `undef`.
-Arrayparameter wie `A[1..n]` verlangen mindestens ein Element. Leere Arrays
-bleiben möglich, dürfen aber nicht an solche Parameter übergeben werden.
+Arrayparameter wie `A[1..n]` verlangen mindestens ein Element. Seit Version
+0.12.0 gilt diese Mindestlänge für alle Arrays.
 [Sprachregeln, C-Grenzen und Stack-Beweis](docs/sprachmodell/README.md).
 
 Version 0.9.0 verlangt bei jeder `var`-Deklaration sofort einen Initialwert:
 `var a = 10`, `var A[4] = 0` oder `var A = [1, 2, 3, 4]`.
 Der dadurch bestimmte Variablentyp und der Elementtyp eines Arrays bleiben fest.
 `var a`, `var A[4]`, gemischte Arrayliterale und spätere Typwechsel sind nicht erlaubt.
-Ein leeres Zahlenarray entsteht mit `var A[0] = 0`; für Structreferenzen ist
+`var A[0] = 0` ist seit Version 0.12.0 nicht zulässig. Für Structreferenzen ist
 zum Beispiel `var E[6] = null as Edge` möglich.
 
 Logische Negation bindet jetzt zwischen Gleichheit und UND:
@@ -296,9 +312,10 @@ erhaelt die Typangabe. Das vollstaendige Beispiel steht in
 
 ## Neue Struct-Objekte
 
-Ab Pseudo2 0.3.0 enthalten alle deklarierten Felder eines neuen Struct-Objekts
-zunaechst `null`, nicht `undefined`. Das gilt auch fuer Zahlen-, Bool-,
-String- und Arrayfelder. Das neue Objekt selbst ist nicht null:
+Primitive Felder eines neuen Struct-Objekts enthalten zunächst `undef`,
+Structreferenzfelder `null`. Arrayfelder beginnen mit einem Element, das je
+nach Elementtyp `undef`, `null` oder ein weiteres nichtleeres Array enthält.
+Das neue Objekt selbst ist nicht null:
 
 ```pseudo2
 struct Link
@@ -306,13 +323,13 @@ struct Link
     Link next
 
 var L = new Link
-print L.key           // null
+print L.key           // undef
 print L.next == null  // true
 print L == null       // false
 L.key = 5
 ```
 
-Die Variablenansicht zeigt anfangs `{key: null, next: null}`.
+Die Variablenansicht zeigt anfangs `{key: undef, next: null}`.
 JavaScript und die beiden C-Generatoren verwenden denselben Standardwert.
 VeriFast-Nachbedingungen fuer frische Felder lauten entsprechend etwa
 `@ensures result.key == null`. Fuer die bisherige Undefined-Semantik

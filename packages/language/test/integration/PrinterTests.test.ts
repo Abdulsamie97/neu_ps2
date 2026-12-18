@@ -322,13 +322,13 @@ describe('PrinterTests', () => {
   });
 
   test('arrayLitEmpty', async () => {
-    // Testet die Repräsentation eines leeren Array-Literals.
-    await assertRepr('[]', '[]');
+    // Ein leeres Array wird auch als Rückgabewert abgewiesen.
+    await expect(parseExpression('[]')).rejects.toThrow();
   });
 
   test('arrayLitEmpty1', async () => {
-    // Testet die Repräsentation eines leeren Array-Literals mit zusätzlichen Leerzeichen.
-    await assertRepr('[   ]', '[]');
+    // Zusätzliche Leerzeichen ändern die Mindestlänge nicht.
+    await expect(parseExpression('[   ]')).rejects.toThrow();
   });
 
   test('arrayLit1', async () => {

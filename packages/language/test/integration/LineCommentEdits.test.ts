@@ -43,11 +43,18 @@ describe('Pseudo2 line comment shortcut', () => {
     expect(toggle(' \t\nprint 1', [{ start: first, end: first }])).toBe(' \t\nprint 1');
   });
 
-  test('matches Ctrl/Cmd plus slash, including the German keyboard combination', () => {
+  test('erkennt Strg/Cmd mit / und # einschließlich deutscher Tastaturen', () => {
     const slash = { altKey: false, code: 'Slash', ctrlKey: true, isComposing: false, key: '/', metaKey: false, shiftKey: false };
     expect(isLineCommentShortcut(slash)).toBe(true);
     expect(isLineCommentShortcut({ ...slash, ctrlKey: false, metaKey: true })).toBe(true);
     expect(isLineCommentShortcut({ ...slash, shiftKey: true, code: 'Digit7', key: '7' })).toBe(true);
+    const hash = { ...slash, code: 'Backslash', key: '#' };
+    expect(isLineCommentShortcut(hash)).toBe(true);
+    expect(isLineCommentShortcut({ ...hash, ctrlKey: false, metaKey: true })).toBe(true);
+    expect(isLineCommentShortcut({ ...hash, ctrlKey: false })).toBe(false);
+    expect(isLineCommentShortcut({ ...hash, altKey: true })).toBe(false);
+    expect(isLineCommentShortcut({ ...hash, isComposing: true })).toBe(false);
+    expect(isLineCommentShortcut({ ...hash, key: '\\' })).toBe(false);
     expect(isLineCommentShortcut({ ...slash, code: 'Digit7', key: '7' })).toBe(false);
     expect(isLineCommentShortcut({ ...slash, ctrlKey: false })).toBe(false);
     expect(isLineCommentShortcut({ ...slash, altKey: true })).toBe(false);

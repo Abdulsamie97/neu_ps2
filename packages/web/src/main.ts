@@ -2448,6 +2448,7 @@ function installWorkspaceSplitter(): void {
         storageKey: `pseudo2.panes.web.${location.pathname}.v1`, ratios: [1 - ratio, ratio],
         minSizes: [MIN_WORKSPACE_PANE_WIDTH, MIN_WORKSPACE_PANE_WIDTH], stackAt: 900,
         collapsible: [{ index: 1, id: 'result', label: 'Ergebnis' }], fullscreenEditor: editor,
+        fullscreenOutput: { source: document.querySelector<HTMLElement>('#exespan')! },
         onResize: () => requestAnimationFrame(layoutEditorToPane)
     });
     document.querySelectorAll<HTMLElement>('.output-pane').forEach((pane, index) => {

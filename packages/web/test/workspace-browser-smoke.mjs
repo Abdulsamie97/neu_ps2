@@ -424,13 +424,44 @@ print count`);
     };
     const beforeFullscreen = (await editorPane.boundingBox()).width;
     await viewOption('Editor-Vollbild'); await checkFullscreen();
+    const fullscreenOutput = page.getByRole('region', { name: 'Ausführungsausgabe', exact: true });
+    const outputToggle = page.getByRole('button', { name: 'Ausgabe im Editor-Vollbild', exact: true });
+    assert.equal(await outputToggle.getAttribute('aria-pressed'), 'false');
+    assert.equal(await fullscreenOutput.isVisible(), false);
+    if (variant === 'standalone') await page.locator('.cm-content').first().focus();
+    else await page.evaluate(() => globalThis.monaco.editor.getEditors().find(editor => editor.getModel()?.getLanguageId() === 'pseudo2').focus());
+    await page.keyboard.press('Control+F5');
+    await page.waitForFunction(selector => document.querySelector(selector)?.textContent.trim() === '49', variant === 'standalone' ? '#result-content' : '#exespan');
+    assert.equal(await fullscreenOutput.isVisible(), false);
+    await outputToggle.click();
+    await page.waitForFunction(() => document.querySelector('.pane-fullscreen-output pre')?.textContent.trim() === '49');
+    const checkBottomOutput = async () => {
+      const rect = await fullscreenOutput.boundingBox();
+      const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+      assert.ok(rect && rect.y > viewport.height * .35 && rect.y + rect.height <= viewport.height + 1);
+      assert.ok(rect.x >= 0 && rect.x + rect.width <= viewport.width + 1);
+    };
+    await checkBottomOutput();
+    const outputHeight = (await fullscreenOutput.boundingBox()).height;
+    await page.getByRole('separator', { name: 'Höhe der Vollbildausgabe', exact: true }).press('ArrowUp');
+    await page.waitForFunction(height => document.querySelector('.pane-fullscreen-output').getBoundingClientRect().height > height + 10, outputHeight);
+    if (variant === 'standalone') {
+      await page.locator('[data-result-tab="javascript"]').evaluate(button => button.click());
+      assert.equal((await fullscreenOutput.locator('pre').textContent()).trim(), '49');
+      await page.locator('[data-result-tab="output"]').evaluate(button => button.click());
+    }
     if (process.env.PSEUDO2_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PSEUDO2_SCREENSHOT_DIR, `${variant}-fullscreen.png`) });
     await page.getByRole('button', { name: 'Editor-Vollbild beenden', exact: true }).click();
     await page.locator('.pane-editor-fullscreen').waitFor({ state: 'detached' });
+    assert.equal(await fullscreenOutput.isVisible(), false);
     assert.ok(Math.abs((await editorPane.boundingBox()).width - beforeFullscreen) < 2);
     // Browser ohne Fullscreen-Freigabe erhalten denselben Fenstermodus mit Escape-Rueckkehr.
     await page.evaluate(() => { globalThis.savedRequestFullscreen = document.documentElement.requestFullscreen; document.documentElement.requestFullscreen = undefined; });
     await page.getByRole('button', { name: 'Editor im Vollbild', exact: true }).click(); await checkFullscreen();
+    assert.equal(await fullscreenOutput.isVisible(), true);
+    await page.getByRole('button', { name: 'Ausgabe im Vollbild ausblenden', exact: true }).click();
+    assert.equal(await fullscreenOutput.isVisible(), false);
+    await outputToggle.click(); assert.equal(await fullscreenOutput.isVisible(), true);
     await page.keyboard.press('Escape');
     await page.locator('.pane-editor-fullscreen').waitFor({ state: 'detached' });
     await page.evaluate(() => { document.documentElement.requestFullscreen = globalThis.savedRequestFullscreen; });
@@ -795,11 +826,15 @@ print count`);
     const mobileSource = await currentSource();
     await page.evaluate(() => { globalThis.savedRequestFullscreen = document.documentElement.requestFullscreen; document.documentElement.requestFullscreen = undefined; });
     await page.getByRole('button', { name: 'Editor im Vollbild', exact: true }).click(); await checkFullscreen(mobileSource);
+    assert.equal(await outputToggle.getAttribute('aria-pressed'), 'true');
+    assert.equal(await fullscreenOutput.isVisible(), true); await checkBottomOutput();
     if (process.env.PSEUDO2_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PSEUDO2_SCREENSHOT_DIR, `${variant}-fullscreen-mobile.png`) });
     await page.keyboard.press('Escape');
     await page.locator('.pane-editor-fullscreen').waitFor({ state: 'detached' });
     await page.evaluate(() => { document.documentElement.requestFullscreen = globalThis.savedRequestFullscreen; });
     await assertHeader();
+    await viewOption('Ausgabe im Editor-Vollbild');
+    assert.equal(await outputToggle.getAttribute('aria-pressed'), 'false');
     if (process.env.PSEUDO2_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PSEUDO2_SCREENSHOT_DIR, `${variant}-workspace-mobile.png`) });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, `${variant}: horizontal overflow`);
     await choose('Hilfe', 'Tastenk\u00fcrzel');
@@ -821,6 +856,7 @@ print count`);
       await page.locator('#button-start').click();
     }
     await page.locator('.project-tree [data-file-path="helpers/extra.pseudo2"]').waitFor();
+    assert.equal(await outputToggle.getAttribute('aria-pressed'), 'false');
     if (variant !== 'standalone') {
       // Ein waehrend des Imports gestoppter Editor darf spaeter kein Projekt veraendern.
       await page.evaluate(() => {

@@ -37,6 +37,12 @@ const STYLE = `
 .pane-icon{font:normal normal normal 16px/1 codicon!important;text-transform:none}
 .pane-toggle-host,.pane-fullscreen-host{position:relative;padding-inline-end:36px!important}
 .pane-fullscreen-host{min-height:30px;flex-shrink:0;box-sizing:border-box}
+.pane-fullscreen-host.has-fullscreen-output{padding-inline-end:68px!important}
+.pane-control.pane-fullscreen-output-toggle{inset-inline-end:34px}
+.pane-fullscreen-output-toggle[aria-pressed=true]{color:var(--ps2-link)!important;background:var(--ps2-hover)!important}
+.pane-fullscreen-output{display:flex!important;flex-direction:column;flex:0 0 clamp(100px,28dvh,360px);min-height:80px;max-height:60dvh;min-width:0;padding:0!important;overflow:hidden;border:0!important;border-top:1px solid var(--ps2-border)!important;background:var(--ps2-output);color:var(--ps2-text)}
+.pane-fullscreen-output[hidden]{display:none!important}
+.pane-fullscreen-output>pre{flex:1;min-height:0;margin:0;padding:12px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 Consolas,monospace;color:inherit;background:inherit}
 .pane-control{display:inline-flex!important;align-items:center;justify-content:center;position:absolute;inset-block-start:4px;inset-inline-end:4px;width:26px;height:26px;min-height:0!important;padding:0!important;border:0!important;border-radius:4px!important;background:transparent!important;color:inherit!important;cursor:pointer}
 .pane-control:hover,.pane-restore:hover{background:var(--ps2-hover)!important;color:var(--ps2-text)!important}
 .pane-control:focus-visible,.pane-restore:focus-visible{outline:1px solid #007fd4;outline-offset:-2px}
@@ -156,7 +162,8 @@ export function createPaneSeparator(options: PaneSeparatorOptions): {
 export function installPaneLayout(
   container: HTMLElement, panes: HTMLElement[], options: {
     storageKey: string; ratios: number[]; minSizes: number[]; stackAt?: number; onResize?: () => void;
-    collapsible?: { index: number; id: string; label: string }[]; fullscreenEditor?: HTMLElement
+    collapsible?: { index: number; id: string; label: string }[]; fullscreenEditor?: HTMLElement;
+    fullscreenOutput?: { source: HTMLElement; read?: () => string }
   }
 ): () => void {
   installStyle();
@@ -267,7 +274,8 @@ export function installPaneLayout(
   const observer = new ResizeObserver(apply);
   observer.observe(container);
   window.addEventListener('resize', apply);
-  const disposeFullscreen = options.fullscreenEditor ? installEditorFullscreen(options.fullscreenEditor, apply) : undefined;
+  const disposeFullscreen = options.fullscreenEditor
+    ? installEditorFullscreen(options.fullscreenEditor, apply, options.fullscreenOutput, options.storageKey) : undefined;
   apply();
   return () => {
     observer.disconnect(); window.removeEventListener('resize', apply); handles.forEach(handle => handle.dispose());
@@ -298,7 +306,8 @@ function paneButton(label: string, code: number): HTMLButtonElement {
  * @param editor Vorhandener Editorbereich samt Dateireitern und Quelltext.
  * @param resize Aktualisiert nach jedem Moduswechsel auch Monacos Renderflaeche.
  */
-function installEditorFullscreen(editor: HTMLElement, resize: () => void): () => void {
+function installEditorFullscreen(editor: HTMLElement, resize: () => void,
+  output?: { source: HTMLElement; read?: () => string }, storageKey = 'pseudo2.panes'): () => void {
   const header = editor.querySelector<HTMLElement>('.pane-header')!;
   // Das Dokument als Vollbildziel laesst auch Monaco-Popups und Dateidialoge sichtbar.
   const screen = document.documentElement;
@@ -306,6 +315,54 @@ function installEditorFullscreen(editor: HTMLElement, resize: () => void): () =>
   button.classList.add('pane-control'); button.dataset.editorFullscreen = '';
   header.classList.add('pane-fullscreen-host'); header.append(button);
   let active = false, native = false, disposed = false;
+  let updateOutput = () => {};
+  let disposeOutput = () => {};
+  if (output) {
+    const preference = `${storageKey}.fullscreen-output`;
+    let enabled = false;
+    try { enabled = localStorage.getItem(preference) === 'true'; } catch { /* Optional. */ }
+    const content = editor.querySelector<HTMLElement>('.project-editor-content') ?? editor;
+    const panel = document.createElement('section'); panel.className = 'pane-fullscreen-output';
+    panel.setAttribute('role', 'region'); panel.setAttribute('aria-label', 'Ausführungsausgabe'); panel.hidden = true;
+    const heading = document.createElement('div'); heading.className = 'pane-heading pane-toggle-host'; heading.textContent = 'Ausgabe';
+    const close = paneButton('Ausgabe im Vollbild ausblenden', 0xeab6); close.classList.add('pane-control');
+    const text = document.createElement('pre'); text.tabIndex = 0; text.setAttribute('aria-live', 'polite');
+    heading.append(close); panel.append(heading, text); content.append(panel);
+    const outputButton = paneButton('Ausgabe im Editor-Vollbild', 0xeb9d);
+    outputButton.classList.add('pane-control', 'pane-fullscreen-output-toggle'); outputButton.dataset.fullscreenOutputToggle = '';
+    header.classList.add('has-fullscreen-output'); header.append(outputButton);
+    const copyOutput = () => {
+      const bottom = text.scrollTop + text.clientHeight >= text.scrollHeight - 24;
+      const value = output.read?.() ?? output.source.textContent ?? '';
+      if (text.textContent !== value) text.textContent = value;
+      if (bottom) text.scrollTop = text.scrollHeight;
+    };
+    const observer = new MutationObserver(copyOutput);
+    const separator = createPaneSeparator({
+      label: 'Höhe der Vollbildausgabe', orientation: () => 'horizontal',
+      value: () => editor.clientHeight - panel.getBoundingClientRect().height,
+      bounds: () => [editor.clientHeight - Math.max(80, editor.clientHeight * .6), editor.clientHeight - 80],
+      change: position => { panel.style.flexBasis = `${editor.clientHeight - position}px`; resize(); },
+      reset: () => { panel.style.flexBasis = ''; resize(); }
+    });
+    panel.before(separator.element);
+    // Der Ausgabebereich bleibt unabhängig von Tabs und Layout des normalen Ergebnisfensters.
+    updateOutput = () => {
+      const visible = active && enabled;
+      panel.hidden = separator.element.hidden = !visible;
+      outputButton.setAttribute('aria-pressed', String(enabled));
+      observer.disconnect();
+      if (visible) { copyOutput(); observer.observe(output.source, { childList: true, characterData: true, subtree: true }); separator.refresh(); }
+    };
+    const toggleOutput = () => {
+      enabled = !enabled;
+      try { localStorage.setItem(preference, String(enabled)); } catch { /* Optional. */ }
+      updateOutput(); resize();
+    };
+    outputButton.onclick = toggleOutput;
+    close.onclick = () => { toggleOutput(); outputButton.focus({ preventScroll: true }); };
+    disposeOutput = () => { observer.disconnect(); separator.dispose(); panel.remove(); outputButton.remove(); header.classList.remove('has-fullscreen-output'); };
+  }
   let previousFocus: Element | null;
   const update = (full: boolean) => {
     active = full; editor.classList.toggle('pane-editor-fullscreen', full);
@@ -314,6 +371,7 @@ function installEditorFullscreen(editor: HTMLElement, resize: () => void): () =>
     const label = full ? 'Editor-Vollbild beenden' : 'Editor im Vollbild';
     button.setAttribute('aria-label', label); button.title = full ? `${label} (Escape)` : label;
     button.firstElementChild!.textContent = String.fromCodePoint(full ? 0xeb4d : 0xeb4c);
+    updateOutput();
     if (!full && previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus({ preventScroll: true });
     resize();
   };
@@ -347,7 +405,7 @@ function installEditorFullscreen(editor: HTMLElement, resize: () => void): () =>
   return () => {
     disposed = true; document.removeEventListener('fullscreenchange', change); document.removeEventListener('keydown', key);
     if (document.fullscreenElement === screen) void document.exitFullscreen().catch(() => {});
-    update(false); button.remove(); header.classList.remove('pane-fullscreen-host');
+    update(false); disposeOutput(); button.remove(); header.classList.remove('pane-fullscreen-host');
   };
 }
 

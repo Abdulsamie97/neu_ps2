@@ -83,7 +83,7 @@ print n`, '7 8 9 42 0 1 1 1 1 2 2 3');
 struct Edge { num v Edge next value() { return v } }
 var text = true ? "ja" : "nein"
 var flag = false ? true : false
-var items = false ? [] : [7, 8]
+var items = false ? [0] : [7, 8]
 var edge = true ? new Edge : null as Edge
 edge.v = 9
 var same = true ? edge : null

@@ -209,7 +209,7 @@ export function mountEditorMenuBar(shell: HTMLElement, menus: EditorMenu[]) {
           if (event.key === 'Escape') return;
           event.preventDefault(); event.stopPropagation();
           if (event.key === 'Backspace' && !event.ctrlKey && !event.metaKey && !event.altKey) { candidate = null; capture.value = 'Nicht belegt'; return; }
-          const stroke = { code: event.code, primary: event.ctrlKey || event.metaKey, alt: event.altKey, shift: event.shiftKey };
+          const stroke = { code: event.key === '#' ? '#' : event.code, primary: event.ctrlKey || event.metaKey, alt: event.altKey, shift: event.shiftKey };
           candidate = candidate && !candidate.then && Date.now() - lastKey < 2000 ? { ...candidate, then: stroke } : stroke;
           lastKey = Date.now(); capture.value = shortcutLabel(candidate);
         };

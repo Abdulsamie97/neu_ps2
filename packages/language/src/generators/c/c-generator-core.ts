@@ -442,6 +442,8 @@ function collectArrayLiteralArities(program: Program): number[] {
   for (const node of AstUtils.streamAllContents(program)) {
     if (isArrayLiteral(node)) {
       arities.add(node.elems?.length ?? 0);
+    } else if (isStructAttDeclaration(node) && TYPES.typeForTypeRef(node.type).isArrayType()) {
+      arities.add(1);
     }
   }
   return [...arities].sort((a, b) => a - b);
@@ -1158,7 +1160,7 @@ function isDefinitelyIntegerInitializer(expr: Expr | undefined): boolean {
 }
 
 /**
- * Erzeugt für einen Struct eine Factory mit initial `null` gesetzten Feldern sowie
+ * Erzeugt für einen Struct eine Factory mit typgerechten Anfangswerten sowie
  * die freien C-Funktionen aller darin deklarierten Methoden.
  * @param structDecl Zu übersetzender Struct.
  * @param context Namens- und Feld-ID-Kontext.
@@ -1179,14 +1181,25 @@ function generateStructDeclaration(
   const factoryName = context.getStructFactoryName(structDecl);
   const defaults = attributes.map(att => {
     const type = TYPES.typeForTypeRef(att.type);
-    return { att, kind: type.isStructType() && !type.isArrayType() ? 'null' : 'undefined' };
+    const kind = type.isArrayType() ? 'array' : type.isStructType() ? 'null' : 'undefined';
+    const value = type.isStructType() ? 'ps2_null()' : 'ps2_undefined()';
+    return { att, kind, value, depth: type.arrayDepth };
   });
-  const defineLines = defaults.map(({ att, kind }, index) =>
-    `${indent}  ps2_struct_define(__ps2_obj, ${index}, ${context.getStructFieldId(att)}, ${JSON.stringify(context.getVarName(att))}, ps2_${kind}());`
-  );
+  const defineLines = defaults.flatMap(({ att, value, depth }, index) => {
+    const lines: string[] = [];
+    for (let level = 1; level <= depth; level++) {
+      const initial = `__ps2_initial_field_${index}_${level}`;
+      lines.push(`${indent}  Ps2Value* ${initial} = ps2_array_literal_1(${value});`,
+        `${indent}  //@ leak ps2_array_state(${initial}, _);`);
+      value = initial;
+    }
+    lines.push(`${indent}  ps2_struct_define(__ps2_obj, ${index}, ${context.getStructFieldId(att)}, ${JSON.stringify(context.getVarName(att))}, ${value});`);
+    return lines;
+  });
   const defaultFieldFacts = defaults.map(({ att, kind }) => {
     const field = `ps2_struct_field_lookup(${context.getStructFieldId(att)}, __ps2_factory_fields)`;
-    return `ps2_model_${kind}(${field}) == true &*& ps2_model_kind(${field}) == ps2_${kind}_kind`;
+    return `ps2_model_${kind}(${field}) == true &*& ps2_model_kind(${field}) == ps2_${kind}_kind`
+      + (kind === 'array' ? ` &*& ps2_model_array_length(${field}) == 1` : '');
   });
   const factoryEnsures = [
     'result != 0',
@@ -2459,7 +2472,7 @@ function generateVarDecl(decl: VarDecl, context: Pseudo2GeneratorContext, indent
       ...updates.prelude,
       ...materializedInitializer.prelude,
       `${indent}Ps2Value* ${initializerName} = ps2_copy_value(${initExpr});`,
-      `${indent}${prefix}${name} = ps2_array_create(ps2_as_int(${sizeExpr}));`,
+      `${indent}${prefix}${name} = ps2_array_create(ps2_array_size(${sizeExpr}));`,
       `${indent}int ${lengthName} = ps2_array_length(${name});`,
       `${indent}for (int ${indexName} = 0; ${indexName} < ${lengthName}; ${indexName}++)`,
       ...generateLoopInvariants(

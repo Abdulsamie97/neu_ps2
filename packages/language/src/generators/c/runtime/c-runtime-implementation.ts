@@ -184,6 +184,14 @@ static int ps2_as_int(Ps2Value* value) {
   return (int)ps2_as_num(value);
 }
 
+static int ps2_array_size(Ps2Value* value) {
+  double size = ps2_as_num(value);
+  if (!isfinite(size) || size < 1 || size > INT_MAX || size != floor(size)) {
+    ps2_panic("Ein Array braucht mindestens ein Element. Die Größe muss eine positive Ganzzahl sein.");
+  }
+  return (int)size;
+}
+
 static int ps2_truthy(Ps2Value* value) {
   if (value == 0 || value->kind == PS2_NULL || value->kind == PS2_UNDEFINED) {
     return 0;
@@ -250,8 +258,8 @@ static void ps2_throw(Ps2Value* value) {
 }
 
 static Ps2Array* ps2_array_alloc(int length) {
-  if (length < 0) {
-    ps2_panic("negative array length");
+  if (length < 1) {
+    ps2_panic("Ein Array braucht mindestens ein Element.");
   }
   Ps2Array* array = malloc(sizeof(Ps2Array));
   if (array == 0) {

@@ -14,7 +14,7 @@ export function validateEditorSettings(value: unknown): EditorSettings {
   for (const binding of Object.values(data.bindings)) {
     if (binding === null) continue;
     for (const stroke of [binding, ...binding.then ? [binding.then] : []]) {
-      if (!stroke || typeof stroke.code !== 'string' || !/^(?:Key[A-Z]|Digit[0-9]|F(?:[1-9]|1[0-2])|Enter|Space|Tab|Slash|Backslash|BracketLeft|BracketRight|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|PageUp|PageDown|Home|End|Delete|Backspace|Minus|Equal|Comma|Period|Semicolon|Quote)$/.test(stroke.code)
+      if (!stroke || typeof stroke.code !== 'string' || !/^(?:Key[A-Z]|Digit[0-9]|F(?:[1-9]|1[0-2])|Enter|Space|Tab|Slash|Backslash|#|BracketLeft|BracketRight|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|PageUp|PageDown|Home|End|Delete|Backspace|Minus|Equal|Comma|Period|Semicolon|Quote)$/.test(stroke.code)
         || [stroke.primary, stroke.alt, stroke.shift].some(flag => flag !== undefined && typeof flag !== 'boolean')) throw new Error('Ungültiges Tastenkürzel.');
     }
     if (!binding.primary && !binding.alt && !/^F\d+$/.test(binding.code)) throw new Error('Ein Tastenkürzel muss Strg/Cmd, Alt oder eine Funktionstaste verwenden.');

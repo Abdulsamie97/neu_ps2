@@ -31,6 +31,16 @@ export async function checkEditorShortcuts(page, variant, edit, originalSource) 
   await page.keyboard.press('Control+k'); await page.keyboard.press('Control+c'); await expectText('// print 1\n// print 2');
   await page.keyboard.press('Control+k'); await page.keyboard.press('Control+c'); await expectText('// print 1\n// print 2');
   await page.keyboard.press('Control+k'); await page.keyboard.press('Control+u'); await expectText('print 1\nprint 2');
+  await cursor(true);
+  // Das deutsche # hat denselben Tastencode wie die US-Backslash-Taste.
+  const hash = () => page.evaluate(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {
+    key: '#', code: 'Backslash', ctrlKey: true, bubbles: true, cancelable: true
+  })));
+  await hash(); await expectText('// print 1\n// print 2');
+  await hash(); await expectText('print 1\nprint 2');
+  await page.keyboard.press('Control+/'); await expectText('// print 1\n// print 2');
+  await page.keyboard.press('Control+/'); await expectText('print 1\nprint 2');
+  if (standalone) assert.equal(await page.locator('.code-editor-pane').count(), 1);
   await edit('print 1'); await cursor(true); await page.keyboard.press('Shift+Alt+a');
   assert.ok((await value()).includes('/*') && (await value()).includes('*/'));
   await edit('print 1\nprint 1'); await cursor(); await page.keyboard.press('Control+h');
@@ -53,6 +63,7 @@ export async function checkEditorShortcuts(page, variant, edit, originalSource) 
   await cursor(); await page.keyboard.press('Control+k'); await page.keyboard.press('Control+s');
   const help = page.getByRole('dialog', { name: 'Tastenkürzel', exact: true }); await help.waitFor();
   assert.match(await help.textContent(), /F10/); assert.match(await help.textContent(), /Strg\/Cmd\+F5/);
+  assert.match(await help.textContent(), /Strg\/Cmd\+#/);
   await page.keyboard.press('Escape'); await cursor();
   const visible = await page.locator('.project-explorer').isVisible();
   await page.keyboard.press('Control+b'); assert.equal(await page.locator('.project-explorer').isVisible(), !visible);

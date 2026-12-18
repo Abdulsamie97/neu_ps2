@@ -65,8 +65,7 @@ func peek(node)
 
 var head = new Link
 var tail = new Link
-var empty = [0]
-empty = []
+var pending = [undef as num]
 head.key = 5
 head.items = [2, 4]
 head.next = tail
@@ -110,9 +109,9 @@ print peek(head)
   expect(child(head, 'key')?.text).toBe('5');
   expect(child(child(head, 'items'), '[1]')?.text).toBe('2');
   expect(child(child(head, 'items'), '[2]')?.text).toBe('4');
-  expect(child(child(head, 'next'), 'items')?.text).toBe('undef');
+  expect(child(child(child(head, 'next'), 'items'), '[1]')?.text).toBe('undef');
   expect(child(child(head, 'next'), 'next')).toEqual({ text: '[Zyklus]' });
-  expect(pause?.globals.find(value => value.name === 'empty')?.debugValue).toEqual({ text: 'Array (0)' });
+  expect(pause?.globals.find(value => value.name === 'pending')?.debugValue).toMatchObject({ text: 'Array (1)' });
 
   const result = messages.at(-1);
   expect(result?.output).toEqual(['5\n']);

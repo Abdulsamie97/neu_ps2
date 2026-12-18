@@ -19,10 +19,18 @@
  * @note Der String wird nach den Observable-Klassen in die Runtime-Präambel eingebettet.
  */
 export const PSEUDO2_RUNTIME_HELPERS = String.raw`function __ps2_array(size, init) {
-  return new ObservableArray(Array.from({ length: size }, () => init()));
+  return new ObservableArray(Array.from({ length: __ps2_arraySize(size) }, () => init()));
+}
+
+function __ps2_arraySize(size) {
+  if (!Number.isSafeInteger(size) || size < 1) {
+    throw new Error('Ein Array braucht mindestens ein Element. Die Größe muss eine positive, sicher darstellbare Ganzzahl sein.');
+  }
+  return size;
 }
 
 function __ps2_arrayLiteral(values) {
+  if (values.length < 1) throw new Error('Ein Array braucht mindestens ein Element.');
   return values;
 }
 
@@ -43,8 +51,7 @@ function __ps2_arraySet(array, index, value) {
 }
 
 function __ps2_arrayLength(array) {
-  if (array === undefined) throw new Error('Die Länge eines undef-Arrays ist nicht definiert.');
-  return array instanceof ObservableArray ? array.length() : array.length;
+  return __ps2_asArray(array).length();
 }
 
 function __ps2_requireArrayParameter(array, name) {

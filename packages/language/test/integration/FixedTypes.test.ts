@@ -80,8 +80,8 @@ var a = f(1)`);
   test.each([
     ['var a = 1\na = 2\nprint a', '2'],
     ['var a[4] = 0\na[2] = 3\nprint a[2]', '3'],
-    ['var a[0] = 0\nprint a', ''],
-    ['var a = [[], [1]]\na[1] = [2]\nprint a[1][1]', '2'],
+    ['var a[1] = undef as num\nprint a[1]', 'undef'],
+    ['var a = [[1], [1]]\na[1] = [2]\nprint a[1][1]', '2'],
     ['func identity(p) { return p }\nvar a = identity(1)\nvar b = identity("Text")\na = 2\nb = "Hallo"\nprint a\nprint b', '2 Hallo'],
     ['func f(p) { var a = p a = p return a }\nprint f(1)\nprint f("Text")', '1 Text'],
     ['func f(A[1..n]) { var copy = A return copy[1] }\nvar a = [1]\nvar b = ["Text"]\nprint f(a)\nprint f(b)', '1 Text'],

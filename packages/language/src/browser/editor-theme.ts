@@ -22,7 +22,7 @@ const STYLE = `
 :root[data-editor-theme=dark],
 :root[data-editor-theme=light] :is(.editor-header,.project-activity,.project-explorer,.project-tabs,
   .project-empty,.project-menu,.project-dialog,.result-pane,.variables-pane,.output-pane,.graph-pane,
-  .pane-heading,.pane-restore),
+  .pane-heading,.pane-restore,.pane-fullscreen-output),
 :root[data-editor-theme=light] .app-shell:has(#monaco-editor-root) .editor-pane .pane-header {
   color-scheme: dark;
   --ps2-background:#181818; --ps2-surface:#252526; --ps2-editor:#1f1f1f;

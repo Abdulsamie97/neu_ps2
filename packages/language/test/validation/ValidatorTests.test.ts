@@ -342,14 +342,14 @@ describe('ValidatorTests', () => {
     assertNoErrors(document);
   });
 
-  test('arrayAssignment_EmptyLitOK', async () => {
+  test('arrayAssignment_EmptyLitWrong', async () => {
     // Testet Zuweisung eines leeren Array-Literals an ein bestehendes Array.
     const { document } = await parseModel(`
       var A[5] = 3
       A = []
     `);
 
-    assertNoErrors(document);
+    expect(document.diagnostics?.some(diagnostic => diagnostic.severity === 1 && diagnostic.code === 'ARRAY_MIN_LENGTH')).toBe(true);
   });
 
   test('arrayAccess_PlainVar', async () => {

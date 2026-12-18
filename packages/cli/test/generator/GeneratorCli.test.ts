@@ -94,30 +94,31 @@ print L == null
 print L.key
 print L.label
 print L.active
-print L.values
+L.values = [0]
+print L.values[1]
 print L.next
 print L.key == undef
 print L.label == undef
 print L.active == undef
-print L.values == undef
+print L.values[1] == 0
 print L.next == null
 print L.key == 0
 print L.active == false
 L.key = 0
 L.active = false
 L.label = ""
-L.values = []
+L.values = [0]
 print L.key == undef
 print L.active == undef
 print L.label == undef
-print L.values == undef
+print L.values[1] == 0
 L.next = new Link
 print count(L)
 `, 'utf8');
     const expected = [
-      'false', 'undef', 'undef', 'undef', 'undef', 'null',
+      'false', 'undef', 'undef', 'undef', '0', 'null',
       'true', 'true', 'true', 'true', 'true', 'false', 'false',
-      'false', 'false', 'false', 'false', '2'
+      'false', 'false', 'false', 'true', '2'
     ].join('\n');
     try {
       for (const direct of [false, true]) {

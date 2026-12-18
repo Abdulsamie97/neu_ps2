@@ -1,8 +1,19 @@
 /** Prüft Zweitastenfolgen, Fokusgrenzen und reine Zeilenänderungen. */
 import { expect, test, vi } from 'vitest';
-import { createShortcutHandler, shortcutLabel } from '../../src/browser/keyboard-bindings.js';
+import { createShortcutHandler, matchesKey, shortcutLabel } from '../../src/browser/keyboard-bindings.js';
+import { validateEditorSettings } from '../../src/browser/editor-settings.js';
 import { textareaEdit } from '../../src/browser/textarea-commands.js';
 import type { EditorEditCommand } from '../../src/browser/editor-shortcuts.js';
+
+test('unterscheidet Strg+# von Strg+Backslash und speichert das Zeichen als Kürzel', () => {
+  const hash = { code: 'Backslash', key: '#', ctrlKey: true } as KeyboardEvent;
+  expect(matchesKey(hash, { code: '#', primary: true })).toBe(true);
+  expect(matchesKey(hash, { code: 'Backslash', primary: true })).toBe(false);
+  expect(matchesKey({ ...hash, key: '\\' } as KeyboardEvent, { code: 'Backslash', primary: true })).toBe(true);
+  expect(shortcutLabel({ code: '#', primary: true })).toBe('Strg/Cmd+#');
+  expect(validateEditorSettings({ fontSize: 14, tabSize: 4, wordWrap: false,
+    bindings: { Kommentieren: { code: '#', primary: true } } }).bindings.Kommentieren).toEqual({ code: '#', primary: true });
+});
 
 test('führt ein Präfix erst nach der zweiten Taste im unveränderten Kontext aus', () => {
   const run = vi.fn(); let focused = true;

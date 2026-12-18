@@ -537,7 +537,7 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
     { label: 'Bearbeiten', commands: [edit('R\u00fcckg\u00e4ngig', 'undo', 'Strg/Cmd+Z'), edit('Wiederholen', 'redo', 'Strg+Y / Cmd+Umschalt+Z'), null,
       edit('Ausschneiden', 'cut', 'Strg/Cmd+X'), edit('Kopieren', 'copy', 'Strg/Cmd+C'), edit('Einf\u00fcgen', 'paste', 'Strg/Cmd+V'), null,
       { label: 'Im Workspace suchen und ersetzen', shortcut: { code: 'KeyF', primary: true, shift: true }, run: workspaceSearch }, null,
-      ...EDITOR_EDIT_BINDINGS.map(binding => ({ label: binding.label, shortcut: binding.shortcut,
+      ...EDITOR_EDIT_BINDINGS.map(binding => ({ label: binding.label, shortcut: binding.shortcut, alternatives: binding.alternatives,
         when: options.isEditorFocused, enabled: () => !!editorVisible, run: () => options.edit(binding.command) }))] },
     { label: 'Auswahl', commands: [edit('Alles ausw\u00e4hlen', 'selectAll', 'Strg/Cmd+A'), edit('Aktuelle Zeile ausw\u00e4hlen', 'selectLine')] },
     { label: 'Ansicht', commands: [
@@ -575,6 +575,9 @@ export function mountWorkspaceView(host: HTMLElement, workspace: Pseudo2Workspac
       { label: 'Editor-Vollbild', shortcut: WORKSPACE_SHORTCUTS.zen, enabled: () => !!editorVisible,
         checked: () => document.querySelector('[data-editor-fullscreen]')?.getAttribute('aria-pressed') === 'true',
         run: () => document.querySelector<HTMLButtonElement>('[data-editor-fullscreen]')?.click() },
+      { label: 'Ausgabe im Editor-Vollbild', enabled: () => !!document.querySelector('[data-fullscreen-output-toggle]'),
+        checked: () => document.querySelector('[data-fullscreen-output-toggle]')?.getAttribute('aria-pressed') === 'true',
+        run: () => document.querySelector<HTMLButtonElement>('[data-fullscreen-output-toggle]')?.click() },
       ...buttonCommands([['button-code', 'Quelltext anzeigen'], ['button-summary', 'Zusammenfassung']])
     ] },
     { label: 'Gehe zu', commands: [

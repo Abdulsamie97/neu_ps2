@@ -1939,7 +1939,8 @@ installPaneLayout(requireElement<HTMLElement>('.workspace'), [
 ], {
   storageKey: 'pseudo2.panes.standalone.v1', ratios: [.55, .29, .16], minSizes: [300, 220, 150], stackAt: 850,
   collapsible: [{ index: 1, id: 'result', label: 'Ergebnis' }, { index: 2, id: 'variables', label: 'Variablen' }],
-  fullscreenEditor: requireElement<HTMLElement>('.editor-pane')
+  fullscreenEditor: requireElement<HTMLElement>('.editor-pane'),
+  fullscreenOutput: { source: resultContent, read: () => resultValues.output }
 });
 for (const [path, source] of Object.entries(workspace.files)) fileSources.set(path, source);
 workspace.subscribe((kind, change) => {

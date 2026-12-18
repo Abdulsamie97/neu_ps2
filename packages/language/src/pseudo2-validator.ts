@@ -104,6 +104,7 @@ import {
   isExponentiation,
   isNot,//,
   isIntLiteral,
+  isNeg,
   isStringLiteral,
   isArrayLiteral,
   isNullLiteral,
@@ -154,6 +155,10 @@ export const VAR_DECL_NO_INIT_WITH_EMPTY_ARRAY = 'VAR_DECL_NO_INIT_WITH_EMPTY_AR
 export const VAR_DECL_NO_INIT_WITH_NULL = 'VAR_DECL_NO_INIT_WITH_NULL';
 /** Diagnosecode für einen bei der Deklaration nicht festgelegten Arrayelementtyp. */
 export const ARRAY_ELEMENT_TYPE_REQUIRED = 'ARRAY_ELEMENT_TYPE_REQUIRED';
+/** Diagnosecode für eine nichtpositive oder ungültige Arraygröße. */
+export const ARRAY_MIN_LENGTH = 'ARRAY_MIN_LENGTH';
+/** Diagnosecode für undef anstelle eines vorhandenen Arrays. */
+export const ARRAY_UNDEF_NOT_ALLOWED = 'ARRAY_UNDEF_NOT_ALLOWED';
 /** Diagnosecode für eine Zuweisung an den unveränderlichen Iterator einer for-Schleife. */
 export const ASSIGNED_TO_LOOPVAR = 'ASSIGNED_TO_LOOPVAR';
 /** Diagnosecode für eine Zuweisung an den speziellen Ausdruck `this`. */
@@ -337,8 +342,8 @@ export class Pseudo2Validator {
 
   /**
    * Prueft die boolesche Bedingung und die Typvertraeglichkeit beider Alternativen.
-   * Nullreferenzen und leere Arrays duerfen ihren konkreten Typ vom anderen Zweig
-   * uebernehmen; unbekannte Typen erzeugen keine zusaetzlichen Folgediagnosen.
+   * Nullreferenzen dürfen ihren konkreten Structtyp vom anderen Zweig übernehmen;
+   * Arrays müssen dagegen in beiden Zweigen vorhanden und nicht leer sein.
    * @param node Zu pruefender bedingter Ausdruck.
    * @param accept Empfaenger fuer die am betroffenen Teilausdruck markierten Fehler.
    */
@@ -351,6 +356,10 @@ export class Pseudo2Validator {
     }
     const left = this.types.typeFor(node.thenExpr);
     const right = this.types.typeFor(node.elseExpr);
+    if ([left, right].some(type => type.isArrayType())
+      && [node.thenExpr, node.elseExpr].some(expr => isUndefLiteral(this.unwrapExpr(expr)))) {
+      accept('error', 'Ein Array darf nicht undef sein. Nur primitive Arrayelemente dürfen undef sein.', { node, code: ARRAY_UNDEF_NOT_ALLOWED });
+    }
     if ([left, right].some(type => type.isStructType() && !type.isArrayType())
       && [node.thenExpr, node.elseExpr].some(expr => isUndefLiteral(this.unwrapExpr(expr)))) {
       accept('error', "Structreferenzen verwenden 'null' statt 'undef'.", { node, code: INCOMPATIBLE_TYPES });
@@ -888,6 +897,14 @@ export class Pseudo2Validator {
           code: INCOMPATIBLE_TYPES
         });
       }
+      const size = this.unwrapExpr(sizeExpr);
+      const magnitude = isNeg(size) ? this.unwrapExpr(size.value) : size;
+      const constant = isIntLiteral(magnitude) ? magnitude.value * (isNeg(size) ? -1 : 1) : undefined;
+      if (constant !== undefined && (!Number.isSafeInteger(constant) || constant < 1)) {
+        accept('error', 'Ein Array braucht mindestens ein Element. Die Größe muss eine positive, sicher darstellbare Ganzzahl sein.', {
+          node, property: 'size', code: ARRAY_MIN_LENGTH
+        });
+      }
     }
   }
 
@@ -985,6 +1002,9 @@ export class Pseudo2Validator {
   private assignmentTypeError(node: Assignment, context = new TypeComputationContext()): string | undefined {
     const leftType = this.types.typeFor(node.sel, context.copy());
     const rightType = this.types.typeFor(node.value, context.copy());
+    if (isUndefLiteral(this.unwrapExpr(node.value)) && leftType.isArrayType()) {
+      return 'Ein Array darf nicht undef sein. Nur primitive Arrayelemente dürfen undef sein.';
+    }
     if (isUndefLiteral(this.unwrapExpr(node.value)) && leftType.isStructType() && !leftType.isArrayType()) {
       return "Structreferenzen erhalten 'null' und nicht 'undef'.";
     }
@@ -1445,11 +1465,13 @@ export class Pseudo2Validator {
     }
   }
 
-  /** Structs verwenden null; alle anderen undef-Werte behalten einen festen statischen Typ. */
+  /** Nur primitive Werte dürfen undef sein; Arrays bleiben immer vorhanden. */
   checkUndefLiteral(node: UndefLiteral, accept: ValidationAcceptor): void {
     if (node.type) {
       const type = this.types.typeForTypeRef(node.type);
-      if (type.isStructType() && !type.isArrayType()) {
+      if (type.isArrayType()) {
+        accept('error', "Ein Array darf nicht undef sein. Verwende zum Beispiel 'var A[4] = undef as num' für undef-Elemente.", { node, property: 'type', code: ARRAY_UNDEF_NOT_ALLOWED });
+      } else if (type.isStructType()) {
         accept('error', "Verwende für Structreferenzen 'null as Structname' statt 'undef'.", { node, property: 'type', code: INCOMPATIBLE_TYPES });
       }
     } else {
@@ -1460,10 +1482,14 @@ export class Pseudo2Validator {
     }
   }
 
-  /** Stellt für nichtleere Arrayliterale einen einheitlichen Elementtyp sicher. */
+  /** Stellt mindestens ein Element und einen einheitlichen Elementtyp sicher. */
   checkArrayLiteral(node: ArrayLiteral, accept: ValidationAcceptor): void {
     const elems = node.elems ?? [];
     if (elems.length === 0) {
+      const declaration = AstUtils.getContainerOfType(node, isVarDecl);
+      if (!declaration?.initializer || this.unwrapExpr(declaration.initializer) !== node) {
+        accept('error', 'Ein Array braucht mindestens ein Element. Leere Arrayliterale sind nicht erlaubt.', { node, code: ARRAY_MIN_LENGTH });
+      }
       return;
     }
 
@@ -1472,6 +1498,9 @@ export class Pseudo2Validator {
     }
 
     const elementType = this.types.typeFor(node).asBaseType();
+    if (elementType.isArrayType() && elems.some(expr => isUndefLiteral(this.unwrapExpr(expr)))) {
+      accept('error', 'Ein Teilarray darf nicht undef sein und braucht mindestens ein Element.', { node, code: ARRAY_UNDEF_NOT_ALLOWED });
+    }
     if (elementType.isStructType() && !elementType.isArrayType()
       && elems.some(expr => isUndefLiteral(this.unwrapExpr(expr)))) {
       accept('error', "Ein Array mit Structreferenzen verwendet 'null' statt 'undef' für fehlende Elemente.", { node, code: INCOMPATIBLE_TYPES });
@@ -1583,6 +1612,11 @@ export class Pseudo2Validator {
       // Array parameters do not declare their element type. Their concrete depth and
       // element type are inferred from call sites and usages inside the function.
       if (param.isArray) {
+        if (isUndefLiteral(this.unwrapExpr(arg))) {
+          accept('error', `Argument ${i + 1} muss ein vorhandenes Array sein. Ein Array darf nicht undef sein.`, {
+            node: callNode, property: 'params', index: i, code: ARRAY_UNDEF_NOT_ALLOWED
+          });
+        }
         if (staticArrayLength(arg) === 0) {
           accept('error', `Argument ${i + 1} darf nicht leer sein: '${param.name}[1..${param.len?.name ?? 'n'}]' verlangt mindestens ein Element.`, {
             node: callNode, property: 'params', index: i, code: 'ARRAY_PARAMETER_EMPTY'
@@ -1638,7 +1672,9 @@ export class Pseudo2Validator {
         error = this.assignmentTypeError(node, context);
       } else if (isArrayLiteral(node)) {
         const elementType = this.types.typeFor(node, context.copy()).asBaseType();
-        if (node.elems.some(element => !this.types.typeFor(element, context.copy()).isConformingTo(elementType))) {
+        if (elementType.isArrayType() && node.elems.some(element => isUndefLiteral(this.unwrapExpr(element)))) {
+          error = 'Ein Teilarray darf nicht undef sein.';
+        } else if (node.elems.some(element => !this.types.typeFor(element, context.copy()).isConformingTo(elementType))) {
           error = 'Alle Elemente eines Arrays müssen denselben Typ haben.';
         }
       } else if (isVarDecl(node) && node.initializer
@@ -1666,6 +1702,9 @@ export class Pseudo2Validator {
     const returnTypes = this.allReturns(target).filter(node => node.retExpr)
       .map(node => this.types.typeFor(node.retExpr, context.copy()));
     const knownType = returnTypes.find(type => !type.isUnknown() && !type.isPartiallyUnknown());
+    if (knownType?.isArrayType() && this.allReturns(target).some(node => node.retExpr && isUndefLiteral(this.unwrapExpr(node.retExpr)))) {
+      return `Die Array-Rückgabe von '${target.name}' darf nicht undef sein.`;
+    }
     if (knownType && returnTypes.some(type => !type.isConformingTo(knownType))) {
       return `Die Rückgaben von '${target.name}' müssen bei diesem Aufruf denselben Typ haben.`;
     }
@@ -2215,7 +2254,9 @@ export class Pseudo2Validator {
     const undef = isUndefLiteral(left) ? left : isUndefLiteral(right) ? right : undefined;
     if (undef) {
       const other = this.types.typeFor(undef === left ? right : left);
-      if (other.isStructType() && !other.isArrayType()) {
+      if (other.isArrayType()) {
+        accept('error', 'Ein Array ist immer vorhanden und kann nicht mit undef verglichen werden. Prüfe bei Bedarf ein einzelnes Element.', { node, code: ARRAY_UNDEF_NOT_ALLOWED });
+      } else if (other.isStructType()) {
         accept('error', "Structreferenzen werden mit 'null' und nicht mit 'undef' geprüft.", { node, code: INCOMPATIBLE_TYPES_EQ });
       } else if (undef.type && !this.types.typeFor(undef).isConformingTo(other)) {
         accept('error', 'Der angegebene undef-Typ passt nicht zum Vergleich.', { node, code: INCOMPATIBLE_TYPES_EQ });

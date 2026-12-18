@@ -458,7 +458,7 @@ class DirectCGenerator {
     const needsStructOutput = outputTypes.some(type => type.depth === 0 && type.base.startsWith('struct '));
     const lines = [
       '#include <stdbool.h>', '#include <stdio.h>', '#include <stdlib.h>',
-      '#include <stdint.h>', '#include <string.h>', '#include <math.h>', '//@ #include "arrays.gh"', ''
+      '#include <stdint.h>', '#include <string.h>', '#include <math.h>', '#include <limits.h>', '//@ #include "arrays.gh"', ''
     ];
     if (this.runtimeMode === 'implementation' && !this.verifiedIntegers) {
       lines.push(
@@ -480,6 +480,17 @@ class DirectCGenerator {
     if (needsStringRuntime) lines.push(directCStringRuntime(this.runtimeMode, this.verifiedIntegers), '');
     if (optionalPrintKinds.length) {
       lines.push(directCOptionalPrintRuntime(optionalPrintKinds, this.runtimeMode), '');
+    }
+    if (allNodes.some(node => isStructAttDeclaration(node) && this.variableTypes.get(node)?.depth)) {
+      lines.push(
+        'static int ps2_defined_array_length(bool defined, int length)',
+        '//@ requires true;',
+        '//@ ensures defined == true &*& 1 <= result &*& result == length;',
+        '{',
+        '  if (!defined || length < 1) { fputs("Direct C: Anfangswerte von Arrayfeldern benötigen ein optionales Wertmodell. Verwende JavaScript oder Runtime-C.\\n", stderr); abort(); }',
+        '  return length;',
+        '}', ''
+      );
     }
     if (allNodes.some(node => isVarDecl(node) && node.isArrayVariable)) {
       lines.push(
@@ -1020,8 +1031,8 @@ class DirectCGenerator {
       const size = decl.size ? this.expr(decl.size, state) : '0';
       const sizeExpr = decl.size ? this.unwrap(decl.size) : undefined;
       const staticSize = sizeExpr && isIntLiteral(sizeExpr) ? sizeExpr.value : undefined;
-      if (staticSize !== undefined && staticSize < 0) {
-        throw new DirectCGenerationError('Arraygröße darf nicht negativ sein.', decl.size);
+      if (staticSize !== undefined && staticSize < 1) {
+        throw new DirectCGenerationError('Ein Array braucht mindestens ein Element.', decl.size);
       }
       const length = this.arrayLengths.get(decl) ?? this.temp('length');
       this.arrayLengths.set(decl, length);
@@ -1044,6 +1055,7 @@ class DirectCGenerator {
       const proofIndexes = staticSize !== undefined && staticSize <= 1024
         ? Array.from({ length: staticSize }, (_, indexValue) => indexValue + 1)
         : this.staticArrayIndexes(decl);
+      const fractionalSize = staticSize === undefined && !this.verifiedIntegers ? this.temp('array_size') : undefined;
       const filledValues = `ps2_${this.identifier(name)}_filled`;
       const initializedValues = `ps2_${this.identifier(name)}_initialized`;
       const remainingValues = `ps2_${this.identifier(name)}_remaining`;
@@ -1077,9 +1089,13 @@ class DirectCGenerator {
         ...proofIndexes.map(arrayIndex => `${i}//@ all_eq_nth(${filledValues}, ${fillValue}, ${arrayIndex - 1});`)
       ];
       return [
-        `${i}${global ? '' : 'int '}${length} = (int)(${size});`,
+        ...(fractionalSize ? [
+          `${i}double ${fractionalSize} = ${size};`,
+          `${i}if (!isfinite(${fractionalSize}) || ${fractionalSize} < 1 || ${fractionalSize} > INT_MAX || ${fractionalSize} != floor(${fractionalSize})) { fputs("Die Arraygröße muss eine positive Ganzzahl sein.\\n", stderr); exit(1); }`
+        ] : []),
+        `${i}${global ? '' : 'int '}${length} = (int)(${fractionalSize ?? size});`,
         ...(staticSize === undefined
-          ? [`${i}if (${length} < 0) { fputs("Negative array size\\n", stderr); exit(1); }`]
+          ? [`${i}if (${length} < 1) { fputs("Ein Array braucht mindestens ein Element.\\n", stderr); exit(1); }`]
           : []),
         `${i}${storage}`,
         `${i}if (${name} == NULL) { fputs("Out of memory\\n", stderr); exit(1); }`,
@@ -1121,7 +1137,7 @@ class DirectCGenerator {
           `${i}${global ? '' : 'int '}${length} = ${result}.length;`
         ].join('\n');
       }
-      const value = this.expr(decl.initializer, state);
+      const value = this.arrayData(decl.initializer, state);
       return [
         `${i}${global ? '' : this.typeName(type) + ' '}${name} = ${value};`,
         `${i}${global ? '' : 'int '}${length} = ${this.lengthOf(decl.initializer, state)}` + ';'
@@ -1211,7 +1227,7 @@ class DirectCGenerator {
     }
     return [
       ...replacementProof,
-      `${i}${targetValue} = ${this.expr(value, state)};`,
+      `${i}${targetValue} = ${this.arrayData(value, state)};`,
       `${i}${targetLength} = ${this.lengthOf(value, state)};`,
       ...(targetDefined ? [`${i}${targetDefined} = true;`] : [])
     ].join('\n');
@@ -1976,12 +1992,9 @@ class DirectCGenerator {
       const output = hasCustomEnding
         ? `${directCArrayPrintEndFunction(this.arrayRuntimeType(type))}(${descriptor}, ${endingLiteral});`
         : `${directCArrayPrintFunction(this.arrayRuntimeType(type))}(${descriptor});`;
-      const nullOutput = hasCustomEnding
-        ? `{ fputs("undef", stdout); fputs(${endingLiteral}, stdout); }`
-        : 'puts("undef");';
       return [
         ...(lowered?.prefix ?? []),
-        `${i}${defined ? `if (${defined}) ${output} else ${nullOutput}` : output}`
+        `${i}${output}`
       ].join('\n');
     }
     if (type.base.startsWith('struct ')) {
@@ -2169,7 +2182,9 @@ class DirectCGenerator {
         : parameterArray
           ? `${rawName}.length`
         : this.lengthOfVariable(decl, value);
-      return `${name}[${this.checkedIndex(value.index, length, state)}]`;
+      const checkedLength = isStructAttDeclaration(decl)
+        ? `ps2_defined_array_length(${state.thisName}->${this.fieldDefinedName(decl)}, ${length})` : length;
+      return `${name}[${this.checkedIndex(value.index, checkedLength, state)}]`;
     }
     if (isAttSelection(value)) {
       const field = value.attref.ref?.ref;
@@ -2177,7 +2192,8 @@ class DirectCGenerator {
       const access = `${this.expr(value.receiver, state)}->${this.name(field)}`;
       if (value.attref.index) {
         const length = `${this.expr(value.receiver, state)}->${this.arrayFieldLength(field)}`;
-        return `${access}[${this.checkedIndex(value.attref.index, length, state)}]`;
+        const checkedLength = `ps2_defined_array_length(${this.expr(value.receiver, state)}->${this.fieldDefinedName(field)}, ${length})`;
+        return `${access}[${this.checkedIndex(value.attref.index, checkedLength, state)}]`;
       }
       return access;
     }
@@ -2520,6 +2536,10 @@ class DirectCGenerator {
       return `*(${this.expr(expression, state)})`;
     }
     if (isResultExpr(expression) && type.depth > 0) return 'result';
+    const defined = this.fieldDefinedTarget(expression, state);
+    if (defined && type.depth > 0) {
+      return `${this.arrayRuntimeType(type).referenceFunction}(${this.expr(expression, state)}, ps2_defined_array_length(${defined}, ${this.lengthOf(expression, state)}))`;
+    }
     return undefined;
   }
 
@@ -2819,7 +2839,7 @@ class DirectCGenerator {
       if (type?.depth) {
         const receiver = this.expr(root.receiver, state);
         const field = root.attref.ref.ref;
-        descriptor = `${this.arrayRuntimeType(type).referenceFunction}(${receiver}->${this.name(field)}, ${receiver}->${this.arrayFieldLength(field)})`;
+        descriptor = `${this.arrayRuntimeType(type).referenceFunction}(${receiver}->${this.name(field)}, ps2_defined_array_length(${receiver}->${this.fieldDefinedName(field)}, ${receiver}->${this.arrayFieldLength(field)}))`;
       }
     } else if (indices.length > 0) {
       type = this.typeOfExpr(root);
@@ -2837,7 +2857,7 @@ class DirectCGenerator {
     if (isParameterDecl(variable) && variable.isArray) return name;
     if (isStructAttDeclaration(variable)) {
       if (!state.thisName) throw new DirectCGenerationError('Implizites Arrayfeld außerhalb einer Methode.', variable);
-      return `${runtime.referenceFunction}(${state.thisName}->${name}, ${state.thisName}->${this.arrayFieldLength(variable)})`;
+      return `${runtime.referenceFunction}(${state.thisName}->${name}, ps2_defined_array_length(${state.thisName}->${this.fieldDefinedName(variable)}, ${state.thisName}->${this.arrayFieldLength(variable)}))`;
     }
     return `${runtime.referenceFunction}(${name}, ${this.lengthOfVariable(variable, variable)})`;
   }

@@ -4,7 +4,7 @@
  * @author Abdul
  */
 
-import { type Module, inject } from 'langium';
+import { type Module, inject, createLangiumParser, createCompletionParser } from 'langium';
 import {
   createDefaultModule,
   createDefaultSharedModule,
@@ -22,6 +22,7 @@ import { Pseudo2ScopeProvider } from './scoping/pseudo2-scope.js';
 import { Pseudo2CompletionProvider } from './pseudo2-completion.js';
 import { ImportDocumentBuilder } from './workspace/import-document-builder.js';
 import { Pseudo2ParserErrorMessageProvider } from './pseudo2-parser-errors.js';
+import { withFastParserErrors } from './pseudo2-parser.js';
 
 /**
  * Declaration of custom services - add your own service classes here.
@@ -53,6 +54,8 @@ export type Pseudo2Services = LangiumServices & Pseudo2AddedServices;
  */
 export const Pseudo2Module: Module<Pseudo2Services, PartialLangiumServices & Pseudo2AddedServices> = {
   parser: {
+    LangiumParser: services => createLangiumParser(withFastParserErrors(services, false)),
+    CompletionParser: services => createCompletionParser(withFastParserErrors(services, true)),
     ParserErrorMessageProvider: () => new Pseudo2ParserErrorMessageProvider(),
     /** Erstellt Token mit INDENT/DEDENT-Unterstützung außerhalb von Klammern. */
     TokenBuilder: () =>

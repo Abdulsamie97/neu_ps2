@@ -40,12 +40,13 @@ var arr2[5] = "a"  // arr2 is array of length 5 containing "a"
 
 
 //
-//  Initializing with empty array 
+// Arrays enthalten mindestens ein Element.
 
 //var emptyArr = []  // SYNTAX ERROR: type of variable cannot be computed
 
-var emptyArr1 = [9]  // array of num is now declared
-emptyArr1 = []  // this works :-)
+var pending[1] = 9
+// pending = [] ist nicht erlaubt. Ein fehlender Elementwert ist dagegen möglich.
+// pending[1] = undef
 
 
 // 
@@ -87,8 +88,7 @@ print arr1[3]
 print arrNew[3] // new value (111) now also visible in new array
 
 // 
-// Testing on emptyness of an array (size = 0)
-// (uses function)
+// Die Länge eines nichtleeren Arrays mit einer Funktion ermitteln.
 //
 
 
@@ -101,10 +101,10 @@ var arrEmptyOrNot = [1,2,3]
 
 printSize(arrEmptyOrNot)
 
-var emptySize = 0
-var emptyArray[emptySize] = 0
-print emptySize
-// emptyArray darf nicht an printSize übergeben werden.
+var size = 1
+var single[size] = 0
+print single[1]
+// Eine Arraygröße von 0 wird bereits beim Anlegen abgewiesen.
 
 
 print "finished"

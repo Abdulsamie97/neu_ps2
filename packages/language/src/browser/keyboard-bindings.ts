@@ -18,7 +18,8 @@ export function shortcutLabel(key: KeyBinding): string {
 }
 
 export function matchesKey(event: KeyboardEvent, key: KeyStroke): boolean {
-  const code = event.code || (event.key === '/' ? 'Slash' : event.key.length === 1 ? `Key${event.key.toUpperCase()}` : event.key);
+  // # teilt auf deutschen Tastaturen den physischen Tastencode mit Backslash.
+  const code = event.key === '#' ? '#' : event.code || (event.key === '/' ? 'Slash' : event.key.length === 1 ? `Key${event.key.toUpperCase()}` : event.key);
   return code === key.code && !!(event.ctrlKey || event.metaKey) === !!key.primary
     && !!event.altKey === !!key.alt && !!event.shiftKey === !!key.shift;
 }

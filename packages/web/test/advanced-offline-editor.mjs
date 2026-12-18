@@ -22,6 +22,36 @@ try {
   await page.locator('.cm-content').click(); await page.keyboard.press('Control+a'); await page.keyboard.insertText('func square(x)\n    return x*x\n\nfor i=1 to 3\n    print square(i)');
   await page.waitForFunction(() => document.querySelector('#source-editor').value.includes('to 3'));
   await run('1\n4\n9');
+  phase = 'typing array calls';
+  const arrayPrefix = 'var a[3]=5\n\nfunc printArray(A[1..n])\n    for i=1 to n\n        print A[i] end=" "\n    print " "\n\n';
+  await backing.fill(arrayPrefix);
+  await page.locator('.cm-content').focus(); await page.keyboard.press('Control+End');
+  await page.keyboard.type('printArray');
+  for (const character of ['(', 'a', ')']) {
+    const start = performance.now();
+    await page.keyboard.type(character);
+    await page.waitForTimeout(500);
+    if (character !== ')') {
+      await page.keyboard.press('Control+Space');
+      await page.waitForTimeout(200);
+      await page.keyboard.press('Escape');
+    }
+    await page.evaluate(() => document.querySelector('#source-editor').value);
+    assert.ok(performance.now() - start < 2000, `Eingabe von ${character} blockiert weder Validierung noch Vervollständigung.`);
+  }
+  await page.keyboard.insertText('\n\nvar b=a\nprintArray(b)\n\nb[1]=7\nprintArray(a)\nprintArray(b)');
+  await page.locator('#run-button').click();
+  await page.waitForFunction(() => document.querySelector('#result-content').textContent.replace(/\s+/g, ' ').trim() === '5 5 5 5 5 5 7 5 5 7 5 5');
+  phase = 'array values';
+  await backing.fill('struct Box { num[] data }\nvar box = new Box\nprint box.data[1] == undef\nbox.data[1] = 7\nprint box.data[1]');
+  await run('true\n7');
+  await backing.fill('var a = [1]\na = undef');
+  await page.locator('#validate-button').click();
+  await page.waitForFunction(() => document.querySelector('#result-content').textContent.includes('Ein Array darf nicht undef sein'));
+  await page.locator('.cm-content .diagnostic-range').first().waitFor();
+  await backing.fill('var size = 0\nvar a[size] = 1');
+  await page.locator('#run-button').click();
+  await page.waitForFunction(() => document.querySelector('#result-content').textContent.includes('mindestens ein Element'));
   phase = 'line commands and undo';
   await backing.fill('print 1\nprint 2');
   await backing.evaluate(element => { element.focus(); element.setSelectionRange(0, 0); });
@@ -140,6 +170,6 @@ try {
   await page.keyboard.press('Escape'); await page.locator('.textarea-find').waitFor({ state: 'hidden' });
   assert.deepEqual(errors, []);
   if (process.env.PSEUDO2_SCREENSHOT_DIR) { await mkdir(process.env.PSEUDO2_SCREENSHOT_DIR, { recursive: true }); await page.screenshot({ path: resolve(process.env.PSEUDO2_SCREENSHOT_DIR, 'advanced-offline.png') }); }
-  console.log('Offline: Ausführung, Faltung, geteilte Editoren, Symbolaktionen, Workspace-Suche, Suchoptionen und gespeicherte Einstellungen bestanden.');
+  console.log('Offline: Arrayregeln, Ausführung, Faltung, geteilte Editoren, Symbolaktionen, Workspace-Suche, Suchoptionen und gespeicherte Einstellungen bestanden.');
 } catch (error) { console.error(`Phase: ${phase}`); throw error; }
 finally { await browser.close(); }

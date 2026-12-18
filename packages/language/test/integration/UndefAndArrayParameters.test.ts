@@ -11,14 +11,14 @@ describe('undef und Arrayparameter', () => {
     ['var a = undef as bool\nprint a\na = true\nprint a', 'undef true'],
     ['var a = undef as string\nprint a\na = "Text"\nprint a', 'undef Text'],
     ['func unset(value) { return value == undef }\nvar a = undef as num\nprint unset(a)', 'true'],
-    ['var a = undef as num[]\nprint a == undef\na = [1]\nprint a[1]', 'true 1'],
+    ['var a = [undef as num]\nprint a[1] == undef\na = [1]\nprint a[1]', 'true 1'],
     ['print 5 / 0\nprint 0 / 0\nprint 5 mod 0\nprint (5 / 0) + 2\nprint (5 / 0) == undef', 'undef undef undef undef true'],
     ['var a = 5\na /= 0\nprint a\na = 2\nprint a', 'undef 2'],
     ['var a = undef as num\nprint -a\nprint a++\nprint ++a', 'undef undef undef'],
-    ['struct Edge { num v Edge next bool active string label num[] data }\nvar e = new Edge\nprint e.v\nprint e.active\nprint e.label\nprint e.data == undef\nprint e.next == null', 'undef undef undef true true'],
+    ['struct Edge { num v Edge next bool active string label num[] data }\nvar e = new Edge\nprint e.v\nprint e.active\nprint e.label\nprint e.data[1] == undef\nprint e.next == null', 'undef undef undef true true'],
     ['var A[2] = undef as num\nprint A[1] == undef\nA[1] = 3\nprint A[1]', 'true 3'],
     ['func size(A[1..n]) { return n }\nvar A = [1, 2]\nprint size(A)', '2'],
-    ['func size(A[1..n]) { return n }\nvar A[0] = 0\nA = [7]\nprint size(A)', '1']
+    ['func size(A[1..n]) { return n }\nvar A[1] = 0\nA = [7]\nprint size(A)', '1']
   ])('wertet aus und erhält den Typ beim Pretty Print: %s', async (source, output) => {
     expect(await executePseudo2(source)).toBe(output);
     const { model } = await parseRuntimeProgram(source);
@@ -48,7 +48,7 @@ describe('undef und Arrayparameter', () => {
   });
 
   test('prüft dynamisch entstandene leere Arrays beim Aufruf', async () => {
-    await expect(executePseudo2('func empty() { var A[0] = 0 return A }\nfunc f(A[1..n]) { print n }\nvar A = empty()\nf(A)')).rejects.toThrow('mindestens ein Element');
+    await expect(executePseudo2('func empty(size) { var A[size] = 0 return A }\nfunc f(A[1..n]) { print n }\nvar A = empty(0)\nf(A)')).rejects.toThrow('mindestens ein Element');
   });
 
   test('verwendet undef nicht stillschweigend als false', async () => {

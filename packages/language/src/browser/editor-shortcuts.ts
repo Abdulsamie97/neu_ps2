@@ -55,7 +55,7 @@ export type EditorEditCommand = 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'se
   | 'copyLineUp' | 'copyLineDown' | 'deleteLine' | 'indentLine' | 'outdentLine' | 'trimWhitespace'
   | 'matchingBracket' | 'find' | 'replace' | 'findNext' | 'findPrevious';
 
-export const EDITOR_EDIT_BINDINGS: readonly { label: string; command: EditorEditCommand; shortcut: KeyBinding }[] = [
+export const EDITOR_EDIT_BINDINGS: readonly { label: string; command: EditorEditCommand; shortcut: KeyBinding; alternatives?: KeyBinding[] }[] = [
   { label: 'Zeile darunter einfügen', command: 'lineBelow', shortcut: { code: 'Enter', primary: true } },
   { label: 'Zeile darüber einfügen', command: 'lineAbove', shortcut: { code: 'Enter', primary: true, shift: true } },
   { label: 'Zeile nach oben verschieben', command: 'moveLineUp', shortcut: { code: 'ArrowUp', alt: true } },
@@ -66,7 +66,7 @@ export const EDITOR_EDIT_BINDINGS: readonly { label: string; command: EditorEdit
   { label: 'Zeile auswählen', command: 'selectLine', shortcut: { code: 'KeyL', primary: true } },
   { label: 'Einrücken', command: 'indentLine', shortcut: { code: 'BracketRight', primary: true } },
   { label: 'Ausrücken', command: 'outdentLine', shortcut: { code: 'BracketLeft', primary: true } },
-  { label: 'Zeilenkommentare umschalten', command: 'toggleComment', shortcut: { code: 'Slash', primary: true } },
+  { label: 'Zeilenkommentare umschalten', command: 'toggleComment', shortcut: { code: 'Slash', primary: true }, alternatives: [{ code: '#', primary: true }] },
   { label: 'Zeilenkommentare hinzufügen', command: 'addComment', shortcut: { code: 'KeyK', primary: true, then: { code: 'KeyC', primary: true } } },
   { label: 'Zeilenkommentare entfernen', command: 'removeComment', shortcut: { code: 'KeyK', primary: true, then: { code: 'KeyU', primary: true } } },
   { label: 'Blockkommentar umschalten', command: 'blockComment', shortcut: { code: 'KeyA', alt: true, shift: true } },
@@ -82,7 +82,7 @@ export const EDITOR_EDIT_BINDINGS: readonly { label: string; command: EditorEdit
 export const EDITOR_SHORTCUT_HELP = [
   ...EDITOR_EDIT_BINDINGS.map(({ label, shortcut }) => ({ label, keys: shortcutLabel(shortcut) })),
   { label: 'Ausf\u00fchren', keys: RUN_EDITOR_SHORTCUT.hint },
-  { label: 'Kommentar-Kürzel auf deutscher Tastatur', keys: 'Strg/Cmd+Umschalt+7' },
+  { label: 'Kommentar-Kürzel auf deutscher Tastatur', keys: 'Strg/Cmd+# oder Strg/Cmd+Umschalt+7' },
   { label: 'Autovervollst\u00e4ndigung', keys: 'Strg/Cmd+Leertaste oder Strg/Cmd+I' },
   { label: 'Vorschlag ausw\u00e4hlen / \u00fcbernehmen / schlie\u00dfen', keys: 'Pfeil auf/ab / Enter oder Tab / Escape' },
   { label: 'Einr\u00fccken / Ausrücken', keys: 'Tab / Umschalt+Tab' },
@@ -149,10 +149,10 @@ export async function executeTextareaEdit(
   editor.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-/** Erkennt Strg/Cmd + Slash, auch wenn Slash ueber Umschalt+7 eingegeben wird. */
+/** Erkennt Strg/Cmd mit / oder # sowie / über Umschalt+7. */
 export function isLineCommentShortcut(event: EditorKey): boolean {
   return (event.ctrlKey || event.metaKey) && !event.altKey && !event.isComposing
-    && (event.key === '/' || (event.shiftKey && event.code === 'Digit7'));
+    && (event.key === '/' || event.key === '#' || (event.shiftKey && event.code === 'Digit7'));
 }
 
 /** Laesst eine offene Vorschlagsliste Tab und Enter vor der Texteingabe behandeln. */

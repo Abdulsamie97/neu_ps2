@@ -12,10 +12,10 @@ Im Repository-Stamm:
 npm run build:standalone
 ```
 
-Ergebnis (bei Pseudo2-Version 0.11.0):
+Ergebnis (bei Pseudo2-Version 0.12.3):
 
 ```text
-packages/standalone-web/dist/pseudo2-Editor_V-0.11.0.html
+packages/standalone-web/dist/pseudo2-Editor_V-0.12.3.html
 ```
 
 Der Dateiname folgt automatisch `pseudo2-Editor_V-<Version>.html`. Die Version
@@ -36,6 +36,13 @@ zum Vite-/Node-Server.
 - AST-basierte Definitionen, Referenzen und Symbolumbenennung, ohne gleiche Namen
   unabhängiger Programme, Kommentare oder Strings zu verändern
 - Gespeicherte Schriftgröße, Einrückung, Zeilenumbruch und eigene Menükürzel
+  unter **Datei > Einstellungen** (`Strg+,`)
+- Zeilenkommentare mit `Strg+/`, zusätzlich `Strg+#` oder `Strg+Umschalt+7`
+- Optionaler Ausgabebereich unten im Editor-Vollbild, aktivierbar über **Ansicht >
+  Ausgabe im Editor-Vollbild** oder das Ausgabe-Symbol neben dem Vollbildknopf;
+  zunächst ausgeschaltet, lokal gespeichert und in der Höhe anpassbar
+- Nichtleere Arrays mit `undef` nur für primitive Elemente; neue Struct-Arrayfelder
+  starten automatisch mit einem Element
 - Heller Codebereich mit den ursprünglichen dunklen Werkzeugbereichen oder
   vollständig dunkles Design; Wechsel
   über das Design-Symbol oder **Ansicht**, mit lokal gespeicherter Auswahl

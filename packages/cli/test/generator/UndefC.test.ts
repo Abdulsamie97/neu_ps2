@@ -42,8 +42,8 @@ var text = undef as string
 print text
 text = "ok"
 print text
-var values = undef as num[]
-print values == undef
+var values = [undef as num]
+print values[1] == undef
 values = [7]
 print values[1]
 func size(A[1..n])
@@ -59,12 +59,12 @@ print size(values)`);
 }, 60_000);
 
 test.skipIf(!compiler)('Runtime-C weist dynamisch entstandene leere Arrayargumente vor dem Funktionsrumpf ab', async () => {
-  const model = await parse(`func empty()
-    var A[0] = 0
+  const model = await parse(`func empty(size)
+    var A[size] = 0
     return A
 func size(A[1..n])
     print n
-var A = empty()
+var A = empty(0)
 size(A)`);
   const result = await runCSource(generateCProgram(model, undefined, { runtime: 'implementation' }), 'empty-array-parameter.c');
   expect(result.stage).toBe('run');
@@ -82,6 +82,46 @@ test.skipIf(!compiler)('der verknüpfte Stack läuft in beiden C-Varianten', asy
     const result = await runCSource(code, `stack-${mode}.c`);
     expect(result.ok, JSON.stringify(result)).toBe(true);
     expect(result.stdout.trim().replaceAll('\r\n', '\n')).toBe('9\n5\ntrue');
+  }
+}, 60_000);
+
+test.skipIf(!compiler)('Runtime-C initialisiert auch verschachtelte Arrayfelder mit genau einem Element', async () => {
+  const model = await parse(`struct Box { num[] numbers bool[] flags string[][] labels Box[] children }
+var a = new Box
+var b = new Box
+print a.numbers[1] == undef
+print a.flags[1] == undef
+print a.labels[1][1] == undef
+print a.children[1] == null
+a.numbers[1] = 7
+print a.numbers[1]
+print b.numbers[1] == undef
+func size(A[1..n]) { return n }
+print size(a.numbers)
+print size(a.labels)`);
+  const result = await runCSource(generateCProgram(model, undefined, { runtime: 'implementation' }), 'array-field-defaults.c');
+  expect(result.ok, JSON.stringify(result)).toBe(true);
+  expect(result.stdout.trim().replaceAll('\r\n', '\n')).toBe('true\ntrue\ntrue\ntrue\n7\ntrue\n1\n1');
+}, 60_000);
+
+test.skipIf(!compiler)('C-Direkt ersetzt fehlende Arrayfeld-Anfangswerte nicht durch leere Arrays oder Zahlen', async () => {
+  const model = await parse('struct Box { num[] data }\nvar b = new Box\nprint b.data[1]');
+  const result = await runCSource(generateDirectCProgram(model, { runtime: 'implementation' }), 'array-field-direct.c');
+  expect(result.stage).toBe('run');
+  expect(result.ok).toBe(false);
+  expect(result.stderr).toContain('optionales Wertmodell');
+}, 60_000);
+
+test.skipIf(!compiler).each([0, -1, 1.5])('beide C-Varianten lehnen ungültige dynamische Arraygrößen ab: %s', async size => {
+  const model = await parse(`var size = ${size === 1.5 ? '3 / 2' : size}\nvar a[size] = 0`);
+  for (const [mode, code] of [
+    ['runtime', generateCProgram(model, undefined, { runtime: 'implementation' })],
+    ['direct', generateDirectCProgram(model, { runtime: 'implementation' })]
+  ]) {
+    const result = await runCSource(code, `array-size-${mode}.c`);
+    expect(result.stage, JSON.stringify(result)).toBe('run');
+    expect(result.ok).toBe(false);
+    expect(result.stderr).toMatch(/mindestens ein Element|positive Ganzzahl/);
   }
 }, 60_000);
 

@@ -3,7 +3,8 @@
 ## Fehlende Werte
 
 `null` bezeichnet eine fehlende Structreferenz. `undef` bezeichnet einen nicht
-definierten Wert eines primitiven Typs oder eines Arrays. Beide Werte sind
+definierten Wert eines primitiven Typs. Ein Array selbst darf nicht `undef` sein.
+Beide Werte sind
 verschieden. Der bei einer Variablendeklaration bestimmte Typ bleibt erhalten.
 
 ```pseudo2
@@ -15,7 +16,7 @@ var edge = null as Edge
 var number = undef as num
 var active = undef as bool
 var label = undef as string
-var values = undef as num[]
+var values[4] = undef as num
 
 number = 7
 edge = new Edge
@@ -23,11 +24,13 @@ print edge.v == undef
 print edge.next == null
 ```
 
-Beim Anlegen eines Structs erhalten primitive Felder und Arrayfelder `undef`.
-Structreferenzfelder erhalten `null`. `new Edge` erzeugt trotzdem einen Knoten:
-Nur seine Felder sind zunächst nicht gesetzt.
+Beim Anlegen eines Structs erhalten primitive Felder `undef`.
+Structreferenzfelder erhalten `null`. Arrayfelder erhalten ein nichtleeres Array
+mit genau einem Element: `num[]`, `bool[]` und `string[]` beginnen mit `[undef]`,
+Struct-Arrays mit `[null]`. Mehrdimensionale Felder enthalten auf jeder Ebene
+ein Element. Jedes neue Objekt bekommt dabei eigene Arrays.
 
-`var a = undef`, `undef as Edge` und `number = null` werden abgelehnt.
+`var a = undef`, `undef as Edge`, `undef as num[]` und `number = null` werden abgelehnt.
 Für ein Array mit fehlenden Structreferenzen ist `var E[6] = null as Edge` richtig.
 Für noch nicht gesetzte Zahlen ist `var A[6] = undef as num` möglich.
 Eine Funktion, die ausdrücklich einen undefinierten Wert zurückgibt, schreibt
@@ -55,14 +58,12 @@ var A = [7, 9]
 print first(A)
 ```
 
-`A[1..n]` verlangt `n >= 1`. Ein statisch erkennbar leeres Argument wird bei der
-Validierung abgelehnt. Ist die Länge erst zur Laufzeit bekannt, prüft die
-Ausführung sie beim Aufruf. Die C-Verträge enthalten dieselbe Mindestlänge.
-
-`var empty[0] = 0` bleibt zulässig. Dieses Array kann jedoch nicht an `first`
-übergeben werden. Ein `if n == 0` im Funktionsrumpf ändert diese Vorbedingung
-nicht. Nicht vorhandene Listen können stattdessen als typisierte
-Structreferenz mit `null` dargestellt werden.
+`A[1..n]` verlangt `n >= 1`. Seit Version 0.12.0 gilt diese Mindestlänge für
+jedes Array. `[]`, `A = undef` und `var empty[0] = 0` sind nicht zulässig.
+Das gilt auch für Teilarrays und Rückgaben. Dynamische Größen müssen positive
+Ganzzahlen sein und werden vor dem Anlegen geprüft. Einzelne primitive Elemente
+dürfen fehlen: `A[1] = undef` ist bei einem Zahlenarray erlaubt.
+Bei einem Struct-Array wird stattdessen `A[1] = null` verwendet.
 
 ## C-Generatoren
 
@@ -81,6 +82,15 @@ verwenden dieses Flag. Allgemeine `undef`-Variablen und -Rückgaben werden bei
 der Generierung ausdrücklich abgelehnt. Nicht endliche Ergebnisse im
 ausführbaren Zahlenmodell melden ebenfalls die fehlende Unterstützung,
 statt `0`, `NULL` oder eine normale Zahl vorzutäuschen.
+
+Automatische Anfangswerte von Arrayfeldern sind in JavaScript und Runtime-C
+ausführbar. Im C-Direkt-Modus müssen Arrayfelder vor ihrer Verwendung mit einem
+konkreten, nichtleeren Array gesetzt werden. Andernfalls meldet die Ausführung
+das noch fehlende Wertmodell. Der native Generator ersetzt die fehlenden
+Elemente nicht stillschweigend durch `0` oder ein leeres Array.
+Im abstrakten Runtime-C-Verifikationsmodell ist für Zugriffe auf automatische
+Arrayfeld-Anfangswerte noch kein vollständiger Kind-Ownership-Vertrag vorhanden.
+Für solche Beweise muss das Feld zunächst mit einem expliziten Array gesetzt werden.
 
 Das Statusflag wird noch nicht allgemein durch lokale Variablen, Parameter
 und Rückgaben weitergegeben. Deshalb darf etwa das Kopieren eines noch nicht

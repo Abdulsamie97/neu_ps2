@@ -71,6 +71,7 @@ type OwnedArray = {
   contentTransferred?: boolean;
 };
 type EmitState = {
+  nativeHeapContracts?: boolean;
   expressionTemps?: ReadonlyMap<Expr, string>;
   thisName?: string;
   returnType?: CType;
@@ -225,6 +226,9 @@ class DirectCGenerator {
       if (isStructDeclaration(node)) {
         this.structNames.set(node, this.uniqueGlobal(node.name));
       }
+    }
+    for (const node of nodes.filter(isStructDeclaration)) {
+      this.usedGlobalNames.add(this.structOwnershipPredicate(node));
     }
     for (const node of nodes) {
       if (isFunctionDeclaration(node)) {
@@ -435,13 +439,19 @@ class DirectCGenerator {
     const functions = top.filter(isFunctionDeclaration);
     const topVariables = top.filter(isVarDecl);
     const methods = structs.flatMap(struct => (struct.children ?? []).filter(isFunctionDeclaration));
+    const nativeHeapContracts = [...functions, ...methods].some(fn => this.hasNativeHeapContracts(fn)) ||
+      top.some(instruction => isVerificationStatement(instruction) &&
+        this.isNativeOwnershipCondition(instruction.condition));
     const referencedByFunction = new Set([...functions, ...methods].flatMap(fn =>
       [...AstUtils.streamAllContents(fn.body)].filter(isVarRef).map(ref => ref.ref?.ref)));
     const globalVariables = topVariables.filter(decl => referencedByFunction.has(decl));
-    const needsStringRuntime = allNodes.some(node =>
+    const executableNodes = allNodes.filter(node => !AstUtils.getContainerOfType(node,
+      (parent): parent is VerificationAnnotation | VerificationStatement | LoopAnnotation =>
+        isVerificationAnnotation(parent) || isVerificationStatement(parent) || isLoopAnnotation(parent)));
+    const needsStringRuntime = executableNodes.some(node =>
       isAddition(node) && node.right.length > 0 && this.typeOfExpr(node)?.base === STRING.base ||
       isAssignment(node) && node.operator === '+=' && this.typeOfExpr(node.sel)?.base === STRING.base ||
-      isEquality(node) && [node.left, ...node.right].some(part => this.typeOfExpr(part)?.base === STRING.base) ||
+      isEquality(node) && node.right.length > 0 && [node.left, ...node.right].some(part => this.typeOfExpr(part)?.base === STRING.base) ||
       (isIfStatement(node) || isWhileLoop(node) || isDoWhileLoop(node)) &&
         this.typeOfExpr(node.condition)?.base === STRING.base ||
       isNot(node) && this.typeOfExpr(node.value)?.base === STRING.base);
@@ -544,6 +554,9 @@ class DirectCGenerator {
       lines.push(this.emitArrayLiteralFactory(literal), '');
     }
     for (const struct of structs) lines.push(this.emitStruct(struct), '');
+    if (nativeHeapContracts) {
+      for (const struct of structs) lines.push(this.emitStructOwnershipPredicate(struct), '');
+    }
     for (const struct of structs) lines.push(this.emitStructAllocator(struct), '');
     for (const variable of globalVariables) {
       lines.push(this.declaration(variable) + ';');
@@ -561,10 +574,11 @@ class DirectCGenerator {
     }
     lines.push('int main(void)', '//@ requires true;', '//@ ensures true;', '{');
     const mainState: EmitState = {
+      nativeHeapContracts,
       heapInvariants: [],
       loopAliases: this.emptySpecAliases(),
       specAliases: this.emptySpecAliases(),
-      ownedArrays: [],
+      ownedArrays: nativeHeapContracts ? undefined : [],
       arrayStructElements: new Map(),
       assignedArrayFields: new Set(),
       nonNullStrings: new Set()
@@ -577,6 +591,7 @@ class DirectCGenerator {
     }
     lines.push(...this.cleanupOwnedHeap(mainState, '  '));
     for (const decl of topVariables) {
+      if (nativeHeapContracts) continue;
       const heapAllocated = decl.initializer && isNewExpr(this.unwrap(decl.initializer));
       if (!heapAllocated) continue;
       const overwritten = top.some(node => isAssignment(node) && isVarRef(node.sel) && !node.sel.index && node.sel.ref?.ref === decl);
@@ -615,14 +630,14 @@ class DirectCGenerator {
     const fields = (struct.children ?? []).filter(isStructAttDeclaration);
     const type = `struct ${this.structName(struct)}`;
     const name = this.structAllocatorName(struct);
-    const ownership = fields.flatMap(field => {
+    const ownership = ['result != 0', ...fields.flatMap(field => {
       const fieldType = this.variableTypes.get(field)!;
       return [
         `result->${this.fieldDefinedName(field)} |-> false`,
         `result->${this.name(field)} |-> ${this.zeroValue(fieldType)}`,
         ...(fieldType.depth > 0 ? [`result->${this.arrayFieldLength(field)} |-> 0`] : [])
       ];
-    });
+    })];
     if (fields.length === 0) ownership.push('result->unused |-> 0');
     ownership.push(`malloc_block_${this.structName(struct)}(result)`);
     return [
@@ -644,6 +659,50 @@ class DirectCGenerator {
       '  return result;',
       '}'
     ].join('\n');
+  }
+
+  /** Stabiler Prädikatsname für explizite native Struct-Verträge. */
+  private structOwnershipPredicate(struct: StructDeclaration): string {
+    return `ps2_owned_${this.structName(struct)}`;
+  }
+
+  /** Fasst direkte, initialisierte Felder und den Allokationsblock zusammen, nicht deren Zielobjekte. */
+  private emitStructOwnershipPredicate(struct: StructDeclaration): string {
+    const parameters = [`struct ${this.structName(struct)} *p`];
+    const chunks = ['p != 0'];
+    const fields = (struct.children ?? []).filter(isStructAttDeclaration);
+    for (const field of fields) {
+      const name = this.name(field);
+      const type = this.variableTypes.get(field)!;
+      parameters.push(`${this.typeName(type)} ps2_${name}`);
+      chunks.push(`p->${this.fieldDefinedName(field)} |-> true`, `p->${name} |-> ps2_${name}`);
+      if (type.depth > 0) {
+        parameters.push(`int ps2_${name}_length`);
+        chunks.push(`p->${this.arrayFieldLength(field)} |-> ps2_${name}_length`);
+      }
+    }
+    if (fields.length === 0) chunks.push('p->unused |-> 0');
+    chunks.push(`malloc_block_${this.structName(struct)}(p)`);
+    const signature = parameters.length > 1 ? `${parameters[0]}; ${parameters.slice(1).join(', ')}` : parameters[0];
+    return ['/*@', `predicate ${this.structOwnershipPredicate(struct)}(${signature}) =`,
+      `  ${chunks.join(' &*& ')};`, '@*/'].join('\n');
+  }
+
+  /** Explizite Prädikatsverträge dürfen nicht mit automatisch ergänztem Heapbesitz vermischt werden. */
+  private hasNativeHeapContracts(fn: FunctionDeclaration): boolean {
+    const contracts = fn.annotations.filter(annotation => annotation.kind === 'requires' || annotation.kind === 'ensures');
+    const raw = contracts.map(annotation => annotation.condition && this.unwrap(annotation.condition));
+    if (!raw.some(condition => condition && this.isNativeOwnershipCondition(condition))) return false;
+    if (!contracts.some(annotation => annotation.kind === 'requires') || !contracts.some(annotation => annotation.kind === 'ensures') ||
+        !raw.every(condition => condition && isStringLiteral(condition))) {
+      throw new DirectCGenerationError('Verträge mit ps2_owned_ benötigen requires und ensures vollständig als native Annotationsstrings.', fn);
+    }
+    return true;
+  }
+
+  private isNativeOwnershipCondition(value: Expr): boolean {
+    const expression = this.unwrap(value);
+    return isStringLiteral(expression) && expression.value.includes('ps2_owned_');
   }
 
   /** Schreibt Signatur und exakten Inhaltvertrag eines typisierten Arrayliterals. */
@@ -773,11 +832,13 @@ class DirectCGenerator {
 
   /** Erstellt den aus Rueckgabetyp und optionalem Methodenempfaenger bestehenden Funktionszustand. */
   private functionState(fn: FunctionDeclaration): EmitState {
+    const nativeHeapContracts = this.hasNativeHeapContracts(fn);
     return {
+      nativeHeapContracts,
       thisName: AstUtils.getContainerOfType(fn, isStructDeclaration) ? 'mythis' : undefined,
       returnType: this.functionTypes.get(fn),
-      ownedArrays: [],
-      ownedStructs: [],
+      ownedArrays: nativeHeapContracts ? undefined : [],
+      ownedStructs: nativeHeapContracts ? undefined : [],
       arrayStructElements: new Map(),
       assignedArrayFields: this.initiallyAssignedArrayFields(fn),
       nonNullStrings: new Set((fn.params ?? []).filter(parameter => {
@@ -1321,6 +1382,9 @@ class DirectCGenerator {
     const requiresAliases = this.emptySpecAliases();
     const ensuresAliases = this.emptySpecAliases();
     const invariantAliases = this.emptySpecAliases();
+    if (state.nativeHeapContracts) {
+      return { requires, ensures, invariants, requiresAliases, ensuresAliases, invariantAliases };
+    }
     const aliasRoots = this.parameterAliasRoots(fn);
     const addArray = (parameter: ParameterDecl, descriptor: string, mutated: boolean) => {
       const name = `${descriptor}.data`;

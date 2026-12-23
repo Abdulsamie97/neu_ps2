@@ -22,6 +22,13 @@ getrennten Beweisständen. Die vollständige Portierung ist noch in Arbeit.
 
 ## Pseudo2-Sprachversion
 
+Version 0.13.0 ergänzt explizite native Struct-Verträge im C-Direkt-Generator.
+Das [Stack-Beispiel mit leak](examples/verifast/valid_stack_leak.pseudo2) erhält
+die Rechte an erreichbaren Knoten und gibt entfernte Knoten sowie den leeren
+Stack nur im Beweis auf. Beide C-Direkt-Varianten werden mit VeriFast geprüft;
+eine tatsächliche Speicherfreigabe wird dadurch nicht nachgewiesen.
+[Vertragsmodus und Grenzen](docs/sprachmodell/README.md#native-struct-verträge).
+
 Version 0.12.3 verhindert lange Blockaden beim Tippen unvollständiger
 Funktionsaufrufe. Parser und Autovervollständigung berechnen nur die direkt
 erwarteten Token für Fehlermeldungen; die adaptive Syntaxerkennung bleibt erhalten.

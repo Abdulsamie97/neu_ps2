@@ -1,0 +1,74 @@
+// Native Verträge für C-Direkt. leak verzichtet auf die Freigabeprüfung,
+// gibt aber keinen Speicher frei. Die Ausgabe ist 30, 20, 10.
+struct Node
+    num value
+    Node next
+
+struct Stack
+    Node head
+
+//@ requires "true"
+//@ ensures "ps2_owned_Stack(result, 0)"
+func createStack()
+    var s = new Stack
+    s.head = null
+    //@ close "ps2_owned_Stack(s, 0)"
+    return s
+
+//@ requires "true"
+//@ ensures "ps2_owned_Node(result, v, 0)"
+func createNode(v)
+    var n = new Node
+    n.value = v
+    n.next = null
+    //@ close "ps2_owned_Node(n, v, 0)"
+    return n
+
+// Der neue Knoten wird an den Aufrufer übergeben, nicht geleakt.
+//@ requires "ps2_owned_Stack(s, ?head)"
+//@ ensures "ps2_owned_Stack(s, ?newHead) &*& ps2_owned_Node(newHead, v, head)"
+func push(s, v)
+    //@ open "ps2_owned_Stack(s, head)"
+    var n = createNode(v)
+    //@ open "ps2_owned_Node(n, v, 0)"
+    n.next = s.head
+    s.head = n
+    //@ close "ps2_owned_Node(n, v, head)"
+    //@ close "ps2_owned_Stack(s, n)"
+
+// Nur der entfernte Knoten wird im Beweis aufgegeben.
+//@ requires "ps2_owned_Stack(s, ?head) &*& ps2_owned_Node(head, ?value, ?next)"
+//@ ensures "ps2_owned_Stack(s, next) &*& result == value"
+func pop(s)
+    //@ open "ps2_owned_Stack(s, head)"
+    //@ open "ps2_owned_Node(head, value, next)"
+    var h = s.head
+    var poppedValue = h.value
+    s.head = h.next
+    //@ close "ps2_owned_Stack(s, next)"
+    //@ close "ps2_owned_Node(h, value, next)"
+    //@ leak "ps2_owned_Node(h, value, next)"
+    return poppedValue
+
+// Diese Variante verlangt einen bereits geleerten Stack.
+//@ requires "ps2_owned_Stack(s, 0)"
+//@ ensures "true"
+func dispose(s)
+    //@ leak "ps2_owned_Stack(s, 0)"
+
+var stack = createStack()
+push(stack, 10)
+push(stack, 20)
+push(stack, 30)
+
+var r3 = pop(stack)
+var r2 = pop(stack)
+var r1 = pop(stack)
+//@ assert r3 == 30
+//@ assert r2 == 20
+//@ assert r1 == 10
+//@ assert "ps2_owned_Stack(stack, 0)"
+dispose(stack)
+print r3
+print r2
+print r1

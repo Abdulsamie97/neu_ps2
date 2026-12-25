@@ -27,7 +27,7 @@ export const MAX_STRUCTURAL_CHECK_COUNT = 100;
 
 /** Im ausfuehrbaren AST erkennbare Operationsarten. */
 export const STRUCTURAL_OPERATIONS = [
-  'loop', 'for', 'while', 'do-while', 'print', 'throw', 'new', 'array-create', 'array-index'
+  'loop', 'for', 'while', 'do-while', 'print', 'throw', 'assert', 'new', 'array-create', 'array-index'
 ] as const;
 export type StructuralOperation = typeof STRUCTURAL_OPERATIONS[number];
 

@@ -5,7 +5,7 @@
  */
 
 import type { Program } from 'pseudo2-language';
-import { generateCProgramWithSourceMap, generateDirectCProgramWithSourceMap } from 'pseudo2-language';
+import { directCFileName, generateCProgramWithSourceMap, generateDirectCProgramWithSourceMap } from 'pseudo2-language';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { extractDestinationAndName } from '../common/util.js';
@@ -43,9 +43,10 @@ export function generateC(program: Program, sourceFileName: string, options: Gen
 
   fs.mkdirSync(outDir, { recursive: true });
 
-  const outFile = path.join(outDir, options.direct ? `${data.name}.direct.c` : `${data.name}.c`);
+  const fileName = options.direct ? directCFileName(program, `${data.name}.direct.c`) : `${data.name}.c`;
+  const outFile = path.join(outDir, fileName);
   const generated = options.direct
-    ? generateDirectCProgramWithSourceMap(program, { runtime: options.runtime })
+    ? generateDirectCProgramWithSourceMap(program, { runtime: options.runtime, moduleName: path.basename(outFile) })
     : generateCProgramWithSourceMap(program, undefined, {
         moduleName: data.name,
         runtime: options.runtime,

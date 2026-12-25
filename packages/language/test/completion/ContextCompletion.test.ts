@@ -37,8 +37,27 @@ async function completionLabels(source: string, verification = true): Promise<st
 }
 
 describe('context-specific completion', () => {
+  test('bietet num-Grenzen auch im reinen JavaScript-Editor an', async () => {
+    expect(await completionLabels('var value = MAX_', false)).toContain('MAX_Number');
+    expect(await completionLabels('print Min_', false)).toContain('Min_Number');
+  });
+  test('schlägt Allokationsbeschreibungen nur für deklarierte Structs im VeriFast-Kontext vor', async () => {
+    const source = 'struct List\n    num key\nstruct Stack\n    List head\n@ensures ?n=new_L';
+    expect(await completionLabels(source)).toEqual(['new_List']);
+    expect(await completionLabels(source, false)).not.toContain('new_List');
+    expect(await completionLabels('struct List\n    num key\nvar n=new_L')).not.toContain('new_List');
+  });
+  test('logische Vertragsnamen werden nicht im JavaScript-Editor vorgeschlagen', async () => {
+    const source = 'struct Box { num value }\n@requires p.value=?old\nfunc read(p)\n    @assert ol';
+    expect(await completionLabels(source)).toContain('old');
+    expect(await completionLabels(source, false)).not.toContain('old');
+  });
   test('normal Pseudo2 keywords remain available', async () => {
     expect(await completionLabels('var n = 1\npr')).toContain('print');
+    expect(await completionLabels('var n = 1\nas', false)).toContain('assert');
+    expect(await completionLabels('var n = 1\nassert n==')).not.toContain('assert');
+    expect(await completionLabels('@ass', false)).not.toContain('assert');
+    expect(await completionLabels('@ass')).toContain('assert');
   });
 
   test('VeriFast keywords and constants stay out of executable code', async () => {

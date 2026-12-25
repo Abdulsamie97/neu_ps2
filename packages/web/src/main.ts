@@ -31,7 +31,7 @@ import {
     executeObservedJavaScript,
     generateCProgram,
     generateCProgramWithSourceMap,
-    generateDirectCProgram,
+    generateDirectCProgram, directCFileName,
     generateDirectCProgramWithSourceMap,
     generateGraphvizArtifacts,
     generateProgram,
@@ -88,6 +88,8 @@ let lastGeneratedCSourceMap: CSourceMapEntry[] = [];
 let lastGeneratedCSourceText = '';
 /** Datei, fuer die der C-Cache erzeugt wurde; Ergebnisnavigation kann den Reiter wechseln. */
 let lastGeneratedCFile = '';
+let lastGeneratedCVerificationFile = '';
+let lastGeneratedCExecutableFile = '';
 /** @brief Ausgewaehlte C-Ausgabeform; beide Varianten koennen mit VeriFast geprueft werden. */
 let cGeneratorMode: 'verifast' | 'direct' = 'verifast';
 /** @brief Aktuell verfügbare AST-, Abhängigkeits- und Kontrollflussgraphen. */
@@ -957,14 +959,20 @@ const generateCCodeFromEditor = async (
         }
 
         const moduleName = getSuggestedCFileName();
+        lastGeneratedCVerificationFile = moduleName;
+        lastGeneratedCExecutableFile = moduleName;
         if (cGeneratorMode === 'direct') {
+            lastGeneratedCVerificationFile = directCFileName(program, moduleName);
+            lastGeneratedCExecutableFile = directCFileName(program, moduleName.replace(/\.c$/, '.direct.c'));
             if (needsVerificationCode) {
-                const generated = generateDirectCProgramWithSourceMap(program, { runtime: 'contracts' });
+                const generated = generateDirectCProgramWithSourceMap(program, { runtime: 'contracts', moduleName: lastGeneratedCVerificationFile });
                 lastGeneratedCCode = generated.code;
                 lastGeneratedCSourceMap = generated.sourceMap;
             }
             if (needsExecutableCode) {
-                lastGeneratedCExecutableCode = generateDirectCProgram(program, { runtime: 'implementation' });
+                lastGeneratedCExecutableCode = generateDirectCProgram(program, {
+                    runtime: 'implementation', moduleName: lastGeneratedCExecutableFile
+                });
             }
             lastGeneratedCSourceText = currentCode;
             lastGeneratedCFile = webWorkspace.activeFile;
@@ -1028,8 +1036,7 @@ const runCFromWeb = async () => {
             },
             body: JSON.stringify({
                 code: lastGeneratedCExecutableCode,
-                fileName: cGeneratorMode === 'direct'
-                    ? getSuggestedCFileName().replace(/\.c$/, '.direct.c') : getSuggestedCFileName(),
+                fileName: lastGeneratedCExecutableFile,
                 timeoutMs: 10_000
             })
         });
@@ -1103,7 +1110,7 @@ const verifyLastGeneratedCCode = async () => {
                 direct: cGeneratorMode === 'direct',
                 sourceCode: getCurrentCode(),
                 checkOverflow: document.querySelector<HTMLInputElement>('#verifast-check-overflow')?.checked !== false,
-                fileName: getSuggestedCFileName(),
+                fileName: lastGeneratedCVerificationFile,
                 sourceFile: getSuggestedFileName(),
                 sourceMap: lastGeneratedCSourceMap
             })
@@ -1156,8 +1163,7 @@ const saveCurrentCCode = async () => {
         return;
     }
 
-    const suggestedName = direct
-        ? getSuggestedCFileName().replace(/\.c$/, '.direct.c') : getSuggestedCFileName();
+    const suggestedName = direct ? lastGeneratedCExecutableFile : lastGeneratedCVerificationFile;
 
     try {
         const saveFilePicker = (window as Window & {
@@ -2091,6 +2097,8 @@ function installPseudo2KeywordDecorations(editor: monaco.editor.IStandaloneCodeE
         'if',
         'invariant',
         'leak',
+        'MAX_Number',
+        'Min_Number',
         'mod',
         'new',
         'null',

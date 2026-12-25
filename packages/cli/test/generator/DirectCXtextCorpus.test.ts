@@ -21,6 +21,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
 import {
   createPseudo2Services,
+  directCFileName,
   generateDirectCProgramWithSourceMap,
   generateProgram,
   type Program
@@ -55,6 +56,7 @@ const FRACTIONAL_CONTRACT_EXAMPLES = new Set([
 
 /** Alte Beispiele, die im dokumentierten Kompatibilitaetsprofil bereits beweisbar sind. */
 const VERIFIED_REGULAR_COMPATIBILITY_EXAMPLES = new Set([
+  'assert.pseudo2',
   'codeSnippets/landingPageDoc/multipleVars_WhileBlock.pseudo2',
   'codeSnippets/quickTestingSnippets/array.pseudo2',
   'codeSnippets/quickTestingSnippets/throw.pseudo2',
@@ -196,8 +198,9 @@ describe('Direct C example corpus tools', () => {
     const regularCorpus = corpus.filter(entry => isRegularExample(entry.relativePath));
     const verifiable = regularCorpus.filter(entry => !FRACTIONAL_CONTRACT_EXAMPLES.has(entry.relativePath));
     const failures = await mapConcurrent(verifiable, 4, async (entry, index): Promise<CorpusFailure | undefined> => {
-      const generated = generateDirectCProgramWithSourceMap(entry.program, { runtime: 'contracts' });
-      const file = path.join(tempDir, `vf-${String(index).padStart(3, '0')}.c`);
+      const fileName = directCFileName(entry.program, `vf-${String(index).padStart(3, '0')}.c`);
+      const generated = generateDirectCProgramWithSourceMap(entry.program, { runtime: 'contracts', moduleName: fileName });
+      const file = path.join(tempDir, fileName);
       fs.writeFileSync(file, generated.code, 'utf8');
       const result = await runVeriFast({
         verifastExe: VERIFAST_EXE,
@@ -222,7 +225,7 @@ describe('Direct C example corpus tools', () => {
       .map(entry => entry.relativePath);
     const proofFailures = failures.filter((failure): failure is CorpusFailure => failure !== undefined);
 
-    expect(verifiable).toHaveLength(78);
+    expect(verifiable).toHaveLength(79);
     expect(verified).toEqual([...VERIFIED_REGULAR_COMPATIBILITY_EXAMPLES].sort((left, right) => left.localeCompare(right)));
     expect(proofFailures).toHaveLength(66);
     expect(proofFailures.every(failure => failure.message.length > 0)).toBe(true);
@@ -239,8 +242,8 @@ describe('Direct C example corpus tools', () => {
       .filter(entry => !RATIONAL_MODEL_EXAMPLES.has(entry.relativePath));
     const failures = await verifyEntries(strictExamples, 'valid-strict');
 
-    expect(validExamples).toHaveLength(52);
-    expect(strictExamples).toHaveLength(48);
+    expect(validExamples).toHaveLength(55);
+    expect(strictExamples).toHaveLength(51);
     expect(failures.filter((failure): failure is CorpusFailure => failure !== undefined)).toEqual([]);
   }, 300_000);
 
@@ -324,7 +327,7 @@ async function loadExampleCorpus(): Promise<CorpusProgram[]> {
     });
   }
 
-  expect(programs).toHaveLength(209);
+  expect(programs).toHaveLength(213);
   return programs;
 }
 
@@ -356,8 +359,9 @@ async function verifyEntries(
 ): Promise<Array<CorpusFailure | undefined>> {
   return await mapConcurrent(entries, 4, async (entry, index): Promise<CorpusFailure | undefined> => {
     try {
-      const generated = generateDirectCProgramWithSourceMap(entry.program, { runtime: 'contracts' });
-      const file = path.join(tempDir, `${prefix}-${String(index).padStart(3, '0')}.c`);
+      const fileName = directCFileName(entry.program, `${prefix}-${String(index).padStart(3, '0')}.c`);
+      const generated = generateDirectCProgramWithSourceMap(entry.program, { runtime: 'contracts', moduleName: fileName });
+      const file = path.join(tempDir, fileName);
       fs.writeFileSync(file, generated.code, 'utf8');
       const result = await runVeriFast({
         verifastExe: VERIFAST_EXE,

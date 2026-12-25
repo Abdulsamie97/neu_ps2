@@ -23,7 +23,49 @@ VerificationOr returns Or:
 
 /** Liest sowohl logisches als auch separierendes UND in VeriFast-Spezifikationen. */
 VerificationAnd returns And:
-  left=NotExpression<spec=true> ( op+=('&&' | SeparatingConjunction) right+=NotExpression<spec=true> )*
+  left=VerificationNot ( op+=('&&' | SeparatingConjunction) right+=VerificationNot )*
+;
+
+/** Die einfache Gleichheit bleibt auf die Annotationsgrammatik beschränkt. */
+VerificationEquality returns Equality:
+  left=Comparison<spec=true> (op+=('=' | '==' | '!=') right+=Comparison<spec=true>)?
+;
+
+VerificationNot returns Expr:
+    {Not} '!' value=VerificationNot
+  | VerificationEquality
+;
+
+/** Eigene atomare Regeln vermeiden Mehrdeutigkeiten mit ausführbaren Zuweisungen. */
+VerificationPrimary returns Expr:
+    SpecGhostRule
+  | SpecAllocationRule
+  | CommonPrimary<spec=true>
+  | VerificationSelection
+  | VerificationCall
+;
+
+VerificationVarRef returns VarRef:
+  {VarRef} ref=[Variable:VerificationIdentifier] ('[' index=VerificationExpression ']')?
+;
+
+VerificationSelection returns Expr:
+  (VerificationVarRef | This | ResultRule)
+  (
+      ({IndexSelection.receiver=current} '[' index=VerificationExpression ']')
+    | ({AttSelection.receiver=current} '.' attref=AttRefRule<spec=true>)
+    | ({MethSelection.receiver=current} '.' methref=MethRefRule<spec=true>)
+  )*
+;
+
+VerificationCall returns FunctionCall:
+  f=[FunctionDeclaration:VerificationIdentifier]
+  '(' (params+=VerificationExpression (',' params+=VerificationExpression)*)? ')'
+;
+
+/** Allokationsbeschreibungen sind keine Variablenreferenzen in Annotationen. */
+VerificationIdentifier returns string:
+  ID | 'end' | 'as'
 ;
 
 /** Liest die räumliche Konjunktion aus VeriFast als booleschen Operator. */
@@ -86,6 +128,22 @@ interface ResultExpr extends Expr {}
 interface UndefinedSpecExpr extends Expr {}
 /** AST-Knoten eines eingebauten Annotationsprädikats mit variabler Argumentliste. */
 interface SpecPredicateExpr extends Expr { kind: string args: Expr[] }
+
+/** Führt einen logischen Namen ein, ohne eine Laufzeitvariable anzulegen. */
+interface SpecGhost extends Expr, Variable {}
+/** Beschreibt einen Allokationsblock, erzeugt aber kein Objekt. */
+interface SpecAllocation extends Expr { name: string }
+
+SpecGhostRule returns SpecGhost:
+  {SpecGhost} '?' name=Identifier
+;
+
+SpecAllocationRule returns SpecAllocation:
+  {SpecAllocation} name=SPEC_ALLOCATION
+;
+
+/** Der Präfix ist nur in Annotationen als Allokationsbeschreibung reserviert. */
+terminal SPEC_ALLOCATION: /new_[a-zA-Z_][\w_]*/;
 
 /** Liest den ausschließlich in Funktionsnachbedingungen gültigen Platzhalter `result`. */
 ResultRule returns ResultExpr:

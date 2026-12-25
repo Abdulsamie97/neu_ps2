@@ -258,7 +258,7 @@ export default function(): void {
                 process.exit(2);
             }
 
-            const runtimeFiles = opts.runtime === false || file.toLowerCase().endsWith('.direct.c') || VERIFIED_RUNTIME_FILES.some(runtime => path.resolve(runtime) === path.resolve(file))
+            const runtimeFiles = opts.runtime === false || /(?:\.direct|_direct)\.c$/i.test(file) || VERIFIED_RUNTIME_FILES.some(runtime => path.resolve(runtime) === path.resolve(file))
                 ? []
                 : VERIFIED_RUNTIME_FILES;
             const extraArgs = [

@@ -14,6 +14,7 @@ import {
   isExpr,
   isFunctionCall,
   isIntLiteral,
+  isNumberLimitExpr,
   isMethSelection,
   isNullLiteral,
   isPostfixUpdate,
@@ -117,7 +118,7 @@ function astNodeAttributes(node: AstNode): Record<string, string> {
 function astNodeLabel(node: AstNode): string {
   let label = node.$type;
 
-  if (isIntLiteral(node) || isBoolLiteral(node) || isStringLiteral(node)) {
+  if (isIntLiteral(node) || isNumberLimitExpr(node) || isBoolLiteral(node) || isStringLiteral(node)) {
     label += `\n--\n${node.value}`;
   } else if (isNullLiteral(node) && node.type) {
     label += `\n--\nnull as ${node.type.ref?.name ?? node.type.$refText}`;

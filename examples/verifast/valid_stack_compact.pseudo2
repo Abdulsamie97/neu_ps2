@@ -1,0 +1,59 @@
+// Kompakte Heapverträge für C-Direkt. Die Ausgabe ist 30, 20, 10.
+// Nicht zurückgegebene Objektrechte werden mit leak behandelt, nicht mit free.
+struct List
+    num key
+    List next
+
+struct Stack
+    List head
+
+@requires true
+@ensures ?created=new_Stack && result=created && created.head=null
+func createStack()
+    var s = new Stack
+    s.head = null
+    return s
+
+@requires true
+@ensures ?created=new_List && result=created && created.key=k && created.next=null
+func createNode(k)
+    var n = new List
+    n.key = k
+    n.next = null
+    return n
+
+@requires s!=null && s.head=?vohead
+@ensures ?vnhead=new_List && s.head=vnhead && vnhead.key=k && vnhead.next=vohead
+func push(s, k)
+    var n = createNode(k)
+    n.next = s.head
+    s.head = n
+
+// new_List beschreibt hier den vorhandenen Allokationsblock des obersten Knotens.
+@requires s!=null && s.head=?vohead && vohead=new_List && vohead.key=?vovalue && vohead.next=?vonext
+@ensures result=vovalue && s.head=vonext
+func pop(s)
+    var h = s.head
+    var x = h.key
+    s.head = h.next
+    return x
+
+@requires s=new_Stack && s.head=null
+@ensures true
+func dispose(s)
+    @assert true
+
+var stack = createStack()
+push(stack, 10)
+push(stack, 20)
+push(stack, 30)
+var r3 = pop(stack)
+var r2 = pop(stack)
+var r1 = pop(stack)
+@assert r3 == 30
+@assert r2 == 20
+@assert r1 == 10
+dispose(stack)
+print r3
+print r2
+print r1

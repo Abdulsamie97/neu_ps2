@@ -23,11 +23,12 @@ import {
   isFunctionDeclaration, isGrouping, isIfStatement, isIndexSelection,
   isIndentedBlock, isIntLiteral, isMethSelection, isMultiplication, isNeg,
   isNewExpr, isNot, isNullLiteral, isOr, isParameterDecl, isPrintCommand,
-  isUndefLiteral,
+  isUndefLiteral, isNumberLimitExpr,
   isPrefixUpdate, isPostfixUpdate,
-  isResultExpr, isReturnStmt, isSpecConstantExpr, isSpecPredicateExpr,
+  isResultExpr, isReturnStmt, isSpecConstantExpr, isSpecPredicateExpr, isSpecGhost,
   isStringLiteral, isStructAttDeclaration, isStructDeclaration, isThisExpr,
   isThrowCommand, isUndefinedSpecExpr, isVarDecl, isVarRef,
+  isAssertCommand,
   isLoopAnnotation, isVerificationAnnotation, isVerificationStatement, isWhileLoop
 } from '../../generated/ast.js';
 import { Pseudo2TypeComputer } from '../../typing/pseudo2-type-computer.js';
@@ -36,6 +37,11 @@ import type { Pseudo2Type } from '../../typing/pseudo2-type.js';
 import { markInlineSource, stripInlineSourceMapMarkers, type GeneratedCProgram } from './c-source-map.js';
 import { directCStringRuntime, type DirectCStringRuntimeMode } from './direct-runtime/c-direct-string-runtime.js';
 import { directCArrayRuntime, type DirectCArrayRuntimeType } from './direct-runtime/c-direct-array-runtime.js';
+import { allocationStruct, contractNodes, hasCompactContract, unwrapContract } from '../../verification/contract-syntax.js';
+import { compileCompactContracts, type CompactContracts } from './compact-contracts.js';
+import { cModuleName, directCFileName, hasCompactGlobals } from './c-module-name.js';
+import { cDoubleLiteral, fitsCInt } from './number-literals.js';
+export { directCFileName } from './c-module-name.js';
 import {
   directCOptionalPrintEndFunction,
   directCOptionalPrintFunction,
@@ -72,6 +78,8 @@ type OwnedArray = {
 };
 type EmitState = {
   nativeHeapContracts?: boolean;
+  compactCleanup?: string[];
+  compactEnvironment?: ReadonlyMap<Variable, string>;
   expressionTemps?: ReadonlyMap<Expr, string>;
   thisName?: string;
   returnType?: CType;
@@ -96,6 +104,8 @@ type DirectArrayInfo = { logicalType: CType; runtimeType: DirectCArrayRuntimeTyp
 type NestedArrayAccess = { type: CType; descriptor: string; indices: Expr[] };
 /** Konfiguriert die kleine native Hilfsschicht des Direct-C-Generators. */
 export type DirectCGeneratorOptions = {
+  /** Name der erzeugten C-Datei für VeriFasts Modulinitialisierung bei globalen Variablen. */
+  moduleName?: string;
   /** Waehlt abstrakte VeriFast-Vertraege oder die ausfuehrbare Implementierung. */
   runtime?: DirectCStringRuntimeMode;
 };
@@ -157,17 +167,24 @@ class DirectCGenerator {
   private readonly functionNames = new Map<FunctionDeclaration, string>();
   private readonly structNames = new Map<StructDeclaration, string>();
   private readonly usedGlobalNames = new Set<string>();
+  private readonly compactContractCache = new Map<FunctionDeclaration, CompactContracts>();
   private tempCounter = 0;
   private readonly hasAnnotations: boolean;
   private readonly verifiedIntegers: boolean;
   private readonly numberType: CType;
 
   private readonly runtimeMode: DirectCStringRuntimeMode;
+  private readonly moduleName: string;
+  private readonly moduleFileName: string;
 
   constructor(private readonly program: Program, options: DirectCGeneratorOptions) {
     this.runtimeMode = options.runtime ?? 'contracts';
+    this.moduleFileName = (options.moduleName ?? directCFileName(program, 'pseudo2_direct.c')).split(/[\\/]/).pop()!;
+    this.moduleName = cModuleName(this.moduleFileName);
     this.nodes = [...AstUtils.streamAllContents(program)];
     const allNodes = this.nodes;
+    const numberLimit = allNodes.find(isNumberLimitExpr);
+    if (numberLimit) throw new DirectCGenerationError('MAX_Number und Min_Number benötigen ein Gleitkomma-/undef-Modell. C-Direkt besitzt dieses Modell noch nicht; verwende JavaScript oder ausführbares Runtime-C.', numberLimit);
     const undef = allNodes.find(node => isUndefLiteral(node) && !this.isFieldUndefTest(node) && !AstUtils.getContainerOfType(node,
       (parent): parent is VerificationAnnotation | LoopAnnotation | VerificationStatement =>
         isVerificationAnnotation(parent) || isVerificationStatement(parent) || isLoopAnnotation(parent)));
@@ -185,6 +202,7 @@ class DirectCGenerator {
         fractional
       );
     }
+    if (hasCompactGlobals(program)) this.usedGlobalNames.add(this.moduleName);
     this.prepareNames();
     this.inferTypes();
     for (const node of allNodes) {
@@ -443,7 +461,7 @@ class DirectCGenerator {
       top.some(instruction => isVerificationStatement(instruction) &&
         this.isNativeOwnershipCondition(instruction.condition));
     const referencedByFunction = new Set([...functions, ...methods].flatMap(fn =>
-      [...AstUtils.streamAllContents(fn.body)].filter(isVarRef).map(ref => ref.ref?.ref)));
+      [...AstUtils.streamAllContents(fn)].filter(isVarRef).map(ref => ref.ref?.ref)));
     const globalVariables = topVariables.filter(decl => referencedByFunction.has(decl));
     const executableNodes = allNodes.filter(node => !AstUtils.getContainerOfType(node,
       (parent): parent is VerificationAnnotation | VerificationStatement | LoopAnnotation =>
@@ -554,7 +572,8 @@ class DirectCGenerator {
       lines.push(this.emitArrayLiteralFactory(literal), '');
     }
     for (const struct of structs) lines.push(this.emitStruct(struct), '');
-    if (nativeHeapContracts) {
+    if (allNodes.some(node => (isVerificationAnnotation(node) || isVerificationStatement(node)) &&
+        node.condition && this.isNativeOwnershipCondition(node.condition))) {
       for (const struct of structs) lines.push(this.emitStructOwnershipPredicate(struct), '');
     }
     for (const struct of structs) lines.push(this.emitStructAllocator(struct), '');
@@ -569,10 +588,21 @@ class DirectCGenerator {
     }
     if (functions.length || methods.length) lines.push('');
     for (const fn of [...functions, ...methods]) lines.push(this.emitFunction(fn), '');
-    if (globalVariables.length && this.hasAnnotations) {
+    const unsupportedGlobalUser = [...functions, ...methods].some(fn => !fn.annotations.some(hasCompactContract) &&
+      contractNodes(fn).filter(isVarRef).some(reference => globalVariables.includes(reference.ref?.ref as VarDecl)));
+    if (globalVariables.length && this.hasAnnotations && unsupportedGlobalUser) {
       throw new DirectCGenerationError('VeriFast-Verträge für funktionsübergreifende globale Variablen benötigen ein Modul-/Ownership-Modell.', globalVariables[0]);
     }
-    lines.push('int main(void)', '//@ requires true;', '//@ ensures true;', '{');
+    const globalPermissions = nativeHeapContracts ? globalVariables
+      .filter(variable => this.variableTypes.get(variable)?.depth === 0)
+      .map(variable => `${this.name(variable)} |-> _`).join(' &*& ') : '';
+    if (globalPermissions && this.moduleFileName !== directCFileName(this.program, this.moduleFileName)) {
+      throw new DirectCGenerationError('Der C-Dateiname ist kein gültiger Modulname. Den Dateinamen mit directCFileName normalisieren und zum Speichern verwenden.', this.program);
+    }
+    const moduleExpression = '`' + this.moduleName + '`';
+    lines.push(globalPermissions ? `int main(void) //@ : main_full(${moduleExpression})` : 'int main(void)',
+      `//@ requires ${globalPermissions ? `module(${moduleExpression}, true)` : 'true'};`, '//@ ensures true;', '{');
+    if (globalPermissions) lines.push('  //@ open_module();');
     const mainState: EmitState = {
       nativeHeapContracts,
       heapInvariants: [],
@@ -590,6 +620,7 @@ class DirectCGenerator {
       lines.push(markInlineSource(instruction, code));
     }
     lines.push(...this.cleanupOwnedHeap(mainState, '  '));
+    if (globalPermissions) lines.push(`  //@ leak ${globalPermissions};`);
     for (const decl of topVariables) {
       if (nativeHeapContracts) continue;
       const heapAllocated = decl.initializer && isNewExpr(this.unwrap(decl.initializer));
@@ -690,6 +721,7 @@ class DirectCGenerator {
 
   /** Explizite Prädikatsverträge dürfen nicht mit automatisch ergänztem Heapbesitz vermischt werden. */
   private hasNativeHeapContracts(fn: FunctionDeclaration): boolean {
+    if (fn.annotations.some(hasCompactContract)) return true;
     const contracts = fn.annotations.filter(annotation => annotation.kind === 'requires' || annotation.kind === 'ensures');
     const raw = contracts.map(annotation => annotation.condition && this.unwrap(annotation.condition));
     if (!raw.some(condition => condition && this.isNativeOwnershipCondition(condition))) return false;
@@ -698,6 +730,54 @@ class DirectCGenerator {
       throw new DirectCGenerationError('Verträge mit ps2_owned_ benötigen requires und ensures vollständig als native Annotationsstrings.', fn);
     }
     return true;
+  }
+
+  /** Erzeugt beide Vertragsphasen gemeinsam, damit Bindungen und Namen stabil bleiben. */
+  private compactContracts(fn: FunctionDeclaration): CompactContracts {
+    const cached = this.compactContractCache.get(fn);
+    if (cached) return cached;
+    const thisName = AstUtils.getContainerOfType(fn, isStructDeclaration) ? 'mythis' : undefined;
+    const globals = [...new Set(contractNodes(fn).filter(isVarRef).map(reference => reference.ref?.ref)
+      .filter((variable): variable is VarDecl => isVarDecl(variable) && variable.$container === this.program))];
+    if (globals.some(variable => this.variableTypes.get(variable)?.depth) || fn.params.some(parameter => parameter.isArray)) {
+      throw new DirectCGenerationError('Kompakte Heapverträge unterstützen zunächst Structs und skalare Werte. Für Arrays die bisherigen Arrayverträge verwenden.', fn);
+    }
+    const stringContractError = (node: AstNode): never => {
+      throw new DirectCGenerationError('String-Inhaltsverträge benötigen das bisherige Stringmodell und == statt der kompakten Heapnotation. C-Zeigervergleiche wären kein korrekter Ersatz.', node);
+    };
+    if ([...globals, ...fn.params].some(variable => this.variableTypes.get(variable)?.base === STRING.base)) stringContractError(fn);
+    const compiled = compileCompactContracts(fn, {
+      globals,
+      name: variable => this.name(variable),
+      ghostName: variable => this.temp(`spec_${this.identifier(variable.name)}`),
+      field: (source, render) => {
+        const expression = unwrapContract(source);
+        if (isVarRef(expression) && expression.ref?.ref && globals.includes(expression.ref.ref as VarDecl)) {
+          return { access: this.name(expression.ref.ref) };
+        }
+        const field = isAttSelection(expression) ? expression.attref.ref?.ref
+          : isVarRef(expression) && isStructAttDeclaration(expression.ref?.ref) ? expression.ref.ref : undefined;
+        if (!field) return undefined;
+        if (this.variableTypes.get(field)?.base === STRING.base) stringContractError(expression);
+        if (this.variableTypes.get(field)?.depth) throw new DirectCGenerationError('Arrayfelder benötigen weiterhin die bisherigen Arrayverträge; kompakte Feldverträge beschreiben skalare Felder.', expression);
+        const receiver = isAttSelection(expression) ? render(expression.receiver) : thisName;
+        if (!receiver) throw new DirectCGenerationError('Ein Struct-Feld benötigt einen Empfänger.', expression);
+        return { access: `${receiver}->${this.name(field)}`, defined: `${receiver}->${this.fieldDefinedName(field)}` };
+      },
+      allocation: expression => {
+        const struct = allocationStruct(expression);
+        if (!struct) throw new DirectCGenerationError(`Unbekannter Struct '${expression.name.slice(4)}'.`, expression);
+        return `malloc_block_${this.structName(struct)}`;
+      },
+      leaf: expression => {
+        const type = isResultExpr(expression) ? this.functionTypes.get(fn) : this.typeOfExpr(expression);
+        if (type?.base === STRING.base) stringContractError(expression);
+        return this.specExpr(expression, { thisName, returnType: this.functionTypes.get(fn) });
+      },
+      fail: (message, node) => { throw new DirectCGenerationError(message, node); }
+    });
+    this.compactContractCache.set(fn, compiled);
+    return compiled;
   }
 
   private isNativeOwnershipCondition(value: Expr): boolean {
@@ -835,6 +915,8 @@ class DirectCGenerator {
     const nativeHeapContracts = this.hasNativeHeapContracts(fn);
     return {
       nativeHeapContracts,
+      compactCleanup: fn.annotations.some(hasCompactContract) ? this.compactContracts(fn).cleanup : undefined,
+      compactEnvironment: fn.annotations.some(hasCompactContract) ? this.compactContracts(fn).environment : undefined,
       thisName: AstUtils.getContainerOfType(fn, isStructDeclaration) ? 'mythis' : undefined,
       returnType: this.functionTypes.get(fn),
       ownedArrays: nativeHeapContracts ? undefined : [],
@@ -880,7 +962,7 @@ class DirectCGenerator {
     const terminates = !!last && (isReturnStmt(last) || isThrowCommand(last));
     const cleanup = terminates
       ? []
-      : this.cleanupOwnedHeap({ ...state, ownedArrays: localArrays, ownedStructs: localStructs }, `${indent}  `);
+      : this.cleanupOwnedHeap({ ...state, compactCleanup: undefined, ownedArrays: localArrays, ownedStructs: localStructs }, `${indent}  `);
     state.ownedArrays?.splice(arrayStart);
     state.ownedStructs?.splice(structStart);
     state.heapInvariants?.splice(invariantStart);
@@ -1032,6 +1114,13 @@ class DirectCGenerator {
     }
     if (isPrintCommand(instruction)) return this.emitPrint(instruction.param, level, state, instruction.ending);
     if (isThrowCommand(instruction)) return this.emitThrow(instruction.param, level, state);
+    if (isAssertCommand(instruction)) {
+      const lowered = this.lowerRootExpression(instruction.condition, state, i);
+      const name = this.temp('assert_condition');
+      const defined = this.fieldDefinedTarget(this.unwrap(instruction.condition), state);
+      const condition = defined ? `(${defined} && ${lowered.expression})` : lowered.expression;
+      return [...lowered.prefix, `${i}bool ${name} = ${condition};`, `${i}//@ assert ${name};`].join('\n');
+    }
     if (isExprStatement(instruction)) {
       const lowered = this.lowerRootExpression(instruction.expr, state, i);
       return [...lowered.prefix, `${i}${lowered.expression};`].join('\n');
@@ -1348,6 +1437,15 @@ class DirectCGenerator {
 
   /** Uebersetzt Pseudo2-Vertraege in native VeriFast-Kommentare. */
   private contracts(annotations: VerificationAnnotation[], state: EmitState, ownership: NativeOwnership): string[] {
+    const fn = annotations[0] && AstUtils.getContainerOfType(annotations[0], isFunctionDeclaration);
+    if (fn && annotations.some(hasCompactContract)) {
+      const compact = this.compactContracts(fn);
+      return [
+        markInlineSource(annotations.find(annotation => annotation.kind === 'requires'), `//@ requires ${compact.requires};`),
+        markInlineSource(annotations.find(annotation => annotation.kind === 'ensures'), `//@ ensures ${compact.ensures};`),
+        ...annotations.filter(annotation => annotation.kind === 'terminates').map(annotation => markInlineSource(annotation, '//@ terminates;'))
+      ];
+    }
     const parts = (kind: string) => annotations.filter(a => a.kind === kind);
     const line = (kind: 'requires' | 'ensures') => {
       const matches = parts(kind);
@@ -1718,6 +1816,11 @@ class DirectCGenerator {
   /** Nutzt die nativen C-Werte direkt im Beweis statt Runtime-Modellfunktionen. */
   private specExpr(value: Expr, state: EmitState): string {
     const expr = this.unwrap(value);
+    if (isVarRef(expr) && isSpecGhost(expr.ref?.ref)) {
+      const name = state.compactEnvironment?.get(expr.ref.ref);
+      if (!name) throw new DirectCGenerationError(`Logischer Name '${expr.ref.ref.name}' ist hier nicht gebunden.`, expr);
+      return name;
+    }
     if (isConditionalExpr(expr)) return `(${this.specExpr(expr.condition, state)} ? ${this.specExpr(expr.thenExpr, state)} : ${this.specExpr(expr.elseExpr, state)})`;
     if (isResultExpr(expr)) return 'result';
     if (isUndefinedSpecExpr(expr)) throw new DirectCGenerationError('undefined ist ohne Tagged-Value-Runtime kein C-Wert.', expr);
@@ -2194,9 +2297,10 @@ class DirectCGenerator {
       return `(${this.condition(value.condition, state)} ? ${branch(value.thenExpr)} : ${branch(value.elseExpr)})`;
     }
     if (isIntLiteral(value)) {
-      return !this.verifiedIntegers && Number.isInteger(value.value)
-        ? `${value.value}.0`
-        : String(value.value);
+      if (!Number.isFinite(value.value) || this.verifiedIntegers && !fitsCInt(value.value)) {
+        throw new DirectCGenerationError('Dieses Zahlenliteral liegt außerhalb des nativen Zahlenmodells. Verwende JavaScript oder ausführbares Runtime-C.', value);
+      }
+      return this.verifiedIntegers ? String(value.value) : cDoubleLiteral(value.value);
     }
     if (isBoolLiteral(value)) return value.value;
     if (isStringLiteral(value)) return JSON.stringify(value.value);
@@ -2278,7 +2382,11 @@ class DirectCGenerator {
       return this.call(fn, value.methref.params ?? [], state, this.expr(value.receiver, state));
     }
     if (isGrouping(value)) return `(${this.expr(value.value, state)})`;
-    if (isNeg(value)) return `(-${this.expr(value.value, state)})`;
+    if (isNeg(value)) {
+      const operand = this.unwrap(value.value);
+      if (this.verifiedIntegers && isIntLiteral(operand) && operand.value === 2147483648) return 'INT_MIN';
+      return `(-${this.expr(value.value, state)})`;
+    }
     if (isNot(value)) {
       const type = this.typeOfExpr(value.value);
       if (type?.base === STRING.base && type.depth === 0) {
@@ -2823,6 +2931,7 @@ class DirectCGenerator {
   /** Fuehrt die beweisseitige Garbage-Collection fuer Arrays und Structs gemeinsam aus. */
   private cleanupOwnedHeap(state: EmitState, indent: string, transferred?: Expr): string[] {
     return [
+      ...(state.compactCleanup ?? []).map(clause => `${indent}//@ leak ${clause};`),
       ...this.cleanupOwnedArrays(state, indent, transferred),
       ...this.cleanupOwnedStructs(state, indent, transferred)
     ];
@@ -2830,7 +2939,7 @@ class DirectCGenerator {
 
   /** Erkennt, ob der aktuelle Scope eigenen Heapbesitz traegt. */
   private hasOwnedHeap(state: EmitState): boolean {
-    return (state.ownedArrays?.length ?? 0) > 0 || (state.ownedStructs?.length ?? 0) > 0;
+    return (state.compactCleanup?.length ?? 0) > 0 || (state.ownedArrays?.length ?? 0) > 0 || (state.ownedStructs?.length ?? 0) > 0;
   }
 
   /** Verfolgt reine Struct-Zeigeraliase zu ihrer urspruenglichen Deklaration. */

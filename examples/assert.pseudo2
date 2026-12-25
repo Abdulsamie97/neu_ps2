@@ -1,0 +1,7 @@
+// Der Vertrag beschreibt das Ergebnis für den C-Verifikationslauf.
+@ensures result==7
+func seven()
+    return 7
+
+assert seven()==7
+print "Prüfung bestanden."

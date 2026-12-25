@@ -62,6 +62,7 @@ import {
   isIndexSelection,
   isIndentedBlock,
   isIntLiteral,
+  isNumberLimitExpr,
   isMethSelection,
   isMultiplication,
   isNeg,
@@ -83,6 +84,7 @@ import {
   isThisExpr,
   isUndefinedSpecExpr,
   isThrowCommand,
+  isAssertCommand,
   isVarDecl,
   isVarRef,
   isVerificationStatement,
@@ -96,6 +98,9 @@ import { sourceMapped, stripSourceMapMarkers, type GeneratedCProgram } from './c
 import { Pseudo2GeneratorContext } from '../javascript/generator-context.js';
 import { canonicalSpecPredicateKind } from '../../spec-predicates.js';
 import { Pseudo2TypeComputer } from '../../typing/pseudo2-type-computer.js';
+import { hasCompactContract } from '../../verification/contract-syntax.js';
+import { cModuleName as toCModuleName } from './c-module-name.js';
+import { cDoubleLiteral, fitsCInt } from './number-literals.js';
 
 /** Kontextzustand, der während der rekursiven C-Erzeugung weitergereicht wird. */
 type CGeneratorState = {
@@ -227,7 +232,13 @@ function generateCProgramInternal(
   options: GenerateCProgramOptions,
   sourceMap: boolean
 ): string {
+  if (hasCompactContract(program)) {
+    throw new Error('Kompakte Heapverträge mit =, ?name oder new_Struct benötigen den C-Direkt-Generator (Direct C).');
+  }
   const runtimePrelude = options.runtime === 'implementation' ? C_RUNTIME_IMPLEMENTATION : C_RUNTIME_CONTRACTS;
+  if (options.runtime !== 'implementation' && AstUtils.streamAllContents(program).some(isNumberLimitExpr)) {
+    throw new Error('MAX_Number und Min_Number benötigen ein endliches Gleitkomma-/undef-Modell. Die bisherigen VeriFast-Verträge bilden dieses Modell nicht ab; verwende JavaScript oder ausführbares Runtime-C.');
+  }
   const moduleName = toCModuleName(options.moduleName ?? 'pseudo2_program');
   const declarations = program.instructions.filter(isTopLevelDeclaration);
   const globalVariables = program.instructions.filter(isVarDecl);
@@ -330,7 +341,7 @@ function collectDivisionLiterals(program: Program): number[] {
     }
     for (let index = 0; index < (node.right?.length ?? 0); index++) {
       const right = unwrapSingletonSpecExpr(node.right[index]);
-      if (node.op?.[index] === '/' && isIntLiteral(right) && right.value !== 0) {
+      if (node.op?.[index] === '/' && isIntLiteral(right) && right.value !== 0 && fitsCInt(right.value)) {
         values.add(right.value);
       }
     }
@@ -503,7 +514,7 @@ function arrayFillArityFor(decl: VarDecl): number | undefined {
   }
 
   const size = constantIntValue(decl.size);
-  return size !== undefined && size >= 0 ? size : undefined;
+  return size !== undefined && fitsCInt(size) && size >= 0 ? size : undefined;
 }
 
 /** @param expr Initialisiererausdruck. @returns `true` für direkt wiederholbare skalare Literale. */
@@ -756,23 +767,6 @@ function heapKindForVariable(variable: VarDecl): HeapKind | undefined {
 }
 
 /**
- * Wandelt Dateiname oder Modulpfad in einen gültigen C-/VeriFast-Bezeichner um.
- * @param name Ursprünglicher Modul- oder Dateiname.
- * @returns Bereinigter Bezeichner mit stabilem Fallback.
- */
-function toCModuleName(name: string): string {
-  const baseName = name
-    .split(/[\\/]/)
-    .pop()
-    ?.replace(/\.[^.]*$/, '') ?? '';
-  const sanitized = baseName.replace(/[^a-zA-Z0-9_]/g, '_');
-  if (sanitized.length === 0) {
-    return 'pseudo2_program';
-  }
-  return /^[a-zA-Z_]/.test(sanitized) ? sanitized : `_${sanitized}`;
-}
-
-/**
  * Dispatcht einen Pseudo2-Instruction-Knoten an den passenden C-Generator und versieht
  * das Ergebnis optional mit Quellabbildungsmarkern.
  * @param instruction Zu übersetzende Anweisung.
@@ -819,6 +813,12 @@ function generateInstruction(
     generated = generatePrintCommand(instruction, context, indent, state);
   } else if (isThrowCommand(instruction)) {
     generated = generateThrowCommand(instruction, context, indent, state);
+  } else if (isAssertCommand(instruction)) {
+    const updates = materializeRuntimeUpdates(instruction.condition, context, indent, state);
+    const name = context.getAnonymousVarName('__assert_condition');
+    generated = [...updates.prelude,
+      `${indent}int ${name} = ps2_condition(${genExpr(instruction.condition, context, updates.state)});`,
+      `${indent}//@ assert ${name} != 0;`].join('\n');
   } else if (isVerificationStatement(instruction)) {
     generated = generateVerificationStatement(instruction, context, indent, state);
   } else {
@@ -3096,7 +3096,14 @@ function genExpr(expr: Expr, context: Pseudo2GeneratorContext, state = DEFAULT_S
   if (isConditionalExpr(expr)) {
     return `(ps2_condition(${genExpr(expr.condition, context, state)}) ? ${genExpr(expr.thenExpr, context, state)} : ${genExpr(expr.elseExpr, context, state)})`;
   }
-  if (isIntLiteral(expr)) return `ps2_int(${expr.value})`;
+  if (isIntLiteral(expr)) {
+    if (fitsCInt(expr.value)) return `ps2_int(${expr.value})`;
+    if (state.runtimeMode === 'contracts') {
+      throw new Error('Dieses Zahlenliteral liegt außerhalb des VeriFast-Ganzzahlmodells. Verwende JavaScript oder ausführbares Runtime-C.');
+    }
+    return Number.isFinite(expr.value) ? `ps2_num(${cDoubleLiteral(expr.value)})` : 'ps2_undefined()';
+  }
+  if (isNumberLimitExpr(expr)) return `ps2_num(${expr.value === 'MAX_Number' ? 'DBL_MAX' : '-DBL_MAX'})`;
   if (isSpecConstantExpr(expr)) return `ps2_int(${expr.value})`;
   if (isBoolLiteral(expr)) return `ps2_bool(${expr.value === 'true' ? 1 : 0})`;
   if (isStringLiteral(expr)) {
@@ -3129,7 +3136,11 @@ function genExpr(expr: Expr, context: Pseudo2GeneratorContext, state = DEFAULT_S
   if (isMethSelection(expr)) return genMethSelectionCall(expr, context, state);
   if (isGrouping(expr)) return genExpr(expr.value, context, state);
   if (isNot(expr)) return `ps2_bool(!ps2_condition(${genExpr(expr.value, context, state)}))`;
-  if (isNeg(expr)) return `ps2_subtract(ps2_int(0), ${genExpr(expr.value, context, state)})`;
+  if (isNeg(expr)) {
+    const operand = unwrapSingletonSpecExpr(expr.value);
+    if (isIntLiteral(operand) && operand.value === 2147483648) return 'ps2_int(INT_MIN)';
+    return `ps2_subtract(ps2_int(0), ${genExpr(expr.value, context, state)})`;
+  }
 
   if (isOr(expr)) {
     return (expr.right?.length ?? 0) === 0

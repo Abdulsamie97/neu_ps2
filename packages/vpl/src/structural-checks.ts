@@ -12,7 +12,7 @@ import {
   isLoopAnnotation, isMethSelection, isMultiplication, isNeg, isNewExpr, isNot, isNumType, isOr,
   isPostfixUpdate, isPrefixUpdate, isPrintCommand, isReturnStmt, isStringType, isStructAttDeclaration,
   isStructDeclaration, isStructType, isThrowCommand, isVarDecl, isVarRef, isVerificationAnnotation,
-  isVerificationStatement, isWhileLoop,
+  isVerificationStatement, isWhileLoop, isAssertCommand,
   type Block, type Expr, type FunctionDeclaration, type Program, type StructAttDeclaration, type StructDeclaration,
   type TypeRef
 } from 'pseudo2-language';
@@ -27,6 +27,7 @@ const operationLabels: Record<StructuralOperation, string> = {
   'do-while': 'do-while-Schleifen',
   print: 'print-Ausgaben',
   throw: 'throw-Anweisungen',
+  assert: 'assert-Anweisungen',
   new: 'Struct-Erzeugungen mit new',
   'array-create': 'Array-Erzeugungen',
   'array-index': 'Array-Indexzugriffe'
@@ -245,6 +246,7 @@ function recordOccurrences(node: AstNode, body: Occurrences): void {
   if (isArrayLiteral(node) || (isVarDecl(node) && node.isArrayVariable)) recordFirst(body.operations, 'array-create', node);
   if (isPrintCommand(node)) recordFirst(body.operations, 'print', node);
   if (isThrowCommand(node)) recordFirst(body.operations, 'throw', node);
+  if (isAssertCommand(node)) recordFirst(body.operations, 'assert', node);
 
   const loop = isForLoop(node) ? 'for' : isWhileLoop(node) ? 'while' : isDoWhileLoop(node) ? 'do-while' : undefined;
   if (loop) {

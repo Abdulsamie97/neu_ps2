@@ -51,6 +51,7 @@ import {
 
   isPrintCommand,
   isThrowCommand,
+  isAssertCommand,
   isVerificationAnnotation,
   isVerificationStatement,
   isLoopAnnotation
@@ -59,6 +60,7 @@ import {
 
 import { Pseudo2TypeComputer, TypeComputationContext } from '../typing/pseudo2-type-computer.js';
 import { visibleInstructions } from '../workspace/program-imports.js';
+import { visibleSpecGhosts } from '../verification/contract-syntax.js';
 
 /** Minimale gemeinsame Sicht auf alle benannten Scope-Elemente. */
 type Named = { name: string };
@@ -140,7 +142,9 @@ export class Pseudo2ScopeProvider extends DefaultScopeProvider {
       debugScope('--- VARREF SCOPE START ---');
       debugScope('VarRef text =', c.ref?.$refText ?? c.ref?.ref?.name ?? 'n/a');
 
-      const vars = this.scopeForVarRef(c);
+      const inSpec = AstUtils.getContainerOfType(c, parent =>
+        isVerificationAnnotation(parent) || isVerificationStatement(parent) || isLoopAnnotation(parent));
+      const vars = [...(inSpec ? visibleSpecGhosts(c) : []), ...this.scopeForVarRef(c)];
       debugScope('Final vars =', vars.map(v => v.name));
       debugScope('--- VARREF SCOPE END ---');
       return this.scopeFromNamed(vars);
@@ -597,6 +601,7 @@ export class Pseudo2ScopeProvider extends DefaultScopeProvider {
       isExprStatement(n) ||
       isPrintCommand(n) ||
       isThrowCommand(n) ||
+      isAssertCommand(n) ||
       isVerificationStatement(n) ||
       (isFunctionCall(n) && this.isStandaloneFunctionCallInstruction(n))
     );

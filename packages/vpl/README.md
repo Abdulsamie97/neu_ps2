@@ -126,7 +126,7 @@ Variablennamen wie `einStack.push`.
 | `requiredConstructions` | Fuer jeden genannten Struct muss ein `new` vorkommen. |
 | `forbiddenCalls` | Die angegebenen Funktionen oder Methoden duerfen nicht aufgerufen werden. |
 | `allowedCalls` | Falls gesetzt, sind nur die angegebenen Aufrufe erlaubt; `[]` verbietet alle. |
-| `forbiddenOperations` | Verbote fuer `loop`, `for`, `while`, `do-while`, `print`, `throw`, `new`, `array-create` (Deklaration mit Groesse oder Arrayliteral) und `array-index` (Lesen und Schreiben). |
+| `forbiddenOperations` | Verbote fuer `loop`, `for`, `while`, `do-while`, `print`, `throw`, `assert`, `new`, `array-create` (Deklaration mit Groesse oder Arrayliteral) und `array-index` (Lesen und Schreiben). |
 | `forbiddenOperators` | Operatoren aus dem Programmcode, etwa `mod`, `%`, `++`, `+=` oder `=`. `mod` und `%` sowie `+` und `+=` werden getrennt konfiguriert. `=` meint Zuweisungen, keine Deklarationsinitialisierer. |
 | `includeCallees` | Standard `false`: nur der eigene Rumpf. `true`: zusaetzlich deren statisch aufgeloeste Aufrufkette. Die Regeln gelten dann auch in den aufgerufenen Helfern. |
 

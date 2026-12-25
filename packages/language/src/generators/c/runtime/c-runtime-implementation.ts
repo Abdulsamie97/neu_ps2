@@ -28,6 +28,7 @@ function withTrivialVeriFastContracts(source: string): string {
  * Fehlerbehandlung und wird im Runtime-Modus `implementation` eingebettet.
  */
 export const C_RUNTIME_IMPLEMENTATION = withTrivialVeriFastContracts(String.raw`#include <limits.h>
+#include <float.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -181,7 +182,11 @@ static double ps2_as_num(Ps2Value* value) {
 }
 
 static int ps2_as_int(Ps2Value* value) {
-  return (int)ps2_as_num(value);
+  double index = ps2_as_num(value);
+  if (!isfinite(index) || index < 1 || index > INT_MAX || index != floor(index)) {
+    ps2_panic("Ein Arrayindex muss eine positive Ganzzahl im gültigen Bereich sein.");
+  }
+  return (int)index;
 }
 
 static int ps2_array_size(Ps2Value* value) {

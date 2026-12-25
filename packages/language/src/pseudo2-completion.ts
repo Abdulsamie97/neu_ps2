@@ -4,12 +4,14 @@
  * @author Abdul
  */
 
-import { CstUtils, GrammarAST, type ReferenceInfo } from 'langium';
+import { CstUtils, GrammarAST, type ReferenceInfo, type LangiumDocument } from 'langium';
+import { CompletionItemKind, type CompletionParams, type CancellationToken } from 'vscode-languageserver';
 import { DefaultCompletionProvider, type CompletionContext, type CompletionValueItem, type LangiumServices } from 'langium/lsp';
-import { isAttRef, isExpr, isMethRef } from './generated/ast.js';
+import { isAttRef, isExpr, isMethRef, isProgram, isStructDeclaration } from './generated/ast.js';
+import { visibleInstructions } from './workspace/program-imports.js';
 
 const VERIFICATION_KEYWORDS = new Set([
-  'assert', 'assume', 'close', 'decreases', 'ensures', 'invariant', 'leak',
+  'assume', 'close', 'decreases', 'ensures', 'invariant', 'leak',
   'open', 'requires', 'result', 'terminates', 'undefined', 'INT_MAX', 'INT_MIN', 'length'
 ]);
 
@@ -29,6 +31,20 @@ export class Pseudo2CompletionProvider extends DefaultCompletionProvider {
     super(services);
   }
 
+  override async getCompletion(document: LangiumDocument, params: CompletionParams, cancelToken?: CancellationToken) {
+    const result = await super.getCompletion(document, params, cancelToken);
+    const line = document.textDocument.getText({ start: { line: params.position.line, character: 0 }, end: params.position });
+    const prefix = line.match(/=\s*(new_[\w]*)$/)?.[1];
+    const program = document.parseResult.value;
+    if (!this.verificationCompletions || !prefix || !isVerificationAnnotationLine(line) || !isProgram(program)) return result;
+    const items = visibleInstructions(program).filter(isStructDeclaration).map(struct => `new_${struct.name}`)
+      .filter(name => name.startsWith(prefix)).map(name => ({
+        label: name, kind: CompletionItemKind.Struct, detail: 'Besitz am Allokationsblock des Structs',
+        textEdit: { range: { start: { line: params.position.line, character: params.position.character - prefix.length }, end: params.position }, newText: name }
+      }));
+    return { isIncomplete: false, items };
+  }
+
   /** Verbindet noch unvollstaendige Membernamen mit dem Empfaenger vor dem Punkt. */
   protected override getReferenceCandidates(reference: ReferenceInfo, context: CompletionContext) {
     const member = reference.container;
@@ -44,7 +60,8 @@ export class Pseudo2CompletionProvider extends DefaultCompletionProvider {
         return super.getReferenceCandidates({ ...reference, container: { ...member, $container: owner } }, context);
       }
     }
-    return super.getReferenceCandidates(reference, context);
+    const candidates = super.getReferenceCandidates(reference, context);
+    return this.verificationCompletions ? candidates : candidates.filter(candidate => candidate.type !== 'SpecGhost');
   }
 
   protected override fillCompletionItem(context: CompletionContext, value: CompletionValueItem) {
@@ -56,11 +73,12 @@ export class Pseudo2CompletionProvider extends DefaultCompletionProvider {
 
   protected override filterKeyword(context: CompletionContext, keyword: GrammarAST.Keyword): boolean {
     if (!super.filterKeyword(context, keyword)) return false;
-    if (!isVerificationKeyword(keyword.value)) return true;
+    if (!isVerificationKeyword(keyword.value) && keyword.value !== 'assert') return true;
     const linePrefix = context.textDocument.getText({
       start: { line: context.position.line, character: 0 },
       end: context.position
     });
-    return this.verificationCompletions && isVerificationAnnotationLine(linePrefix);
+    const annotation = isVerificationAnnotationLine(linePrefix);
+    return keyword.value === 'assert' && !annotation || this.verificationCompletions && annotation;
   }
 }

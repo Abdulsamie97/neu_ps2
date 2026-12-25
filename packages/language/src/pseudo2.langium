@@ -332,7 +332,9 @@ Parameter returns ParameterDecl:
 ;
 
 /** Löst einen globalen Funktionsnamen auf und liest die tatsächlichen Argumente. */
-FunctionCall<spec>:
+interface FunctionCall extends Expr { f: @FunctionDeclaration params: Expr[] }
+
+FunctionCall<spec> returns FunctionCall:
   f=[FunctionDeclaration:Identifier]
   '(' (params+=ModeExpression<spec> (',' params+=ModeExpression<spec>)*)? ')'
 ;
@@ -349,7 +351,7 @@ interface ReturnStmt {
 }
 
 // ======================================================
-// print and throw
+// print, throw und assert
 // ======================================================
 
 /** AST-Schnittstelle des globalen print-Kommandos. */
@@ -366,10 +368,16 @@ interface ThrowCommand {
   param: Expr
 }
 
-/** Wählt eines der beiden globalen Kommandos print oder throw. */
+/** Prüft zur Laufzeit einen booleschen Ausdruck. */
+interface AssertCommand {
+  condition: Expr
+}
+
+/** Wählt ein globales Kommando ohne eigenen Folgeblock. */
 GlobalCommand:
     PrintCommandRule
   | ThrowCommandRule
+  | AssertCommandRule
 ;
 
 /** Liest ein print-Kommando mit Ausdruck und optionalem Abschlussstring. */
@@ -380,6 +388,11 @@ PrintCommandRule returns PrintCommand:
 /** Liest ein throw-Kommando mit genau einem Ausdruck. */
 ThrowCommandRule returns ThrowCommand:
   'throw' param=Expression
+;
+
+/** Äußere Klammern sind wie bei if nicht erforderlich. */
+AssertCommandRule returns AssertCommand:
+  'assert' condition=Expression
 ;
 
 // ======================================================
@@ -458,6 +471,8 @@ Selection<spec> returns Expr:
 interface Grouping extends Expr { value: Expr }
 /** AST-Knoten eines nichtnegativen Ganzzahlliterals. */
 interface IntLiteral extends Expr { value: number }
+/** Benannte Grenzen des endlichen num-Bereichs. */
+interface NumberLimitExpr extends Expr { value: 'MAX_Number' | 'Min_Number' }
 /** AST-Knoten eines booleschen Literals. */
 interface BoolLiteral extends Expr { value: 'true' | 'false' }
 /** AST-Knoten eines ein- oder doppelt gequoteten Stringliterals. */
@@ -483,6 +498,11 @@ GroupingRule<spec> returns Grouping:
 /** Liest ein Ganzzahlliteral über das INT-Terminal. */
 IntLit returns IntLiteral:
   value=INT
+;
+
+/** Liest die festen Zahlengrenzen ohne Variablenauflösung. */
+NumberLimitRule returns NumberLimitExpr:
+  value=('MAX_Number' | 'Min_Number')
 ;
 
 /** Liest die booleschen Schlüsselwörter true und false. */
@@ -627,8 +647,21 @@ NegRule<spec> returns Neg:
  * atomare Ausdrücke der Präzedenzleiter.
  */
 Primary<spec> returns Expr:
+    <spec> VerificationPrimary
+  | <!spec> ProgramPrimary
+;
+
+ProgramPrimary returns Expr:
+    CommonPrimary<spec=false>
+  | Selection<spec=false>
+  | FunctionCall<spec=false>
+;
+
+/** Gemeinsame Literale ohne die unterschiedlichen Bezeichnerregeln beider Modi. */
+CommonPrimary<spec> returns Expr:
     GroupingRule<spec>
   | IntLit
+  | NumberLimitRule
   | BoolLit
   | StringLit
   | NullLit
@@ -638,8 +671,6 @@ Primary<spec> returns Expr:
   | SpecConstantRule
   | NewRule
   | ArrayLiteralRule<spec>
-  | Selection<spec>
-  | FunctionCall<spec>
 ;
 
 
@@ -654,7 +685,7 @@ Primary<spec> returns Expr:
  */
 Identifier returns string:
   // Auch `as` bleibt ausserhalb von `null as Structname` ein moeglicher Bezeichner.
-  ID | 'end' | 'as'
+  ID | SPEC_ALLOCATION | 'end' | 'as'
 ;
 
 /** Synthetisches Terminal, das der Indentation-Aware-Lexer beim Einrücken einfügt. */
@@ -674,4 +705,4 @@ terminal INT returns number: /[0-9]+/;
 /** Liest ein- oder doppelt gequotete Strings einschließlich Escape-Sequenzen. */
 terminal STRING: /"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/;
 /** Liest Pseudo2-Bezeichner mit Buchstabe oder Unterstrich am Anfang. */
-terminal ID: /[_a-zA-Z][\w_]*/;
+terminal ID: /(?!new_[a-zA-Z_])[_a-zA-Z][\w_]*/;

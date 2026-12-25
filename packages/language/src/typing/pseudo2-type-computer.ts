@@ -33,6 +33,7 @@ import type {
 } from '../generated/ast.js';
 import { canonicalSpecPredicateKind } from '../spec-predicates.js';
 import { relatedPrograms } from '../workspace/program-imports.js';
+import { allocationStruct, ghostSource } from '../verification/contract-syntax.js';
 
 import {
   isOr,
@@ -49,6 +50,7 @@ import {
   isPostfixUpdate,
   isGrouping,
   isIntLiteral,
+  isNumberLimitExpr,
   isBoolLiteral,
   isStringLiteral,
   isNullLiteral,
@@ -72,7 +74,7 @@ import {
   isStructAttDeclaration,
   isArrayLiteral,
   isSpecConstantExpr,
-  isSpecPredicateExpr
+  isSpecPredicateExpr, isSpecGhost, isSpecAllocation
 } from '../generated/ast.js';
 
 import {
@@ -234,6 +236,7 @@ export class Pseudo2TypeComputer {
     // ---- literals / grouping ----
     if (isGrouping(e)) return this.typeFor(e.value, ctx);
     if (isIntLiteral(e)) return TYPE_NUM;
+    if (isNumberLimitExpr(e)) return TYPE_NUM;
     if (isSpecConstantExpr(e)) return TYPE_NUM;
     if (isBoolLiteral(e)) return TYPE_BOOL;
     if (isStringLiteral(e)) return TYPE_STRING;
@@ -244,6 +247,11 @@ export class Pseudo2TypeComputer {
     if (isUndefLiteral(e)) return e.type ? this.typeForTypeRef(e.type) : TYPE_UNKNOWN;
     if (isArrayLiteral(e)) return this.handleArrayLiteral(e, ctx);
     if (isSpecPredicateExpr(e)) return this.handleSpecPredicate(e);
+    if (isSpecAllocation(e)) {
+      const struct = allocationStruct(e);
+      return struct ? TYPE_STRUCT(struct.name) : TYPE_UNKNOWN;
+    }
+    if (isSpecGhost(e)) return this.typeFor(ghostSource(e), ctx);
 
     // ---- object / struct ----
     if (isNewExpr(e)) return this.handleNew(e);
@@ -363,6 +371,7 @@ export class Pseudo2TypeComputer {
   private handleVarRef(v: VarRef, ctx: TypeComputationContext): Pseudo2Type {
     const target = v.ref?.ref;
     if (!target) return TYPE_UNKNOWN;
+    if (isSpecGhost(target)) return this.typeFor(target, ctx);
 
     if (isVarDecl(target)) {
       if (this.isLengthParameterDecl(target)) return TYPE_NUM;

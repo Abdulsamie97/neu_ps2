@@ -25,6 +25,7 @@ import {
   isReturnStmt,
   isStructDeclaration,
   isThrowCommand,
+  isAssertCommand,
   isVarDecl,
   isVerificationStatement,
   isWhileLoop
@@ -262,6 +263,21 @@ function connectStmt(ctx: ConnectContext, statement: Instruction): void {
     const errorNode = new CfgNode('error');
     ctx.builder.addNode(errorNode);
     ctx.builder.addEdge(new CfgEdge(ctx.from, errorNode, statement));
+    return;
+  }
+
+  if (isAssertCommand(statement)) {
+    const decision = new CfgNode('decision');
+    const error = new CfgNode('error');
+    ctx.builder.addNode(decision);
+    ctx.builder.addNode(error);
+    ctx.builder.addEdge(new CfgEdge(ctx.from, decision, statement));
+    const success = new CfgEdge(decision, ctx.to);
+    success.cond = statement.condition;
+    ctx.builder.addEdge(success);
+    const failure = new CfgEdge(decision, error);
+    failure.isElse = true;
+    ctx.builder.addEdge(failure);
     return;
   }
 

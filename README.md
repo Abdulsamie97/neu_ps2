@@ -22,6 +22,20 @@ getrennten Beweisständen. Die vollständige Portierung ist noch in Arbeit.
 
 ## Pseudo2-Sprachversion
 
+Version 0.16.0 ergänzt die [Zahlengrenzen](docs/zahlengrenzen.md) `MAX_Number`
+und `Min_Number`. Nicht endliche Ergebnisse und zu große Zahlenliterale werden
+in JavaScript und ausführbarem Runtime-C zu `undef`. Die Grenzen der bisherigen
+C-Direkt- und VeriFast-Zahlenmodelle bleiben ausdrücklich sichtbar.
+
+Version 0.15.0 ergänzt [ausführbare Assertions](docs/assert.md): `assert seven()==7`
+wirft in JavaScript bei Fehlschlag eine Exception. Beide C-Generatoren erzeugen
+eine VeriFast-Assertion. `@assert` bleibt eine reine Beweisannotation.
+
+Version 0.14.0 ergänzt [kompakte Heapverträge](docs/verifast-kompakte-vertraege.md)
+für C-Direkt: `=`, logische Namen wie `?head` und Allokationsbeschreibungen wie
+`new_List`. Die Syntax bleibt auf Annotationen beschränkt. Es gibt geprüfte
+Stack-Beispiele mit einem Stack-Objekt und mit einem globalen Kopfzeiger.
+
 Version 0.13.0 ergänzt explizite native Struct-Verträge im C-Direkt-Generator.
 Das [Stack-Beispiel mit leak](examples/verifast/valid_stack_leak.pseudo2) erhält
 die Rechte an erreichbaren Knoten und gibt entfernte Knoten sowie den leeren

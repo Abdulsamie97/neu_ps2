@@ -40,6 +40,7 @@ import {
   isIfStatement,
   isIndexSelection,
   isIntLiteral,
+  isNumberLimitExpr,
   isMethSelection,
   isMultiplication,
   isPrefixUpdate,
@@ -56,7 +57,7 @@ import {
   isUndefinedSpecExpr,
   isReturnStmt,
   isSpecConstantExpr,
-  isSpecPredicateExpr,
+  isSpecPredicateExpr, isSpecGhost, isSpecAllocation,
   isStringLiteral,
   isStringType,
   isStructAttDeclaration,
@@ -64,6 +65,7 @@ import {
   isStructType,
   isThisExpr,
   isThrowCommand,
+  isAssertCommand,
   isVarDecl,
   isVarRef,
   isVerificationStatement,
@@ -154,6 +156,8 @@ function printInstruction(instruction: Instruction, level: number, ctx: PrettyCo
   if (isThrowCommand(instruction)) {
     return `${prefix}throw ${printExpr(instruction.param)}`;
   }
+
+  if (isAssertCommand(instruction)) return `${prefix}assert ${printExpr(instruction.condition)}`;
 
   if (isVerificationStatement(instruction)) {
     return `${prefix}@${instruction.kind} ${printExpr(instruction.condition)}`;
@@ -371,6 +375,8 @@ function printType(type: TypeRef): string {
  * @returns Kanonische Ausdrucksdarstellung.
  */
 function printExpr(expr: Expr): string {
+  if (isSpecGhost(expr)) return `?${expr.name}`;
+  if (isSpecAllocation(expr)) return expr.name;
   if (isConditionalExpr(expr)) {
     return `(${printExpr(expr.condition)} ? ${printExpr(expr.thenExpr)} : ${printExpr(expr.elseExpr)})`;
   }
@@ -407,10 +413,10 @@ function printExpr(expr: Expr): string {
   }
 
   if (isIntLiteral(expr)) {
-    return String(expr.value);
+    return expr.$cstNode?.text ?? (Number.isFinite(expr.value) ? BigInt(expr.value).toString() : 'undef as num');
   }
 
-  if (isSpecConstantExpr(expr)) {
+  if (isSpecConstantExpr(expr) || isNumberLimitExpr(expr)) {
     return expr.value;
   }
 

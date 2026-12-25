@@ -46,6 +46,7 @@ import {
   isIndexSelection,
   isIndentedBlock,
   isIntLiteral,
+  isNumberLimitExpr,
   isMethSelection,
   isMultiplication,
   isNeg,
@@ -62,6 +63,7 @@ import {
   isSpecPredicateExpr,
   isStringLiteral,
   isThrowCommand,
+  isAssertCommand,
   isVarDecl,
   isVarRef,
   isVerificationStatement,
@@ -81,6 +83,7 @@ import {
 export function printExpr(expr: Expr): string {
   if (isConditionalExpr(expr)) return `(${printExpr(expr.condition)} ? ${printExpr(expr.thenExpr)} : ${printExpr(expr.elseExpr)})`;
   if (isIntLiteral(expr)) return String(expr.value);
+  if (isNumberLimitExpr(expr)) return expr.value;
   if (isBoolLiteral(expr)) return String(expr.value);
   if (isStringLiteral(expr)) return JSON.stringify(expr.value);
   if (isNullLiteral(expr)) return expr.type ? `null as ${expr.type.ref?.name ?? expr.type.$refText}` : 'null';
@@ -126,6 +129,7 @@ export function printInstruction(instruction: Instruction): string {
   if (isReturnStmt(instruction)) return printReturn(instruction);
   if (isPrintCommand(instruction)) return printPrint(instruction);
   if (isThrowCommand(instruction)) return printThrow(instruction);
+  if (isAssertCommand(instruction)) return `assert ${printExpr(instruction.condition)}`;
   if (isVerificationStatement(instruction)) return `@${instruction.kind} ${printExpr(instruction.condition)}`;
   if (isIfStatement(instruction)) return printIf(instruction);
   if (isWhileLoop(instruction)) return printWhile(instruction);

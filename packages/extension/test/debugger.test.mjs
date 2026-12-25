@@ -211,7 +211,7 @@ try {
     timed.session.dispose();
 }
 
-const withoutDebugging = debugClient('print 42\n');
+const withoutDebugging = debugClient('assert 6*7==42\nprint 42\n');
 try {
     await withoutDebugging.request('initialize', { clientID: 'pseudo2-test', adapterID: 'pseudo2', pathFormat: 'path' });
     const launch = withoutDebugging.request('launch', { program: withoutDebugging.program, noDebug: true });

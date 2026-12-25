@@ -87,6 +87,8 @@ test('preserves the failing function, its callers, output and Watches', async ()
 });
 
 test.each([
+  { source: 'var value = 7\nassert value==8\n', line: 2, message: 'Assertion fehlgeschlagen', frame: 'Programm' },
+  { source: 'func check(value)\n    assert value==7\ncheck(8)\n', line: 2, message: 'Assertion fehlgeschlagen', frame: 'check' },
   { source: 'throw "kaputt"\n', line: 1, message: 'kaputt', frame: 'Programm' },
   { source: 'var inc = 0\nfor i=1 to 3 by inc\n    print i\n', line: 2, message: 'step-size', frame: 'Programm' },
   { source: 'var A = [1]\nvar i = 1\ndo\n    i += 1\nwhile A[i] == 1\n', line: 5, message: 'außerhalb des Arrays', frame: 'Programm' },

@@ -76,6 +76,23 @@ print square(5)
   assert.equal(runResult.code, 0, runResult.stderr);
   assert.equal(runResult.stdout.trim(), '25');
 
+  const limitsSourcePath = join(temporaryDirectory, 'number-limits.pseudo2');
+  await writeFile(limitsSourcePath, 'print MAX_Number > 0\nprint Min_Number == -MAX_Number\nprint MAX_Number * 2\n', 'utf8');
+  const limitsResult = await runBundle(['run', limitsSourcePath]);
+  assert.equal(limitsResult.code, 0, limitsResult.stderr);
+  assert.equal(limitsResult.stdout.trim().replaceAll('\r\n', '\n'), 'true\ntrue\nundef');
+
+  const assertionSourcePath = join(temporaryDirectory, 'assert.pseudo2');
+  await writeFile(assertionSourcePath, 'func seven() { return 7 }\nassert seven()==7\nprint "ok"\n', 'utf8');
+  const passingAssertion = await runBundle(['run', assertionSourcePath]);
+  assert.equal(passingAssertion.code, 0, passingAssertion.stderr);
+  assert.equal(passingAssertion.stdout.trim(), 'ok');
+  await writeFile(assertionSourcePath, 'assert false\nprint "danach"\n', 'utf8');
+  const failingAssertion = await runBundle(['run', assertionSourcePath]);
+  assert.notEqual(failingAssertion.code, 0);
+  assert.match(failingAssertion.stderr, /Assertion fehlgeschlagen/);
+  assert.doesNotMatch(failingAssertion.stdout, /danach/);
+
   const printEndingSourcePath = join(temporaryDirectory, 'print-ending.pseudo2');
   await writeFile(printEndingSourcePath, `for i = 1 to 3
     print i end=" "

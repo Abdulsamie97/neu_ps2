@@ -56,6 +56,7 @@ import {
   isIndexSelection,
   isIndentedBlock,
   isIntLiteral,
+  isNumberLimitExpr,
   isMethSelection,
   isMultiplication,
   isNeg,
@@ -78,6 +79,7 @@ import {
   isStructDeclaration,
   isThisExpr,
   isThrowCommand,
+  isAssertCommand,
   isVarDecl,
   isVarRef,
   isVerificationStatement,
@@ -87,6 +89,7 @@ import { Pseudo2GeneratorContext } from './generator-context.js';
 import { Pseudo2TypeComputer } from '../../typing/pseudo2-type-computer.js';
 import type { Pseudo2Type } from '../../typing/pseudo2-type.js';
 import { PSEUDO2_RUNTIME_PRELUDE } from '../../runtime/runtime-prelude.js';
+import { PSEUDO2_NUMBER_LIMITS } from '../../runtime/number-limits.js';
 
 /**
  * Kontextabhängiger Zustand während der rekursiven JavaScript-Erzeugung.
@@ -115,12 +118,12 @@ function traceCall(
   if (!context.traceVariables || !variable || isStructAttDeclaration(variable)) return undefined;
   const fn = AstUtils.getContainerOfType(variable, isFunctionDeclaration);
   const struct = fn ? AstUtils.getContainerOfType(fn, isStructDeclaration) : undefined;
-  const global = variable.$container.$type === 'Program';
+  const global = variable.$container?.$type === 'Program';
   const scope = fn
     ? `${struct ? `Methode ${struct.name}.` : 'Funktion '}${fn.name}`
     : 'Programm';
   const name = context.getVarName(variable);
-  const line = (variable.$cstNode?.range.start.line ?? variable.$container.$cstNode?.range.start.line ?? 0) + 1;
+  const line = (variable.$cstNode?.range.start.line ?? variable.$container?.$cstNode?.range.start.line ?? 0) + 1;
   const metadata = {
     id: name,
     name: variable.name,
@@ -276,6 +279,10 @@ function generateInstructionCode(
   if (isExprStatement(instruction)) return generateExprStatement(instruction, context, indent, state);
   if (isPrintCommand(instruction)) return generatePrintCommand(instruction, context, indent, state);
   if (isThrowCommand(instruction)) return generateThrowCommand(instruction, context, indent, state);
+  if (isAssertCommand(instruction)) {
+    const line = (instruction.$cstNode?.range.start.line ?? 0) + 1;
+    return `${indent}__ps2_assert(${genExpr(instruction.condition, context, state)}, ${line});`;
+  }
   if (isVerificationStatement(instruction)) return '';
 
   throw new Error(`Unsupported instruction type: ${(instruction as AstNode).$type}`);
@@ -898,7 +905,8 @@ function genExpr(expr: Expr, context: Pseudo2GeneratorContext, state = DEFAULT_S
   if (isConditionalExpr(expr)) {
     return `(__ps2_condition(${genExpr(expr.condition, context, state)}) ? ${genExpr(expr.thenExpr, context, state)} : ${genExpr(expr.elseExpr, context, state)})`;
   }
-  if (isIntLiteral(expr)) return String(expr.value);
+  if (isIntLiteral(expr)) return Number.isFinite(expr.value) ? String(expr.value) : 'undefined';
+  if (isNumberLimitExpr(expr)) return String(PSEUDO2_NUMBER_LIMITS[expr.value]);
   if (isSpecConstantExpr(expr)) return expr.value === 'INT_MAX' ? '2147483647' : '(-2147483648)';
   if (isBoolLiteral(expr)) return String(expr.value);
   if (isStringLiteral(expr)) return JSON.stringify(expr.value);

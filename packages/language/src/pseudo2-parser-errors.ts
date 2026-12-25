@@ -11,6 +11,7 @@ type TokenType = AlternativeError['expectedPathsPerAlt'][number][number][number]
 
 const TOKEN_LABELS: Record<string, string> = {
   ID: 'Bezeichner', INT: 'Zahl', STRING: 'Zeichenkette', EOF: 'Dateiende',
+  SPEC_ALLOCATION: 'Allokationsbeschreibung new_Struct',
   INDENT: 'einger\u00fcckter Block', DEDENT: 'Blockende'
 };
 

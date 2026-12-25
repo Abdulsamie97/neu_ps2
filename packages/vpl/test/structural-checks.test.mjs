@@ -38,6 +38,22 @@ function assignment(tests, structuralChecks, maxGrade = 100) {
 
 const alwaysPasses = { name: 'Ausgabe', harness: 'print 1', expectedOutput: '1', points: 70 };
 
+test('erkennt ausführbare Assertions als konfigurierbare Operation', async () => {
+  const source = 'func check(value)\n    assert value>0\n    return value';
+  const checks = [{ name: 'Ohne assert', points: 30, scopes: [{ in: 'check', forbiddenOperations: ['assert'] }] }];
+  const { stdout } = await evaluate(source, assignment([alwaysPasses], checks));
+  assert.match(stdout, /assert-Anweisungen/);
+  assert.match(stdout, /^Grade :=>>70$/m);
+});
+
+test('gibt die Logik fehlgeschlagener versteckter Assertions nicht aus', async () => {
+  const source = 'func seven() { return 7 }';
+  const hidden = { name: 'Geheime Assertion', hidden: true, harness: 'assert seven()==8', expectedOutput: '', points: 1 };
+  const { stdout } = await evaluate(source, assignment([hidden], []));
+  assert.match(stdout, /^Grade :=>>0$/m);
+  assert.doesNotMatch(stdout, /Geheime Assertion|seven|Assertion fehlgeschlagen|Zeile|==8/);
+});
+
 test('Ternaerer Operator ist konfigurierbar und wird im validierten AST erkannt', async () => {
   const source = 'func choose(flag)\n    return flag ? 1 : 2';
   const checks = [{ name: 'Ohne Auswahloperator', points: 30, scopes: [{ in: 'choose', forbiddenOperators: ['?:'] }] }];

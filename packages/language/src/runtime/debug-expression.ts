@@ -8,10 +8,11 @@ import type { LangiumParser } from 'langium';
 import {
   isAddition, isAnd, isAttSelection, isBoolLiteral, isComparison, isEquality, isExponentiation,
   isGrouping, isIndexSelection, isIntLiteral, isMultiplication, isNeg, isNot, isNullLiteral,
-  isUndefLiteral,
+  isUndefLiteral, isNumberLimitExpr,
   isOr, isStringLiteral, isVarRef, isConditionalExpr, type Expr
 } from '../generated/ast.js';
 import { PSEUDO2_PRIMITIVE_VALUES } from './primitive-values.js';
+import { PSEUDO2_NUMBER_LIMITS } from './number-limits.js';
 
 export const MAX_DEBUG_EXPRESSION_LENGTH = 200;
 const booleanOperators = ['&&', '||', '==', '!=', '<', '<=', '>', '>='] as const;
@@ -40,7 +41,9 @@ function compile(expr: Expr): DebugExpression | undefined {
   if (isBoolLiteral(expr)) return { kind: 'literal', value: expr.value === 'true' };
   if (isNullLiteral(expr)) return { kind: 'literal', value: null };
   if (isUndefLiteral(expr)) return { kind: 'literal', value: undefined };
-  if (isStringLiteral(expr) || isIntLiteral(expr)) return { kind: 'literal', value: expr.value };
+  if (isNumberLimitExpr(expr)) return { kind: 'literal', value: PSEUDO2_NUMBER_LIMITS[expr.value] };
+  if (isIntLiteral(expr)) return { kind: 'literal', value: Number.isFinite(expr.value) ? expr.value : undefined };
+  if (isStringLiteral(expr)) return { kind: 'literal', value: expr.value };
   if (isNot(expr) || isNeg(expr)) {
     const value = compile(expr.value);
     return value && { kind: 'unary', op: isNot(expr) ? '!' : '-', value };

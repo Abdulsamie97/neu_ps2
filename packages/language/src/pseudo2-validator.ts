@@ -52,6 +52,7 @@ import type {
   ParameterDecl,
   PrintCommand,
   ThrowCommand,
+  AssertCommand,
   Addition,
   Equality,
   Comparison,
@@ -121,6 +122,7 @@ import { Pseudo2TypeComputer, TypeComputationContext, additionResultType } from 
 import { importError, programModule, visibleInstructions } from './workspace/program-imports.js';
 import { canonicalSpecPredicateKind } from './spec-predicates.js';
 import { staticArrayLength } from './typing/array-length.js';
+import { checkCompactContract, checkCompactContext } from './verification/contract-validator.js';
 import { TYPE_NUM, TYPE_BOOL, TYPE_STRING, TYPE_ARRAY_UNKNOWN, TYPE_UNKNOWN, TYPE_STRUCT } from './typing/pseudo2-type.js';
 
 /** Diagnosecode für eine allgemeine Typinkompatibilität. */
@@ -264,6 +266,7 @@ export function registerValidationChecks(services: Pseudo2Services) {
 
     PrintCommand: validator.checkPrintCommand,
     ThrowCommand: validator.checkThrowCommand,
+    AssertCommand: validator.checkAssertCommand,
     
     Equality: validator.checkEquality,
     Comparison: validator.checkComparison,
@@ -277,6 +280,9 @@ export function registerValidationChecks(services: Pseudo2Services) {
     ResultExpr: validator.checkResultExpr,
     UndefinedSpecExpr: validator.checkUndefinedSpecExpr,
     SpecPredicateExpr: validator.checkSpecPredicateExpr,
+    VerificationAnnotation: checkCompactContract,
+    SpecGhost: checkCompactContext,
+    SpecAllocation: checkCompactContext,
   };
 
   registry.register(checks, validator);
@@ -402,6 +408,16 @@ export class Pseudo2Validator {
         node,
         property: 'condition',
         code: INCOMPATIBLE_TYPES
+      });
+    }
+  }
+
+  /** Assertions verwenden dieselben booleschen Bedingungen wie Verzweigungen. */
+  checkAssertCommand(node: AssertCommand, accept: ValidationAcceptor): void {
+    const type = this.types.typeFor(node.condition);
+    if (!type.isUnknown() && !type.isSameAs(TYPE_BOOL)) {
+      accept('error', `assert-Bedingung muss vom Typ bool sein, ist aber '${type.asString()}'.`, {
+        node, property: 'condition', code: INCOMPATIBLE_TYPES
       });
     }
   }
@@ -2235,6 +2251,9 @@ export class Pseudo2Validator {
    * @param accept Empfänger für unzulässige Vergleiche.
    */
   checkEquality(node: Equality, accept: ValidationAcceptor): void {
+    if (node.op.includes('=') && !AstUtils.getContainerOfType(node, isVerificationAnnotation)) {
+      checkCompactContext(node, accept);
+    }
     if ((node.right?.length ?? 0) === 0) {
       return;
     }

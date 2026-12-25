@@ -18,7 +18,15 @@
  *
  * @note Der String wird nach den Observable-Klassen in die Runtime-Präambel eingebettet.
  */
-export const PSEUDO2_RUNTIME_HELPERS = String.raw`function __ps2_array(size, init) {
+export const PSEUDO2_RUNTIME_HELPERS = String.raw`function __ps2_assert(condition, line) {
+  if (condition !== true) {
+    const error = new Error('Assertion fehlgeschlagen (Zeile ' + line + ').');
+    error.name = 'AssertionError';
+    throw error;
+  }
+}
+
+function __ps2_array(size, init) {
   return new ObservableArray(Array.from({ length: __ps2_arraySize(size) }, () => init()));
 }
 

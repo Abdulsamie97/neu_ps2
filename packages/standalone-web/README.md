@@ -12,10 +12,10 @@ Im Repository-Stamm:
 npm run build:standalone
 ```
 
-Ergebnis (bei Pseudo2-Version 0.13.0):
+Ergebnis (bei Pseudo2-Version 0.16.0):
 
 ```text
-packages/standalone-web/dist/pseudo2-Editor_V-0.13.0.html
+packages/standalone-web/dist/pseudo2-Editor_V-0.16.0.html
 ```
 
 Der Dateiname folgt automatisch `pseudo2-Editor_V-<Version>.html`. Die Version

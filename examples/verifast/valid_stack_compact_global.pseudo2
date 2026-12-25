@@ -1,0 +1,34 @@
+// Globale Zeigervariablen erhalten eigene Zugriffsrechte im C-Vertrag.
+struct List
+    num key
+    List next
+
+var S = null as List
+
+@requires S=?old
+@ensures ?fresh=new_List && S=fresh && fresh.key=k && fresh.next=old
+func push(k)
+    var h = new List
+    h.key = k
+    h.next = S
+    S = h
+
+@requires S=?head && head=new_List && head.key=?value && head.next=?next
+@ensures S=next && result=value
+func pop()
+    var x = S.key
+    S = S.next
+    return x
+
+push(10)
+push(20)
+push(30)
+var r3 = pop()
+var r2 = pop()
+var r1 = pop()
+@assert r3 == 30
+@assert r2 == 20
+@assert r1 == 10
+print r3
+print r2
+print r1
